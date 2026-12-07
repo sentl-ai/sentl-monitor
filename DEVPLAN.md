@@ -1593,7 +1593,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 
 **Done when:** the release page holds the zip and both installed copies report 0.13.0.
 
-## R16: The repository moves to github.com/sentl-ai with one commit of history, release 0.13.1 🔄
+## R16: The repository moves to github.com/sentl-ai with one commit of history, release 0.13.1 ✅
 
 **Why:** Sentl is the product, so its skill is published under the product's GitHub organization. The repository starts there from a single commit; the old address keeps working.
 
@@ -1604,7 +1604,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - [x] Stale host claims: README's Codex section and SKILL.md's `compatibility` say what R3e recorded for Codex and opencode
 - [x] Version 0.13.1 in SKILL.md and the plugin files; CHANGELOG; suite green; deny-list check (`test_no_real_names`); `test_structure.sh` checks the Codex section against the recorded run
 - [x] The operator creates the `sentl-ai` organization
-- [~] Transfer `GuidanceStudio/sentl-monitor` to `sentl-ai`; delete the 18 releases and tags; push one orphan commit to `main`; tag v0.13.1; CI green; the release zip equals the local build
-- [ ] Local remote set to the new address; both installed copies report 0.13.1; the old address answers `git ls-remote` and redirects on the web
+- [x] Transfer `GuidanceStudio/sentl-monitor` to `sentl-ai`; delete the 18 releases and tags and the 170 CI runs of the old commits; push one orphan commit to `main`; tag v0.13.1; CI green; the release zip equals the local build (sha256 `bae6e9b0…`)
+- [x] Local remote set to the new address; both installed copies report 0.13.1; the old address answers `git ls-remote` with the new history, redirects on the web (301) and through the API, serves the new zip at `releases/latest/download`, and `claude plugin marketplace add GuidanceStudio/sentl-monitor` installs 0.13.1
 
 **Done when:** github.com/sentl-ai/sentl-monitor's history starts from one commit holding 0.13.1, the v0.13.1 release holds its zip, and github.com/GuidanceStudio/sentl-monitor redirects to it.
