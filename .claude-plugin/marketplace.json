@@ -1,0 +1,20 @@
+{
+  "name": "sentl-monitor",
+  "owner": {
+    "name": "Guidance S.r.l.",
+    "url": "https://sentl.ai"
+  },
+  "metadata": {
+    "description": "Marketplace of the sentl-monitor skill, which reports what AI assistants say about a brand or topic from a Sentl project's runs."
+  },
+  "plugins": [
+    {
+      "name": "sentl-monitor",
+      "source": "./",
+      "description": "Reports what AI assistants say about a brand or topic from a Sentl project's runs, compared with earlier periods. Use for AI visibility, GEO/AEO monitoring and LLM reputation reports.",
+      "version": "0.13.1",
+      "license": "MIT",
+      "homepage": "https://github.com/sentl-ai/sentl-monitor"
+    }
+  ]
+}
