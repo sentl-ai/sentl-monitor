@@ -1608,3 +1608,12 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - [x] Local remote set to the new address; both installed copies report 0.13.1; the old address answers `git ls-remote` with the new history, redirects on the web (301) and through the API, serves the new zip at `releases/latest/download`, and `claude plugin marketplace add GuidanceStudio/sentl-monitor` installs 0.13.1
 
 **Done when:** github.com/sentl-ai/sentl-monitor's history starts from one commit holding 0.13.1, the v0.13.1 release holds its zip, and github.com/GuidanceStudio/sentl-monitor redirects to it.
+
+## M41: `pdf` finds Chrome on native Windows
+
+**Why:** reported by a tester on 2026-11-13: on Windows `pdf` finds no browser, because it looks only for `chromium`, `chromium-browser` and `google-chrome` on the PATH, and Chrome's installer puts `chrome.exe` in its own folder without adding it there. A wrapper on the PATH works around it. `doctor` reports no engine on the same machine.
+
+**Tasks:**
+- [ ] Test: unit — on Windows the engine lookup also tries `chrome.exe` and `msedge.exe` in the standard install folders (`%ProgramFiles%`, `%ProgramFiles(x86)%`, `%LOCALAPPDATA%`), and `doctor` names the one it found; fix in `pdf.py`; README; CHANGELOG; release. Needs the operator's go.
+
+**Done when:** on a Windows machine with Chrome or Edge installed and none on the PATH, `pdf` writes the PDF and `doctor` names the browser.
