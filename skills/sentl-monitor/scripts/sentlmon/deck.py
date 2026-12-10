@@ -27,7 +27,7 @@ from .common import (REDIRECT_HOSTS, Refused, Study, first_mention, fmt_date, fo
                      measured, passed_deck, require_language, snapshot_parts, span, theme_dimensions, write_json,
                      write_text)
 from .compare import STEPS, called
-from .i18n import DECK, join
+from .i18n import DECK, fill, join
 from .insights import TOP_SOURCES, classify, fact_terms, tight
 from .insights import page_of as cited_page
 from .period import Reader, _answers_to, _authors, _pooled_ids, _runs_of
@@ -2902,8 +2902,8 @@ def _ran(row, t):
 
 def _changed_assistants(m, t, lang):
     """The sentences saying which assistants the questions are put to before and after a change of project."""
-    return [t["assistants_changed"].format(date=fmt_date(c["date"], lang), before=", ".join(c["before"]),
-                                           after=", ".join(c["after"])) for c in m.get("changes") or ()]
+    return [fill(t["assistants_changed"], lang, date=fmt_date(c["date"], lang), before=", ".join(c["before"]),
+                 after=", ".join(c["after"])) for c in m.get("changes") or ()]
 
 
 def _method(doc, m, t, lang="en"):
@@ -2941,8 +2941,8 @@ def _moved(row, t):
     return t["changed_values"]["small"].format(step=round(100 * STEPS["presence"][1]))
 
 
-def _table(heads, rows, dates):
-    head = "".join(f"<th>{esc(c.format(**dates))}</th>" for c in heads)
+def _table(heads, rows, dates, lang):
+    head = "".join(f"<th>{esc(fill(c, lang, **dates))}</th>" for c in heads)
     body = "".join("<tr>" + "".join(f"<td>{cell}</td>" for cell in row) + "</tr>" for row in rows)
     return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
 
@@ -2951,15 +2951,15 @@ def _changed_slide(doc, m, t, lang):
     earlier, dates = doc.get("earlier") or {}, _dates(doc, m, lang)
     rows = [(esc(_asked(doc, r["block"])) + (f'<br><span class="site-why">{esc(r["project"])}</span>' if r["project"] else ""),
              _of(*r["before"], t), _of(*r["now"], t), esc(_moved(r, t))) for r in m["second"]["rows"]]
-    return (f'{_kicker(t["changed_kicker"].format(**dates))}<h1>{esc(earlier.get("title"))}</h1><p class="read">{esc(earlier.get("read"))}</p>'
-            f'{_table(t["changed_head"], rows, dates)}<p class="note">{esc(t["changed_note"])}</p>')
+    return (f'{_kicker(fill(t["changed_kicker"], lang, **dates))}<h1>{esc(earlier.get("title"))}</h1><p class="read">{esc(earlier.get("read"))}</p>'
+            f'{_table(t["changed_head"], rows, dates, lang)}<p class="note">{esc(t["changed_note"])}</p>')
 
 
 def _earlier_slide(doc, m, t, lang):
     earlier, dates = doc.get("earlier") or {}, _dates(doc, m, lang)
     rows = [(esc(a["what"]), esc(a["then"]), esc(now)) for a, now in zip(m["second"]["actions"], earlier.get("now") or [])]
-    return (f'{_kicker(t["earlier_kicker"].format(**dates))}<h1>{esc(earlier.get("actions_title"))}</h1>'
-            f'{_table(t["earlier_head"], rows, dates)}<p class="note">{esc(t["earlier_note"])}</p>')
+    return (f'{_kicker(fill(t["earlier_kicker"], lang, **dates))}<h1>{esc(earlier.get("actions_title"))}</h1>'
+            f'{_table(t["earlier_head"], rows, dates, lang)}<p class="note">{esc(t["earlier_note"])}</p>')
 
 
 def _actions_note(m, t):

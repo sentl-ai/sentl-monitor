@@ -77,6 +77,18 @@ class CompareTest(CompareCase):
         self.compare()
         self.assertEqual(self.row("Price"), "| Price | 4.0 | 2.5 | 100% | 100% | lower score |")
 
+    def test_an_italian_report_elides_del_before_a_date_read_with_a_vowel(self):
+        def italian(design):
+            design["market"]["language"] = design["report_language"] = "it"
+        self.side(self.first, DATE, RUN_ID, RUN_STARTED, edit=italian)
+        self.side(self.second, "2026-11-11", LATER_RUN, "2026-11-11T09:00:00Z", edit=italian)
+        self.compare()
+        report = (self.second / "reports" / "2026-11-11.compare.md").read_text(encoding="utf-8")
+        self.assertIn("quello dell'11 novembre 2026", report)
+        self.assertIn("| Punteggio dell'11 novembre 2026 |", report)
+        self.assertIn("| Punteggio del 22 ottobre 2026 |", report)
+        self.assertNotIn("del 11", report)
+
     def test_a_score_moved_by_the_step_is_a_change_and_one_that_stayed_is_not(self):
         self.both(scores={**SCORES, ("price", GPT): 4})
         self.compare()

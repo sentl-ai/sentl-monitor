@@ -9,7 +9,7 @@ from .check import _order, _sections, leaks
 from .common import (Refused, Study, fmt_date, fmt_decimal, fmt_percent, load_json, match_key, measured, public_name, write_json,
                      write_text)
 from .compare import STEPS, _models, _pool, called
-from .i18n import COMPARE, COMPARE_ORDER, SECTIONS, join
+from .i18n import COMPARE, COMPARE_ORDER, SECTIONS, fill, join
 
 
 class _Side:
@@ -111,13 +111,13 @@ def write(first_root, second_root):
     limits = [t["limits"]]
     if a_models != b_models:
         limits.append(t["shared"].format(models=join([second.name(m) for m in models], lang)))
-    head = [t["dimension"], *[t["score"].format(date=d) for d in dates], *[t["presence"].format(date=d) for d in dates],
+    head = [t["dimension"], *[fill(t["score"], lang, date=d) for d in dates], *[fill(t["presence"], lang, date=d) for d in dates],
             t["change"]]
     subject = second.study["subject"]["label"]
     sections = SECTIONS[lang]
     text = [f"# {t['title'].format(subject=subject)}", "",
             f"## 1. {sections['purpose']}", "",
-            t["purpose"].format(subject=subject, first=dates[0], second=dates[1], questions=len(pairs),
+            fill(t["purpose"], lang, subject=subject, first=dates[0], second=dates[1], questions=len(pairs),
                                 models=join([second.name(m) for m in models], lang)), "",
             f"## 2. {sections['changes']}", "",
             "| " + " | ".join(head) + " |", "|" + "---|" * len(head), *rows, "",

@@ -10,7 +10,7 @@ import time
 import unittest
 
 from fixtures import CHOICE_Q, GEM, GPT, NEW, PRICE_Q, WORK_Q, StudyCase, listing, project, weekly
-from sentlmon import common, deck, pack, quick
+from sentlmon import common, deck, i18n, pack, quick
 from test_insights_period import rows
 
 OCT = weekly("2026-10-05", 4)
@@ -407,6 +407,40 @@ class ContinueAcrossIntervalsTest(ReplaceCase, unittest.TestCase):
         self.assertIn(f"«{PRICE_Q}» is rated under another rubric in successor than in market",
                       self.build(DATE).stdout)
 
+
+class ItalianElisionTest(unittest.TestCase):
+    """Italian elides an article or a preposition before a date read with a vowel, the 8th (otto) and the 11th
+    (undici): «dall'8», «dell'11», «l'8». English is unchanged."""
+
+    def test_the_sentence_on_the_assistants_elides_dal(self):
+        for day, said in (("2026-10-08", "Dall'8 ottobre 2026"), ("2026-10-11", "Dall'11 ottobre 2026"),
+                          ("2026-10-01", "Dal 1° ottobre 2026"), ("2026-10-18", "Dal 18 ottobre 2026")):
+            m = {"changes": [{"date": day, "before": BEFORE, "after": AFTER, "pooled": True}]}
+            self.assertTrue(deck._changed_assistants(m, deck.DECK["it"], "it")[0].startswith(said + " le domande"))
+        m = {"changes": [{"date": "2026-10-08", "before": BEFORE, "after": AFTER, "pooled": True}]}
+        self.assertTrue(deck._changed_assistants(m, deck.DECK["en"], "en")[0].startswith("From 8 October 2026 the"))
+
+    def test_the_slides_on_the_deck_before_elide_dal_del_and_il(self):
+        doc = {"date": "2026-11-30", "earlier": {}}
+        m = {"second": {"date": "2026-10-11", "rows": [], "actions": []}}
+        changed = deck._changed_slide(doc, m, deck.DECK["it"], "it")
+        self.assertIn("Cosa è cambiato dall'11 ottobre 2026", changed)
+        earlier = deck._earlier_slide(doc, {"second": {"date": "2026-10-08", "rows": [], "actions": []}},
+                                      deck.DECK["it"], "it")
+        self.assertIn("Le azioni proposte l'8 ottobre 2026", earlier)
+        self.assertIn("Il dato dell'8 ottobre 2026", earlier)
+        self.assertNotIn(" il 8 ", earlier + changed)
+        self.assertIn("What changed since 11 October 2026", deck._changed_slide(doc, m, deck.DECK["en"], "en"))
+
+    def test_the_comparison_of_two_snapshots_elides_del(self):
+        t = i18n.COMPARE["it"]
+        self.assertEqual(i18n.fill(t["score"], "it", date=common.fmt_date("2026-11-11", "it")),
+                         "Punteggio dell'11 novembre 2026")
+        self.assertEqual(i18n.fill(t["presence"], "it", date=common.fmt_date("2026-11-08", "it")),
+                         "Presenza dell'8 novembre 2026")
+        self.assertEqual(i18n.fill(t["score"], "it", date=common.fmt_date("2026-11-18", "it")),
+                         "Punteggio del 18 novembre 2026")
+        self.assertEqual(i18n.fill(i18n.COMPARE["en"]["score"], "en", date="8 November 2026"), "Score on 8 November 2026")
 
 class SameAudienceLabelTest(StudyCase, unittest.TestCase):
     """Two projects asking the same questions of the same people, side by side, with no replacement recorded: under

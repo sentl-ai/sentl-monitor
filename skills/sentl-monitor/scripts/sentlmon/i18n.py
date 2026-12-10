@@ -1,6 +1,8 @@
 """Wording in the two report languages: the deck's labels, the sections of a comparison between two snapshots,
 and the phrases by which an answer says it found no source."""
 
+import re
+
 SECTIONS = {
     "it": {
         "purpose": "Cosa abbiamo fatto e a che scopo",
@@ -403,6 +405,26 @@ def join(items, lang):
     if len(items) < 2:
         return "".join(items)
     return ", ".join(items[:-1]) + f" {DECK[lang]['and']} " + items[-1]
+
+
+# An Italian article or preposition written before a placeholder, and the values read with a vowel: a date on the 8th
+# (otto) or the 11th (undici).
+_ELIDABLE = re.compile(r"\b(il|al|dal|del|nel|sul)\s+\{(\w+)\}", re.IGNORECASE)
+_VOWEL = re.compile(r"(?:8|11)(?!\d)")
+
+
+def fill(template, lang, **values):
+    """`template` formatted with `values`. In Italian, an article or a preposition before a value read with a vowel is
+    elided: «dall'8 ottobre», «dell'11 ottobre», «l'8 ottobre». The English is formatted as written."""
+    if lang == "it":
+        def elide(m):
+            word, name = m.group(1), m.group(2)
+            if not _VOWEL.match(str(values.get(name, ""))):
+                return m.group(0)
+            short = ("L'" if word[0].isupper() else "l'") if word.lower() == "il" else word + "l'"
+            return short + "{" + name + "}"
+        template = _ELIDABLE.sub(elide, template)
+    return template.format(**values)
 
 
 # Phrases by which an answer says the assistant found no source of the kind the question asks

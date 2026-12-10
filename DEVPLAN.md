@@ -1641,7 +1641,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
   - [~] A matched question judged under another rubric is pooled, while within one project `latest_criteria` drops runs judged under older criteria: apply the same rule to the old project's answers on that question, and tell the operator.
   - [~] A text asked in two dimensions of the old project is folded twice into one key (answers counted twice); a matched question missing from the successor's version layout loses the old answers with no message. Match by topic and text where the text alone is ambiguous, against the layout the period reads, and report what stays unmatched.
   - [x] `replace` defaults to the UTC day, `period` to the local day: use the local day.
-  - [~] Italian dates after "dal"/"del": "Dall'8", "Dall'11", "dell'8", "dell'11".
+  - [x] Italian dates after "dal"/"del": "Dall'8", "Dall'11", "dell'8", "dell'11".
   - [x] A project in `study.json` but not in `sentl.json` raises KeyError in `replace`: exit 2 with the reason.
 - [ ] Release 0.14.0 (tag after the diff is reviewed).
 
