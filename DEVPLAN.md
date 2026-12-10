@@ -1617,3 +1617,23 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - [ ] Test: unit — on Windows the engine lookup also tries `chrome.exe` and `msedge.exe` in the standard install folders (`%ProgramFiles%`, `%ProgramFiles(x86)%`, `%LOCALAPPDATA%`), and `doctor` names the one it found; fix in `pdf.py`; README; CHANGELOG; release. Needs the operator's go.
 
 **Done when:** on a Windows machine with Chrome or Edge installed and none on the PATH, `pdf` writes the PDF and `doctor` names the browser.
+
+## M42: A project that ends leaves the study, and its successor carries the series
+
+**Why:** found on 2026-12-10 while writing a monthly deck. A study replaced its two projects with two new ones asking the same questions of other assistants; the old ones were archived in Sentl and the new ones adopted next to them. The first period after the change pooled the last runs of the old projects (5 days) with the new ones, so the deck drew every topic twice with no label, the cover counted 50 questions where 25 were asked, and the list of questions repeated. The skill has no way to say that a project has ended: `period` pools every project in `study.json`. The operator removed the two archived projects from `study.json` and `sentl.json` by hand to send the deck.
+
+**Tasks:**
+- [ ] Test: unit — `monitor.py retire --project K [--successor K2]` records the project as ended in `study.json` and `sentl.json` (kept, not deleted, with the date), and `period`, `deck`, `pack` and `pending` leave an ended project out of every period dated after it; its runs and versions stay in `history/`.
+- [ ] Test: unit — `adopt` of a project whose questions match an existing project's (same texts) asks whether it succeeds it, and `retire` runs on the yes.
+- [ ] Test: unit — with `same_audience` true, two projects in one period sharing topic names draw one row per topic, or label each row with what tells them apart; never two unlabelled rows.
+- [ ] REPORT.md and ADOPT.md describe the route; README; CHANGELOG; release. Needs the operator's go.
+
+**Done when:** a study whose project was replaced writes a deck of the new project's questions only, with no hand edit.
+
+## M43: Two defects of the same deck
+
+**Why:** found on 2026-12-10 on the same deck as M42.
+- [ ] Test: unit — a researcher model Sentl retired (absent from `list-ai-models`) shows its public name from the run results or from the earlier period's `names`, never its id ("gpt-5-mini (openai)" was printed on the method slide).
+- [ ] Test: unit — `check` accepts on the facts slide the count DECK.md asks for, the answers stating today's figure beside an old one ("122 of 273"), which it refused; or DECK.md stops asking for it. Needs the operator's go.
+
+**Done when:** both tests pass and the release notes name them.
