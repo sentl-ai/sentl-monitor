@@ -1664,3 +1664,15 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - [ ] Test: unit — the sources slide prints a count beside ofx.com-like vendors' own lists when the writer states it with its base ("174 of 233"), which `check` refused.
 
 **Done when:** every test above passes and the release notes name them.
+
+## M44: A deck compared with a period that has no deck of its own draws what changed
+
+**Why:** found on 2026-12-10, rebuilding a study's deck under `continue` (M42) so that it compares with the report before. That report was written before the deck format existed, so the period before it has no deck. The deck drew no slide of what changed, `check` refused every count of the earlier period ("8 of 25" to the earlier date), and the change could only be told as two percentages inside slide reads, which no chart shows. The operator had asked for exactly that comparison. In the same rebuild, the old project's fact on a matched question (true at its date) merged with the successor's later fact on it; `check` refused two facts on one question, and the old fact was removed from `study.json` by hand.
+
+**Tasks:**
+- [ ] Test: unit — a deck whose compared period has no deck (a long report, or a period rebuilt from history) draws the slide of what changed from the compared period's figures, as it does after an earlier deck.
+- [ ] Test: unit — `check` accepts a count of the compared period beside its date ("8 of 25 to 17 October") when the figures file holds it, and refuses it otherwise.
+- [ ] Test: unit — under `continue`, the successor's fact on a matched question applies from the replacement date and the old project's fact before it: each period states the figure true at its dates, and `check` no longer refuses two facts on that question. No hand edit of `study.json`.
+- [ ] REPORT.md, DECK.md, CHANGELOG; full suite green; release.
+
+**Done when:** a study rebuilt under `continue` after a long report gets a deck with a slide of what changed, its earlier counts accepted, and no fact removed by hand.
