@@ -7,23 +7,37 @@ Each release of sentl-monitor, newest first. The version is `metadata.version` i
 
 A study whose projects are replaced by new ones, asking the same questions of newer assistants, no longer counts those
 questions twice. The operator chooses, per replaced project, whether it leaves the study or its successor carries on its
-series.
+series, or answers that the new project replaces nothing.
 
-- `monitor.py replace --project OLD --by NEW --series exclude|continue [--date D]` records the choice and its date on
-  the old project in `study.json` and `sentl.json`. `--series` has no default; a second call changes the choice and
-  says what changed. The old project, its runs and its versions are kept.
+- `monitor.py replace --project OLD --by NEW --series exclude|continue|apart [--date D]` records the answer and its
+  date on the old project in `study.json` and, for `exclude` and `continue`, in `sentl.json`. `--series` has no
+  default; a second call changes the answer and says what changed. `D` is written YYYY-MM-DD and defaults to the local
+  day, as `period` takes it. The old project, its runs and its versions are kept. `replace` refuses a project not yet in
+  `sentl.json`, and a second `continue` into a successor another project already continues into.
+- `apart`: the new project replaces nothing; both are separate series, and `period` stops asking about the pair.
 - `exclude`: every period dated from the replacement on leaves the old project out, its last runs included. The cover,
   the summary, the slides and the question list count the new project's questions only, and `runs`, `pending` and
   `pack` stop reading the old project's later runs.
 - `continue`: the old project's runs are read as the new one's. A question worded the same in both (whitespace and case
   aside) is one question with the answers of both, a topic of the same name one row, and a question only one project
-  asks keeps its own row. The method slide, and the quick deck's method line, say from which date the questions are
-  put to which assistants, and to which before. The first period's rebuilt periods and halves read the series across
-  the change.
+  asks keeps its own row. Each period matches the questions against the versions its runs were asked under, by text
+  and, where a text is asked under two topics, by topic name too; `period` names the old project's questions that stay
+  rows of their own. Answers the old project's runs gave to a matched question under other criteria than the new
+  project's are left out, as a project's own runs judged under earlier criteria are, and `period` says so. A matched
+  question holds the facts recorded on both projects' questions, the new project's record winning on the same fact.
+  Where the assistants differ, the method slide, and the quick deck's method line, say from which date the questions
+  are put to which assistants, and to which before, when this period or the one it is compared with holds the old
+  project's runs. The first period's rebuilt periods and halves read the series across the change.
 - `adopt` says when a new project looks like a replacement of one in the study (more than half of its questions worded
-  the same) and gives the two choices. `period` stops with exit 2 while two such projects hand their runs over with no
-  choice recorded; unattended, `report` stops there. `deck` refuses a period built before the choice was recorded or
-  changed.
+  the same) and gives the three answers. With no answer recorded, `period` stops with exit 2 once the earlier project
+  has stopped while the later goes on: the earlier is paused or archived in its latest saved project, or the later ran
+  on two days or more after the earlier's last run, the latest further from it than the earlier's usual gap between
+  runs. Projects that ran side by side in an earlier period, each on two days or more with their runs overlapping, are
+  never asked about. Unattended, `report` stops there. `deck` refuses a period built before the answer was recorded or
+  changed. A later period is not compared with an earlier one built under another answer, for the projects that answer
+  concerns, and `period` says so.
+- In Italian, the article or preposition before a date on the 8th or the 11th is elided: «dall'8 ottobre», «dell'11
+  novembre».
 - With `same_audience`, rows of two projects sharing a topic's name or a question's text carry the project's name.
 
 ## 0.13.1 (2026-12-07)

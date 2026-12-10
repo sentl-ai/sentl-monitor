@@ -279,7 +279,9 @@ share a label with a source to watch (exit 2).
   a page still carrying an old name can be asked to correct it. Without the field nothing changes.
 - A project may carry `replaced`: `{"by": "<key of the project replacing it>", "date": "YYYY-MM-DD", "series":
   "exclude" | "continue", "recorded_at": "<time>"}`, written by `monitor.py replace` on the operator's choice
-  (§Replaced projects). The replaced project stays in `projects`, with its dimensions and questions.
+  (§Replaced projects). The replaced project stays in `projects`, with its dimensions and questions. A project may
+  carry `apart`: the keys of the later projects the operator answered are separate series, not replacements of it
+  (`--series apart`).
 
 **Sentl's limits, checked before any save:** dimension name and question label at most 100
 characters; question at most 500; each rubric anchor at most 300; judge instructions,
@@ -489,14 +491,20 @@ the schedule the runs show (the largest number of answers of one question–mode
 the median gap between their starts), falling back on the first version's schedule for a
 single run. The deck's method table states them per project.
 
-`continued` (present only when it has content) lists each replaced project whose runs the period
-reads as its successor's (`series` `continue`, §Replaced projects): `project`, `by`, `date`,
-`questions` and `dimensions` (the replaced project's keys matched to the successor's), and `models`
-(`before`: those of the replaced project's runs in the period; `after`: the successor's own). Those
-runs stay listed in `runs`, `versions` and `starts` under the replaced project's key; the
-successor's block in `projects` and its `asked` hold their answers. `replacements` holds the
-replacements that shaped the period, `{replaced key: {by, date, series}}`; `deck` refuses a period
-whose `replacements` differ from what `study.json` records for its date.
+`continued` (present only when it has content) lists each replaced project whose series the
+successor carries on (`series` `continue`, §Replaced projects), in every period where the successor
+is measured, the replaced project's runs in it or not: `project`, `by`, `date`, `questions` and
+`dimensions` (the replaced project's keys matched to the successor's in this period), `unmatched`
+and `ambiguous` (`{key: text}` of the replaced project's questions the successor does not ask, and
+of those whose text is asked under more than one topic with no topic name to settle it), `crossed`
+(`{key: {text, runs}}` of the matched questions whose answers in those runs were judged under other
+criteria than the successor's, left out of the period), and `models` (`before`: those of the
+replaced project's runs in the period, empty without them; `after`: the successor's own). Those runs
+stay listed in `runs`, `versions` and `starts` under the replaced project's key; the successor's
+block in `projects` and its `asked` hold their answers. `replacements` holds the replacements that
+shaped the period, `{replaced key: {by, date, series}}`; `deck` refuses a period whose
+`replacements` differ from what `study.json` records for its date, and a later period is not
+compared with this one for the projects whose answer differs now (§Replaced projects).
 
 `excluded` lists the runs left out under the run floor, `dropped` the questions a run lost
 because their criteria changed later in the period or are unknown for it (§Comparability,
@@ -768,8 +776,8 @@ charge) the current and outdated terms.
 `list-runs-tool`, saved and read by `monitor.py runs`, names the latest completed run by start
 time and the runs available; the first `report` rebuilds the periods before the first one from
 them (see Periods). When the adopted project asks mostly the questions of a project already in the
-study, `adopt` says it looks like a replacement and the operator chooses `exclude` or `continue`
-(§Replaced projects).
+study, `adopt` says it looks like a replacement and the operator answers `exclude`, `continue` or
+`apart` (§Replaced projects).
 
 ### `report`
 
@@ -1085,12 +1093,18 @@ The second report compares with the whole first period, never with its halves.
 
 A study may move to new Sentl projects that ask the same questions of newer assistants, the old
 ones archived. Pooled with no choice, a period would count the same questions twice: every topic
-drawn twice, the cover counting both sets. The operator chooses, per replaced project, with
-`monitor.py replace --project OLD --by NEW --series exclude|continue [--date D]`; the skill never
-chooses, and `--series` has no default. The choice is recorded on OLD in `study.json` and
-`sentl.json` (`replaced`); calling `replace` again changes it and says what changed. `replace`
-refuses a project replacing itself, a successor that is itself replaced, and a second `continue`
-over a project that already carries on another's series.
+drawn twice, the cover counting both sets. The operator answers, per pair of projects, with
+`monitor.py replace --project OLD --by NEW --series exclude|continue|apart [--date D]`; the skill
+never answers, and `--series` has no default. `D` is written YYYY-MM-DD and defaults to the local
+day, as `period` takes it. The answer is recorded on OLD in `study.json` (`replaced`, or `apart`)
+and, for `exclude` and `continue`, in `sentl.json` (`replaced`); calling `replace` again changes it
+and says what changed. `replace` refuses a project replacing itself, a project not yet in
+`sentl.json`, a successor that is itself replaced, a second `continue` over a project that already
+carries on another's series, and a second `continue` into a successor another project already
+continues into (`exclude` of several projects into one successor is allowed).
+
+- `apart`: NEW replaces nothing; both are separate series, each with its own rows, and `period`
+  stops asking about the pair.
 
 - `exclude`: every period dated on or after `D` leaves OLD out, with its last runs; the rebuilt
   periods and halves dated before `D` keep it. `runs --project OLD` for such a date prints
@@ -1098,26 +1112,47 @@ over a project that already carries on another's series.
   latest report when that report is dated on or after `D`. Its runs and versions stay in
   `history/`.
 - `continue`: every period built while the choice is recorded reads OLD's runs as NEW's. Each
-  OLD question whose text matches one of NEW's measured questions (`match_key`: whitespace, case
-  and quotes aside) takes NEW's key in the run as read (`folded_from` marks it); each OLD
-  dimension whose name matches NEW's is NEW's. The period's layout is NEW's latest version among
-  its runs, with OLD's unmatched questions added under NEW's dimension of the same name or in
-  their own dimension. The period lists the pairing in `continued`; the deck's method slide says
-  from which date the questions are put to which assistants and to which before, and the quick
-  deck says it in its method line. A matched question rated under another rubric in NEW is pooled
-  all the same, and `period` says so.
+  period matches OLD's questions against the layouts it reads, OLD's and NEW's latest versions
+  among its runs (the first version of a project with no run in it): an OLD question takes the key
+  of NEW's measured question worded the same (`match_key`: whitespace, case and quotes aside) in
+  the run as read (`folded_from` marks it), and, where that text is asked more than once in either
+  layout, the key of the one under the topic of the same name. One question is matched to one
+  question. Each OLD dimension whose name matches NEW's is NEW's. The period's layout is NEW's,
+  with OLD's unmatched questions added under NEW's dimension of the same name or in their own
+  dimension; `period` names them, and tells the operator of a text the topic does not settle. A
+  matched question OLD's runs answered under other criteria than NEW's in the period's layout, as
+  the versions record them (`judged_under`; the rubric in `study.json` for a version that records
+  none), has OLD's answers to it left out, as `latest_criteria` leaves out a project's own runs
+  judged under earlier criteria, and `period` tells the operator. A matched question holds the
+  facts of both projects (`common.studied`), OLD's first; a fact both record, the same `fact` text,
+  is NEW's record. The period lists the pairing in `continued`. Where the assistants of OLD's runs
+  and NEW's differ and this period, or the one it is compared with, holds OLD's runs, the deck's
+  method slide says from which date the questions are put to which assistants and to which before,
+  and the quick deck says it in its method line; the sentence ends by saying the answers are
+  counted together, or, when only the compared period holds OLD's runs, that the earlier figures
+  come from the answers before.
 
 `adopt` prints that a project looks like a replacement when more than half of its measured
-questions are worded as those of a project already in the study, with the two choices and the
-command. `period` refuses (exit 2) a study holding two such projects where every run of one
-started before the first run of the other and no choice is recorded, naming the projects and the
-command. Projects whose runs overlap run side by side, for another audience or market, and need no
-choice; with `same_audience`, rows of two projects sharing a topic's name or a question's text
-carry the project's name.
+questions are worded as those of a project already in the study, with the three answers and the
+command. `period` refuses (exit 2) a study holding two such projects with no answer recorded once
+the earlier has stopped while the later goes on, naming the projects, why, and the command
+(`replace.handovers`). The earlier has stopped when its latest saved `inbox/project-P.json` says
+it is paused or archived and the later ran after its last run; without that, when the later ran
+on two days or more after the earlier's last run, the latest of them further from it than the
+earlier's usual gap between two runs (the lower median of the gaps between the days it ran on).
+One run of the later started before the earlier's last, as a run started by hand at creation,
+changes nothing. Two projects that ran side by side in a period built before the date, each on two
+days or more in it and each with a run started before the other's last (`replace.side_by_side`),
+are never asked about, nor are projects whose runs go on overlapping, for another audience or market; with
+`same_audience`, rows of two projects sharing a topic's name or a question's text carry the
+project's name.
 
-The comparison stays per project key: a period on disk built before the replacement holds OLD's
-block, so under `continue` NEW's dimensions show as `new` against it, and the rebuilt periods of a
-first report read OLD's runs as NEW's and compare with it. `setup` does not read `replaced`.
+The comparison stays per project key. A period built under another answer than the one the study
+records now for its date (`replace.changed_since` reads its `replacements`: `continue` then
+`exclude`, the reverse, or none then either) holds another series for the projects concerned:
+`period` does not compare them with it and says so, and the deck's comparison with the deck before
+leaves them out. The rebuilt periods of a first report are built again under the answer recorded
+and compare as usual. `setup` does not read `replaced`.
 
 ### Comparability
 

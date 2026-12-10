@@ -33,7 +33,7 @@ assistant, for example `sentl-monitor adopt Avenello` or `sentl-monitor report`.
 
 The routes run `monitor.py`, the skill's command-line script. Besides the steps of the
 routes, it has `demand` (Google suggestions, search volumes and their summary, for `brief`), `validate`,
-`review` and `revise` (the checks, the review and the question lineage of `design`), `replace` (records that a project replaced another and whether the old one leaves the study or its series goes on, [below](#a-project-replaced-by-another)), `payload` and `bind` (the arguments `setup` sends to Sentl, printed and never sent, and the ids it records from Sentl's response), `resume` and `close` (the step a `snapshot` folder is at, and the record of whether the snapshot was kept, archived or deleted), `pdf` (the deck as a PDF, and the copy to send; `pdf --quick` and `deck --quick` for the quick deck), `page` (what a page the answers cite holds), `doctor` (checks Python and the study folder), `--version`, `runs` (lists the
+`review` and `revise` (the checks, the review and the question lineage of `design`), `replace` (records that a project replaced another and whether the old one leaves the study or its series goes on, or that the two are separate series, [below](#a-project-replaced-by-another)), `payload` and `bind` (the arguments `setup` sends to Sentl, printed and never sent, and the ids it records from Sentl's response), `resume` and `close` (the step a `snapshot` folder is at, and the record of whether the snapshot was kept, archived or deleted), `pdf` (the deck as a PDF, and the copy to send; `pdf --quick` and `deck --quick` for the quick deck), `page` (what a page the answers cite holds), `doctor` (checks Python and the study folder), `--version`, `runs` (lists the
 runs a period needs), `pending` (says whether an unattended `report` has a new run) and `pack` and `unpack`, which carry a study between conversations on a
 host that deletes its files when the conversation ends.
 
@@ -304,12 +304,12 @@ client acted.
 
 When a study moves to new Sentl projects that ask the same questions of newer assistants, and the
 old projects are archived, you choose what happens to each old project's series. The skill never
-chooses: `adopt` says when a new project looks like a replacement, and `period` stops until the
-choice is recorded.
+chooses: `adopt` says when a new project looks like a replacement, and `period` stops, once the
+old project has stopped while the new one goes on, until the answer is recorded.
 
 ```bash
 python3 scripts/monitor.py replace --study <folder> --project <old key> --by <new key> \
-  --series exclude|continue [--date YYYY-MM-DD]
+  --series exclude|continue|apart [--date YYYY-MM-DD]
 ```
 
 - `exclude`: the series restarts on the new project. Every period dated from the replacement on
@@ -319,9 +319,12 @@ python3 scripts/monitor.py replace --study <folder> --project <old key> --by <ne
   each question worded the same in both (whitespace and case aside) is one question with the
   answers of both, each topic of the same name one row, and the method slide says which
   assistants answered before and after the date. A question only one project asks keeps its own
-  row.
+  row. Answers the old project's runs gave under other criteria than the new project's are left
+  out, and `period` says so.
+- `apart`: the new project replaces nothing. Both are separate series, as for another audience or
+  market.
 
-`--series` has no default. The date defaults to today. The old project stays in `study.json`,
+`--series` has no default. The date defaults to today, the local day. The old project stays in `study.json`,
 marked `replaced`, and its runs and versions stay in `history/`. Running `replace` again changes
 the choice and says what changed; build the periods it changes again with `period`.
 

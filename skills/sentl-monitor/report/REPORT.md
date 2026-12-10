@@ -164,15 +164,20 @@ in the deck.
 
 - Exit 2 saying `report_every` is not set: ask the operator whether a period covers a week
   or a month, write it into `study.json`, rerun.
-- Exit 2 saying a project looks like a replacement of another: the runs of one project stop
-  before the other's start and most questions are worded the same, and no choice is recorded.
-  Ask the operator, with both options as ADOPT.md step 5 explains them (`exclude`: the series
-  restarts on the new project, the old one's last runs left out; `continue`: the same questions
-  pooled across the change of assistants, and the deck says which assistants changed and when),
-  run the `replace` command the message gives with the answer, rerun.
+- Exit 2 saying a project looks like a replacement of another: most of the later project's
+  questions are worded as the earlier one's, the earlier has stopped (paused or archived in Sentl,
+  or no run since the later went on running), and no answer is recorded. Ask the operator, with
+  the three answers as ADOPT.md step 5 explains them (`exclude`: the series restarts on the new
+  project, the old one's last runs left out; `continue`: the same questions pooled across the
+  change of assistants, and the deck says which assistants changed and when; `apart`: the new
+  project replaces nothing, both are separate series), run the `replace` command the message gives
+  with the answer, rerun.
 - The output says when a replaced project is left out of the period (`exclude`) or when its runs
-  are read as its successor's (`continue`), with how many questions were matched by text and
-  any matched question rated under another rubric. Keep it for step 7.
+  are read as its successor's (`continue`), with how many questions were matched, the old
+  project's questions that stay rows of their own, any text asked under two topics that the topic
+  does not settle, and any matched question whose old answers are left out because they were
+  judged under other criteria. It also says when a project is not compared with an earlier period
+  built under another answer. Keep it for step 7.
 - Exit 4: no run of the period has 90% of its answers judged, or the period has no run.
   Tell the operator which runs and the share judged, and stop.
 
@@ -252,8 +257,8 @@ choice written here or stop.
    no run. `period` has recorded `below_floor`; stop and write nothing. A run under 90% judged
    is left out of the period, and a dimension under 80% judged shows its answers without a
    figure; the deck writes what the figures file prints.
-4. Steps 5 and 6, exit 2 for a missing answer of the operator (`report_every`, the choice
-   between `exclude` and `continue` for a project that looks like a replacement, or a field
+4. Steps 5 and 6, exit 2 for a missing answer of the operator (`report_every`, the answer
+   for a project that looks like a replacement, `exclude`, `continue` or `apart`, or a field
    `deck` lists): stop. No outcome is recorded, since no invocation can answer it; the output
    names the field.
 5. Step 6 runs DECK.md steps 1 to 6, with `--unattended` added to every `check` of the deck. A
