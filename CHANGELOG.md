@@ -35,8 +35,8 @@ series, or answers that the new project replaces nothing.
   has a run in the period. Unattended, `report` stops there. A study adopted before 0.14.0 that holds such a pair, two
   projects for different audiences asking the same questions for example, stops once, at its next `period`, until the
   operator answers (`apart` for separate series). `deck` refuses a period built before the answer was recorded or
-  changed. A later period is not compared with an earlier one built under another answer, for the projects that answer
-  concerns, and `period` says so.
+  changed. A later period is not compared with an earlier one built under another answer for the replaced project,
+  nor for its successor where `continue` is the answer then or now, and `period` says so.
 - In Italian, the article or preposition before a date on the 8th or the 11th is elided: «dall'8 ottobre», «dell'11
   novembre».
 - With `same_audience`, rows of two projects sharing a topic's name or a question's text carry the project's name.

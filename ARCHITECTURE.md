@@ -1145,10 +1145,11 @@ questions, stops once, until the operator answers `apart`. With `same_audience`,
 projects sharing a topic's name or a question's text carry the project's name.
 
 The comparison stays per project key. A period built under another answer than the one the study
-records now for its date (`replace.changed_since` reads its `replacements`: `continue` then
-`exclude`, the reverse, or none then either) holds another series for the projects concerned:
-`period` does not compare them with it and says so, and the deck's comparison with the deck before
-leaves them out. The rebuilt periods of a first report are built again under the answer recorded
+records now for its date (`replace.changed_since` reads its `replacements`) holds another series
+for the replaced project, and for its successor where `continue` is the answer then or now, since
+only `continue` puts the replaced project's answers in the successor's block: `period` does not
+compare them with it and says so, and the deck's comparison with the deck before leaves them out.
+Between no answer, or `apart`, and `exclude`, the successor's block is the same and is compared. The rebuilt periods of a first report are built again under the answer recorded
 and compare as usual. `setup` does not read `replaced`.
 
 ### Comparability

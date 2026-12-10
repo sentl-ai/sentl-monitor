@@ -13,7 +13,7 @@ import unittest
 
 from fixtures import (CHOICE_Q, GEM, GPT, NEW, PRICE_Q, WORK_Q, StudyCase, listing, market_project, project, results,
                       weekly)
-from sentlmon import common, deck, i18n, pack, quick
+from sentlmon import common, deck, i18n, pack, quick, replace
 from test_insights_period import rows
 
 OCT = weekly("2026-10-05", 4)
@@ -630,6 +630,33 @@ class ChoiceChangedTest(ReplaceCase, unittest.TestCase):
         self.assertIn("(exclude, by successor; now continue, by successor)", out)
         folder, _, study, period, _ = deck.load(self.study, self.NOV)
         self.assertEqual(deck.build_model(folder, study, period, {})["second"]["rows"], [])
+
+    def test_a_period_built_under_apart_is_compared_for_the_successor_once_the_answer_is_exclude(self):
+        # Under `apart` and under `exclude` the successor's block holds its own runs only.
+        self.october("apart")
+        out = self.november("exclude")
+        self.assertIn("compared", self.statuses())
+        self.assertNotIn("successor is not compared", out)
+        self.assertIn(f"market is not compared with the period of {DATE}", out)
+        folder, _, study, period, _ = deck.load(self.study, self.NOV)
+        self.assertTrue(deck.build_model(folder, study, period, {})["second"]["rows"])
+
+    def test_a_period_built_under_exclude_is_compared_for_the_successor_once_the_answer_is_apart(self):
+        self.october("exclude")
+        out = self.november("apart")
+        self.assertIn("compared", self.statuses())
+        self.assertNotIn("successor is not compared", out)
+
+    def test_the_successor_is_left_out_only_where_continue_is_on_either_side(self):
+        study = {"projects": [{"key": "market", "replaced": {"by": "successor", "date": CHANGE, "series": "exclude"}},
+                              {"key": "successor"}]}
+        period = {"date": DATE, "projects": {"market": {}, "successor": {}}}
+        self.assertEqual(sorted(replace.changed_since(study, period)), ["market"])
+        period["replacements"] = {"market": {"by": "successor", "date": CHANGE, "series": "continue"}}
+        self.assertEqual(sorted(replace.changed_since(study, period)), ["market", "successor"])
+        study["projects"][0]["replaced"]["series"] = "continue"
+        period["replacements"] = {}
+        self.assertEqual(sorted(replace.changed_since(study, period)), ["market", "successor"])
 
     def test_a_period_built_under_the_same_answer_is_compared(self):
         self.october("exclude")

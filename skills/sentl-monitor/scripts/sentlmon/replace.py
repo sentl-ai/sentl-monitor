@@ -35,13 +35,15 @@ def applied(study, date):
 def changed_since(study, period):
     """{project key: (replaced key, answer then, answer now)} of the projects of a built `period` whose replacement the
     study now records with another answer for the period's date (`applied`), an answer being (series, by) or None. Built
-    under another answer, the period holds another series for them, so it is not compared with them."""
+    under another answer, the period holds another series for them, so it is not compared with them: the replaced
+    project, and a successor where `continue` is the answer on either side, since only `continue` puts the replaced
+    project's answers in the successor's block. None, `apart` and `exclude` leave that block as it was."""
     was = {k: (r["series"], r["by"]) for k, r in (period.get("replacements") or {}).items()}
     now = {k: (r["series"], r["by"]) for k, r in applied(study, period["date"]).items()}
     out = {}
     for old in sorted(was.keys() | now.keys()):
         if was.get(old) != now.get(old):
-            for k in {old, *(a[1] for a in (was.get(old), now.get(old)) if a)}:
+            for k in {old, *(a[1] for a in (was.get(old), now.get(old)) if a and a[0] == "continue")}:
                 if k in (period.get("projects") or {}):
                     out[k] = (old, was.get(old), now.get(old))
     return out
