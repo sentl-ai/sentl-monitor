@@ -7,6 +7,7 @@ instruction: M9 (the statuses, ids, filters and error codes Sentl documents toda
 snapshot, promoted), R6 (release 0.2.0), R3e re-ordered with claude.ai first, M11 (`compare`, moved
 out of M8). Order: M9, M13 (added 2026-10-29), M10, R6, R3e, M11 when a second snapshot of one subject exists. M15 and R6 done 2026-10-29 (v0.2.0 released).
 Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data.
+Rescoped 2026-12-11: aggregation at any granularity, comparisons against any range, change markers, round reliability and an aggregate read tool were asked of Sentl the same day. The skill keeps what one report needs: M47 loses `--against` and partial buckets, and its record carries no label until M49.
 
 **Decisions of 2026-10-16:** MIT licence, public repository at
 github.com/GuidanceStudio/sentl-monitor; a one-off check of a subject is the `snapshot` route
@@ -34,6 +35,8 @@ of one subject exists (M11).
 - The unit of inference is the run, not the answer.
 - A wrong fact is a finding whatever its trend.
 - A cited page is reported as entering or leaving the cited sources, never as the cause of an answer.
+
+**Decision of 2026-12-11:** Sentl, not the skill, aggregates results by week, month, quarter and year, compares any two ranges, marks changes of model, question, rubric, schedule and judge, and measures how much the rounds of a run repeat each other; these were asked of Sentl on 2026-12-11. The skill computes only what one report needs: the report's bucket, the bucket before it, and the label of each headline change. When Sentl's MCP returns aggregates and comparisons, `record` reads them, and the skill's own computation is kept only as a check against them.
 
 ## Objective
 
@@ -1754,26 +1757,27 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 
 **Done when:** the seven cases pass and the held-out run has listed which earlier report errors the current version still makes.
 
-## M47: A period is a calendar bucket, and one record holds what it is compared with
+## M47: A period is a calendar bucket, and one record holds what it is compared with 🔄
 
 **Why:** a later report's period runs from the last report's last run to the report date (`period.py:735-738`), so consecutive decks cover spans of different length. The monthly bound is a calendar month only on a month's last day (`period.py:31-35`). The deck computes its own comparison with a 20-point step (`deck._change`, `deck.py:599-602`), apart from `compare.called()`, so the two can disagree.
 
 **Approach:**
-- Buckets are fixed, non-overlapping calendar periods in UTC, set per study in `study.json` (`bucket`: `week`, `month` or `quarter`; default `month`).
-- A bucket still open on the report date is marked partial, with its days.
+- Buckets are fixed, non-overlapping calendar periods in UTC, set per study in `study.json` (`bucket`: `week`, `month` or `quarter`; default `month`). Weeks are ISO weeks.
+- A run belongs to the bucket of its `started_at`. `period --date D` builds the latest bucket complete by D. A report never covers a bucket still open.
 - `period` writes `record` per project:
-  - the bucket and the one compared with: by default the previous equal bucket; with `--against quarter|year`, the same bucket a quarter or a year earlier;
-  - the cells common to both, on exact model ids × questions under the same criteria;
-  - the figure per bucket on those cells, with fixed weights.
-- A first report fills the K earlier buckets from history. `_halves` is removed.
-- Until M49, `record` labels a change with `compare.called()`.
+  - the bucket and the bucket before it, of equal size;
+  - a cell table per bucket: per cell (exact model id × question × criteria hash) and per run, the answers, the mean score, and the present, favourable and current-fact counts, with the rounds pooled within the run;
+  - the cells common to both buckets, and each bucket's figure on them with fixed weights, at project, dimension and question level;
+  - with no common cell, a statement that there is none and no delta.
+- The bucket before comes from the earlier period file's cell table, or from `history/runs` when there is none. A slim pack keeps the period file of the bucket before.
+- `_halves` is removed. The existing `comparison` stays until M49 replaces it; `record` carries no label before M49.
 
 **Tasks:**
-- [ ] Test: unit — `period --date 2026-03-10` builds March 1–31 marked partial through the 10th, compared with February.
+- [ ] Test: unit — `period --date 2026-03-10` builds February, compared with January; `--date 2026-03-31` builds March.
 - [ ] Test: unit — `record` keeps only exact model ids × questions × criteria in both buckets; with none common it says so and gives no delta.
-- [ ] Test: unit — `--against quarter|year` exits 2 when history does not cover the compared bucket.
+- [ ] Test: unit — a slim pack of a later report holds the bucket before, and `record` is rebuilt from it with no run file of that bucket.
 - [ ] Test: unit — golden cases "model replaced" and "rubric edited" expect the record's common cells; `_halves` is gone.
-- [ ] REPORT.md, ARCHITECTURE.md (comparison model), CHANGELOG; full suite green.
+- [ ] REPORT.md (a weekly schedule with monthly buckets builds nothing until a month completes), ARCHITECTURE.md (comparison model, period file, pack), CHANGELOG; full suite green.
 
 **Done when:** two consecutive monthly periods of a golden study cover two whole calendar months, and each holds one `record` per project.
 
