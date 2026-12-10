@@ -9,7 +9,7 @@ from collections import Counter, defaultdict
 
 from .common import (FIGURE_FLOOR, RUN_FLOOR, Refused, Study, domain_of, fmt_decimal, fmt_percent, first_mention,
                      folded, is_owned, load_json, match_key, mean, parse_time, prose, public_name, require_language,
-                     write_json, write_text)
+                     studied, write_json, write_text)
 from . import schema
 from .adopt import criteria_hash
 from .replace import applied, choice_lines, command, handovers, left_out, record, saved_state, shared
@@ -550,12 +550,10 @@ def _period(study, date, chosen, reader, versions, folds=None):
               "versions": {}, "starts": {}, "dropped": {}, "asked": {}, "settings": {}, "projects": {}}
     starts = []
     lang = (study.get("market") or {}).get("language")
-    projects = {p["key"]: p for p in study["projects"]}
     for proj in study["projects"]:
         key = proj["key"]
         carried = [k for k, f in folds.items() if f["by"] == key]
-        studied = {q["key"]: q for p in [*(projects[k] for k in carried), proj] for d in p["dimensions"]
-                   for q in d["questions"]}
+        fields = studied(study, key, [(k, folds[k]["questions"]) for k in carried])
         runs, excluded, dropped = chosen[key]
         if excluded:
             period["excluded"][key] = excluded
@@ -593,7 +591,7 @@ def _period(study, date, chosen, reader, versions, folds=None):
             entry["questions"] = {q: _scope(responses, runs, {q}, models, reader) for q in qkeys}
             for q in questions:
                 mine = [r for r in responses if r["question"] == q["key"]]
-                _question_insights(entry["questions"][q["key"]], mine, runs, models, studied.get(q["key"]), q["text"],
+                _question_insights(entry["questions"][q["key"]], mine, runs, models, fields.get(q["key"]), q["text"],
                                    reader, lang)
                 if reader.namesakes:
                     entry["questions"][q["key"]]["namesake_answers"] = [
@@ -991,7 +989,8 @@ def _add_episodes(study, period, earlier, now, versions):
         block = period["projects"].get(key)
         if not block:
             continue
-        studied = {q["key"]: q for d in proj["dimensions"] for q in d["questions"]}
+        fields = studied(study, key, [(c["project"], c["questions"]) for c in period.get("continued") or ()
+                                      if c["by"] == key])
         hashes = {v["version"]: {q["key"]: q["criteria_hash"] for d in v["dimensions"] for q in d["questions"]}
                   for v in versions[key]}
         first = versions[key][0]["version"]
@@ -1001,7 +1000,7 @@ def _add_episodes(study, period, earlier, now, versions):
             return hashes.get(judged_under(run, q, first), {}).get(q)
         for dim in block["dimensions"].values():
             for q, scope in dim["questions"].items():
-                terms = fact_terms(studied.get(q) or {})
+                terms = fact_terms(fields.get(q) or {})
                 now_hash = hashes.get(latest, {}).get(q)
                 # A run of a replaced project carries that project's criteria, which this one's versions do not hold.
                 before = [(run, gone) for run, gone in earlier[key]

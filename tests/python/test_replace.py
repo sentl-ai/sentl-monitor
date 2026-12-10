@@ -416,6 +416,38 @@ class ContinueTest(ReplaceCase, unittest.TestCase):
         [found] = [q for d in dims for q in d["questions"] if q["text"] == WORK_Q]
         self.assertEqual(found["rubric"], work["rubric"])
 
+    def test_the_facts_of_the_old_projects_matched_question_are_kept(self):
+        # Only the market project's price question records a fact.
+        [dims] = [dims for p, dims in common.measured(self.read("study.json"), self.period_file(DATE))
+                  if p["key"] == "successor"]
+        [price] = [q for d in dims for q in d["questions"] if q["text"] == PRICE_Q]
+        self.assertEqual([f["fact"] for f in price["facts"]], ["Il prezzo al litro è 2,10 € dal 2026"])
+        scope = self.period_file(DATE)["projects"]["successor"]["dimensions"]["prezzo-2"]["questions"]["prezzo-2-1"]
+        self.assertEqual(scope["facts"]["total"]["given"], 8)
+        self.assertEqual([r["label"] for r in self.model()["blocks"]["facts"]["questions"]], [PRICE_Q])
+
+    def test_the_successors_record_of_the_same_fact_wins_and_another_fact_stands_beside_it(self):
+        study = self.read("study.json")
+        price = next(p for p in study["projects"] if p["key"] == "successor")["dimensions"][0]["questions"][0]
+        price["facts"] = [{"fact": "Il prezzo al litro è 2,10 € dal 2026", "source": "https://avenello.example/listino",
+                           "date": "2026-10-20", "current": ["2,10 €"], "outdated": ["1,90 €"]},
+                          {"fact": "La confezione è da un litro", "source": "https://avenello.example/listino",
+                           "date": "2026-10-20", "current": ["un litro"], "outdated": []}]
+        (self.study / "study.json").write_text(json.dumps(study, ensure_ascii=False, indent=2), encoding="utf-8")
+        [dims] = [dims for p, dims in common.measured(study, self.period_file(DATE)) if p["key"] == "successor"]
+        [price] = [q for d in dims for q in d["questions"] if q["text"] == PRICE_Q]
+        self.assertEqual([(f["fact"], f["source"]) for f in price["facts"]],
+                         [("Il prezzo al litro è 2,10 € dal 2026", "https://avenello.example/listino"),
+                          ("La confezione è da un litro", "https://avenello.example/listino")])
+        market = next(p for p in study["projects"] if p["key"] == "market")["dimensions"][0]["questions"][0]
+        market["facts"].append({"fact": "Il prezzo è uguale in tutti i negozi", "source": "https://avenello.example/prezzi",
+                                "date": "2026-09-01", "current": ["tutti i negozi"], "outdated": []})
+        [dims] = [dims for p, dims in common.measured(study, self.period_file(DATE)) if p["key"] == "successor"]
+        [price] = [q for d in dims for q in d["questions"] if q["text"] == PRICE_Q]
+        self.assertEqual([f["fact"] for f in price["facts"]],
+                         ["Il prezzo è uguale in tutti i negozi", "Il prezzo al litro è 2,10 € dal 2026",
+                          "La confezione è da un litro"])
+
     def test_the_list_of_questions_and_the_cover_count_each_question_once(self):
         m = self.model()
         self.assertEqual(sorted(self.placed(m)), sorted([PRICE_Q, CHOICE_RESPACED, TASTE_Q, WORK_Q]))

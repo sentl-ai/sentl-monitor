@@ -191,20 +191,50 @@ class Study:
                    {"at": now_iso(), "outcome": outcome, "detail": " ".join(detail.split())})
 
 
+def merged_facts(old, new):
+    """The facts of question `new` and, before them, those of the question `old` whose series it carries on
+    (`continue`): a fact both record, the same `fact` text, is `new`'s record."""
+    mine = new.get("facts") or []
+    texts = {match_key(f.get("fact")) for f in mine}
+    return [f for f in old.get("facts") or [] if match_key(f.get("fact")) not in texts] + mine
+
+
+def studied(study, key, carried=()):
+    """{question key: its fields in study.json} of project `key` and of the projects whose series it carries on,
+    `carried` [(project key, {its question key: `key`'s question key})]: a question of `key` matched to one of theirs
+    holds their facts too (`merged_facts`)."""
+    projects = {p["key"]: p for p in study["projects"]}
+
+    def questions(k):
+        return {q["key"]: q for d in (projects.get(k) or {}).get("dimensions") or () for q in d["questions"]}
+    out, own = {}, questions(key)
+    for k, _ in carried:
+        out.update(questions(k))
+    out.update(own)
+    for k, renamed in carried:
+        theirs = questions(k)
+        for o, n in renamed.items():
+            if o in theirs and n in own and (theirs[o].get("facts") or own[n].get("facts")):
+                out[n] = {**own[n], "facts": merged_facts(theirs[o], own[n])}
+    return out
+
+
 def measured(study, period):
     """(project, dimensions) pairs of what the period asked: each dimension and question named
     and worded as the period's runs had them, with the study's other fields for it. A question
-    only the project it carries on asked (`continued`) has that project's fields."""
+    only the project it carries on asked (`continued`) has that project's fields, and one both
+    ask holds the facts of both (`studied`)."""
     out = []
     projects = {p["key"]: p for p in study["projects"]}
     for proj in study["projects"]:
         asked = period.get("asked", {}).get(proj["key"])
         if not asked:
             continue
-        sources = [projects[c["project"]] for c in period.get("continued") or ()
-                   if c["by"] == proj["key"] and c["project"] in projects] + [proj]
+        carried = [(c["project"], c["questions"]) for c in period.get("continued") or ()
+                   if c["by"] == proj["key"] and c["project"] in projects]
+        sources = [projects[k] for k, _ in carried] + [proj]
         dims = {d["key"]: d for p in sources for d in p["dimensions"]}
-        questions = {q["key"]: q for p in sources for d in p["dimensions"] for q in d["questions"]}
+        questions = studied(study, proj["key"], carried)
         out.append((proj, [{**dims.get(d["key"], {}), "key": d["key"], "name": d["name"],
                             "questions": [{**questions.get(q["key"], {}), **q} for q in d["questions"]]}
                            for d in asked]))
