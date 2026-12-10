@@ -148,6 +148,16 @@ def stopped(earlier, later, state=None):
     return None
 
 
+def side_by_side(period):
+    """The pairs of projects (frozensets) that ran side by side in a built `period`, as its `starts` record them: each
+    on two days or more, and each with a run started before the other's last. A period holding the last runs of one and
+    the first of the other holds a handover, not two series."""
+    starts = {k: sorted(parse_time(at) for at in v) for k, v in (period.get("starts") or {}).items() if v}
+    return {frozenset((a, b)) for a in starts for b in starts if a < b
+            and min(len(_days(starts[a])), len(_days(starts[b]))) >= 2
+            and starts[a][0] < starts[b][-1] and starts[b][0] < starts[a][-1]}
+
+
 def handovers(study, runs, states=None, together=()):
     """[(earlier, later, why)]: the pairs of projects with no answer recorded where `later` asks mostly `earlier`'s
     questions and `earlier` has stopped while `later` goes on (`stopped`), as when a project replaces another. `runs`

@@ -137,7 +137,7 @@ class ReplaceCommandTest(ReplaceCase, unittest.TestCase):
         self.assertIn("--series", proc.stderr)
         self.assertNotIn("replaced", self.read("study.json")["projects"][0])
 
-    def test_series_takes_exclude_or_continue_only(self):
+    def test_series_takes_one_of_the_three_answers_only(self):
         self.replace("keep", check=2)
         self.assertNotIn("replaced", self.read("study.json")["projects"][0])
 
@@ -310,6 +310,16 @@ class SideBySideTest(StudyCase, unittest.TestCase):
         self.save("project-601.json", archived)
         self.build("2026-11-15")
         self.assertEqual(list(self.period_file("2026-11-15")["projects"]), ["trade"])
+
+    def test_a_period_built_before_a_handover_showed_does_not_make_the_projects_side_by_side(self):
+        # Built on 15 October, with trade's one run of 13 October, the day after the market project's last: that period
+        # holds both, yet they never ran side by side.
+        self.adopt_audience("trade", 603, "Avenello · Chi lavora nel settore", 9201, "2026-10-13T06:00:00Z", rows())
+        self.build("2026-10-15")
+        self.assertEqual(sorted(self.period_file("2026-10-15")["projects"]), ["market", "trade"])
+        self.trade(9202, OCT[2])
+        self.trade(9203, OCT[3])
+        self.assertIn("trade looks like a replacement of market", self.build(DATE, check=2).stderr)
 
     def test_without_that_period_the_same_runs_stop_the_period(self):
         self.adopt_audience("trade", 603, "Avenello · Chi lavora nel settore", 9201, OCT[0], rows())

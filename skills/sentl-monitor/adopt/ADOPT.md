@@ -107,7 +107,8 @@ python3 <skill>/scripts/monitor.py replace --study "$S" --project <old key> --by
 Until an answer is recorded, `period` stops once the old project has stopped while the new one goes
 on: the old project is paused or archived in its latest saved `inbox/project-P.json`, or the new one
 ran on two days or more after the old one's last run, further from it than the old one's usual gap
-between runs. Two projects that ran side by side in a period built earlier never stop it. Running
+between runs. Two projects that ran side by side in a period built earlier, each on two days or
+more with their runs overlapping, never stop it. Running
 `replace` again changes the answer and says what changed; build the periods it changes again with
 `period`.
 

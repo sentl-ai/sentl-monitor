@@ -3,7 +3,6 @@ and the material the report is written from."""
 
 import calendar
 import datetime as dt
-import itertools as it
 import re
 from collections import Counter, defaultdict
 
@@ -13,7 +12,7 @@ from .common import (FIGURE_FLOOR, RUN_FLOOR, Refused, Study, domain_of, fmt_dec
 from . import schema
 from .adopt import criteria_hash
 from .replace import (applied, changed_since, choice_lines, command, handovers, left_out, record, saved_state, shared,
-                      without)
+                      side_by_side, without)
 from .ingest import resettle
 from .compare import K, compare, dimension_entries
 from .insights import (EPS, TOP_SOURCES, classify, episodes, fact_cell, fact_terms, page_of, readings, reset,
@@ -964,12 +963,12 @@ def _notes(c):
 
 def _require_choice(folder, study, runs, root, date):
     """Refuse a period while a project looks replaced by another and the operator's answer is not recorded: pooled, they
-    would count the same questions twice. Two projects that ran side by side in a period built before `date` are never
-    asked about."""
+    would count the same questions twice. Two projects that ran side by side in a period built before `date`
+    (`side_by_side`) are never asked about."""
     together = set()
     for path in folder.path("history", "periods").glob("*.json"):
         if path.stem < date:
-            together |= {frozenset(pair) for pair in it.combinations(sorted(load_json(path).get("projects") or {}), 2)}
+            together |= side_by_side(load_json(path))
     pairs = handovers(study, runs, {k: saved_state(folder, k) for k in runs}, together)
     if not pairs:
         return
