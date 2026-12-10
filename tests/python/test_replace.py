@@ -3,7 +3,10 @@ project leaves the periods dated from the replacement on, and with `continue` it
 question with the same text is one question, a topic with the same name one topic. The skill never takes the choice:
 `adopt` says when a project looks like a replacement, and `period` stops until the choice is recorded."""
 
+import contextlib
 import json
+import os
+import time
 import unittest
 
 from fixtures import CHOICE_Q, GEM, GPT, NEW, PRICE_Q, WORK_Q, StudyCase, listing, project, weekly
@@ -23,6 +26,22 @@ DIMENSION = {PRICE_Q: "Prezzo", CHOICE_Q: "Scelta", CHOICE_RESPACED: "Scelta", W
 ANSWER = {PRICE_Q: "Avenello costa 2,10 € al litro.", CHOICE_RESPACED: "La migliore è Avoria.",
           TASTE_Q: "Avenello ha un gusto delicato di avena."}
 BEFORE, AFTER = ["Acme Chat", "Orbit Reason"], ["Orbit Reason", "Zenith Answer"]
+
+
+@contextlib.contextmanager
+def zone(spec):
+    """The process's local time zone set to the POSIX zone `spec` ("XST-13" is 13 hours ahead of UTC)."""
+    old = os.environ.get("TZ")
+    os.environ["TZ"] = spec
+    time.tzset()
+    try:
+        yield
+    finally:
+        if old is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = old
+        time.tzset()
 
 
 def successor_project(project_id=602, name="Avenello · Mercato 2026", dims=SUCCESSOR_DIMS):
@@ -126,6 +145,20 @@ class ReplaceCommandTest(ReplaceCase, unittest.TestCase):
     def test_the_date_is_today_when_not_given(self):
         self.replace("exclude", at="2026-10-20T09:00:00Z")
         self.assertEqual(self.read("study.json")["projects"][0]["replaced"]["date"], "2026-10-20")
+
+    @unittest.skipUnless(hasattr(time, "tzset"), "the local time zone is set with time.tzset")
+    def test_the_date_not_given_is_the_local_day_as_for_period(self):
+        with zone("XST-13"):
+            self.replace("exclude", at="2026-10-19T20:00:00Z")
+        self.assertEqual(self.read("study.json")["projects"][0]["replaced"]["date"], "2026-10-20")
+
+    def test_a_date_is_written_yyyy_mm_dd_only(self):
+        # Python 3.11 and later read the first two as 19 October 2026: stored as typed, they compared as strings with
+        # the period's date and left nothing out.
+        for written in ("20261019", "2026-W43-1", "2026-10-19T00:00", "2026-1-9"):
+            proc = self.replace("exclude", "--date", written, check=2)
+            self.assertIn("YYYY-MM-DD", proc.stdout + proc.stderr)
+        self.assertNotIn("replaced", self.read("study.json")["projects"][0])
 
     def test_a_project_cannot_replace_itself_or_one_the_study_lacks(self):
         self.cli("replace", "--study", self.study, "--project", "market", "--by", "market", "--series", "exclude", check=2)

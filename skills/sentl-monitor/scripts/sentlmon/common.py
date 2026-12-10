@@ -394,3 +394,19 @@ def snapshot_parts(name):
 
 def now_iso():
     return dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def today():
+    """The local day, YYYY-MM-DD, as `period`, `runs` and `pending` take it by default."""
+    return parse_time(now_iso()).astimezone().date().isoformat()
+
+
+def iso_day(text, what):
+    """`text` read as a day written YYYY-MM-DD, returned in that form; refused otherwise. Python 3.11 and later read other
+    ISO forms too (20261019, 2026-W43-1), which compare wrongly as strings with the dates the study records."""
+    try:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text or ""):
+            raise ValueError
+        return dt.date.fromisoformat(text).isoformat()
+    except ValueError:
+        raise Refused(f"{what} {text!r} is not a date: write it YYYY-MM-DD") from None

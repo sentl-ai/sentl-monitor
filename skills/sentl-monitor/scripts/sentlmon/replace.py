@@ -3,9 +3,7 @@ project leaves every period dated from the replacement on. `continue`: the succe
 reads the replaced project's runs as the successor's (ARCHITECTURE.md §Replaced projects). The skill never chooses:
 `adopt` says when a project looks like a replacement, and `period` stops until the choice is recorded."""
 
-import datetime as dt
-
-from .common import Refused, Study, match_key, now_iso, parse_time, write_json
+from .common import Refused, Study, iso_day, match_key, now_iso, parse_time, today, write_json
 
 SERIES = ("exclude", "continue")
 SERIES_TEXT = {"exclude": "the replaced project leaves every period dated from the replacement on",
@@ -104,11 +102,7 @@ def replace(root, old, new, series, date=None):
         raise Refused("a project cannot replace itself")
     folder.project(old)
     folder.project(new)
-    date = date or now_iso()[:10]
-    try:
-        dt.date.fromisoformat(date)
-    except ValueError:
-        raise Refused(f"--date {date!r} is not a date: write it YYYY-MM-DD") from None
+    date = iso_day(date, "--date") if date is not None else today()
     if record(study, new):
         raise Refused(f"{new} is itself replaced by {record(study, new)['by']}: a replaced project cannot carry on "
                       "another's series")

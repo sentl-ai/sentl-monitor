@@ -1632,7 +1632,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - [x] With `same_audience` true, two projects in one period sharing topic names and no replacement recorded draw rows labelled with what tells them apart, never two unlabelled rows.
 - [x] ADOPT.md, REPORT.md, README, ARCHITECTURE.md, CHANGELOG; version 0.14.0; full test suite green.
 - [~] Review findings on 01ac7bd, each with a test that fails before the fix:
-  - [~] `--date` is stored as given, while every later check compares strings: `20261019` or `2026-W43-1` pass `fromisoformat` on Python 3.11+ and `exclude` then leaves nothing out. Accept only `YYYY-MM-DD` and store it normalised.
+  - [x] `--date` is stored as given, while every later check compares strings: `20261019` or `2026-W43-1` pass `fromisoformat` on Python 3.11+ and `exclude` then leaves nothing out. Accept only `YYYY-MM-DD` and store it normalised.
   - [~] Handover detection uses every ingested run: one early run of the successor (started by hand at creation) hides a real replacement, and a project for another audience whose first run follows the other's latest makes `period` exit 2 with no correct answer. Detect on whether the earlier project has stopped while the later goes on, never stop a study whose two projects already ran side by side in an earlier built period, and give the operator a recorded answer for "not a replacement, both are separate series" so `period` stops asking.
   - [~] A period compared with an earlier one built under another choice (`continue` then `exclude`, or the reverse) compares across the series break: the earlier period is not compared for that project, and `period` says so.
   - [~] With `continue`, facts recorded on the old project's matched question are dropped: keep them beside the successor's, the successor's winning on the same fact.
@@ -1640,7 +1640,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
   - [~] Two old projects `continue`d into one successor draw a question and a topic twice: `replace` refuses a second `continue` into the same successor.
   - [~] A matched question judged under another rubric is pooled, while within one project `latest_criteria` drops runs judged under older criteria: apply the same rule to the old project's answers on that question, and tell the operator.
   - [~] A text asked in two dimensions of the old project is folded twice into one key (answers counted twice); a matched question missing from the successor's version layout loses the old answers with no message. Match by topic and text where the text alone is ambiguous, against the layout the period reads, and report what stays unmatched.
-  - [~] `replace` defaults to the UTC day, `period` to the local day: use the local day.
+  - [x] `replace` defaults to the UTC day, `period` to the local day: use the local day.
   - [~] Italian dates after "dal"/"del": "Dall'8", "Dall'11", "dell'8", "dell'11".
   - [~] A project in `study.json` but not in `sentl.json` raises KeyError in `replace`: exit 2 with the reason.
 - [ ] Release 0.14.0 (tag after the diff is reviewed).
