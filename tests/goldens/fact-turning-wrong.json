@@ -1,0 +1,42 @@
+{
+  "case": "fact-turning-wrong",
+  "change": "prezzo-1 records the price 2,10 €, formerly 1,90 €; from week 7 one assistant states the outdated price, with the score it gave the current one.",
+  "periods": {
+    "2026-10-10": {
+      "health.brand": {"completed": 4, "ended": [], "weeks_without_run": [], "schedule": "weekly"},
+      "comparison.previous": "2026-09-10",
+      "comparison.dimensions.brand.salute.status": "compared",
+      "comparison.dimensions.brand.salute.models": ["acme/chat-large", "orbit/reason-pro"],
+      "comparison.dimensions.brand.salute.compared_questions": ["salute-1", "salute-2"],
+      "comparison.dimensions.brand.prezzo.status": "compared",
+      "comparison.dimensions.brand.prezzo.models": ["acme/chat-large", "orbit/reason-pro"],
+      "comparison.dimensions.brand.prezzo.compared_questions": ["prezzo-1"],
+      "comparison.dimensions.brand.salute.mean.changed": false,
+      "comparison.dimensions.brand.salute.presence.changed": false,
+      "comparison.dimensions.brand.prezzo.mean.changed": false,
+      "comparison.dimensions.brand.prezzo.presence.changed": false,
+      "comparison.verdict_changes": [],
+      "comparison.design_changes": [],
+      "projects.brand.dimensions.prezzo.questions.prezzo-1.facts.total": {"given": 8, "stating": 8, "current_only": 8, "outdated_only": 0, "both": 0, "current_share": 1.0},
+      "comparison.dimensions.brand.prezzo.questions.prezzo-1.current_share": {"now": 1.0, "previous": 1.0, "delta": 0.0, "range": [1.0, 1.0], "periods": 1, "changed": false}
+    },
+    "2026-11-21": {
+      "health.brand": {"completed": 6, "ended": [], "weeks_without_run": [], "schedule": "weekly"},
+      "comparison.previous": "2026-10-10",
+      "comparison.dimensions.brand.salute.status": "compared",
+      "comparison.dimensions.brand.salute.models": ["acme/chat-large", "orbit/reason-pro"],
+      "comparison.dimensions.brand.salute.compared_questions": ["salute-1", "salute-2"],
+      "comparison.dimensions.brand.prezzo.status": "compared",
+      "comparison.dimensions.brand.prezzo.models": ["acme/chat-large", "orbit/reason-pro"],
+      "comparison.dimensions.brand.prezzo.compared_questions": ["prezzo-1"],
+      "comparison.dimensions.brand.salute.mean.changed": false,
+      "comparison.dimensions.brand.salute.presence.changed": false,
+      "comparison.dimensions.brand.prezzo.mean.changed": false,
+      "comparison.dimensions.brand.prezzo.presence.changed": false,
+      "comparison.verdict_changes": [],
+      "comparison.design_changes": [],
+      "projects.brand.dimensions.prezzo.questions.prezzo-1.facts.total": {"given": 12, "stating": 12, "current_only": 6, "outdated_only": 6, "both": 0, "current_share": 0.5},
+      "comparison.dimensions.brand.prezzo.questions.prezzo-1.current_share": {"now": 0.5, "previous": 1.0, "delta": -0.5, "range": [1.0, 1.0], "periods": 2, "changed": true}
+    }
+  }
+}

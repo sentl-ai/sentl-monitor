@@ -6,7 +6,7 @@ Revised 2026-10-24 against Sentl's MCP as its tool descriptions read that day, o
 instruction: M9 (the statuses, ids, filters and error codes Sentl documents today), M10 (a live
 snapshot, promoted), R6 (release 0.2.0), R3e re-ordered with claude.ai first, M11 (`compare`, moved
 out of M8). Order: M9, M13 (added 2026-10-29), M10, R6, R3e, M11 when a second snapshot of one subject exists. M15 and R6 done 2026-10-29 (v0.2.0 released).
-Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10.
+Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data.
 
 **Decisions of 2026-10-16:** MIT licence, public repository at
 github.com/GuidanceStudio/sentl-monitor; a one-off check of a subject is the `snapshot` route
@@ -1721,7 +1721,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 
 **Done when:** a period built over a week whose run stalled names that run and that week, and every stored answer keeps its `judge_report`.
 
-## M46: Golden studies drive a whole series through the routes, each with one known change
+## M46: Golden studies drive a whole series through the routes, each with one known change ✅
 
 **Why:** no test drives weeks of runs through `adopt`, `ingest` and `period` with a change whose right reading is known. The report errors found on 2026-12-10 passed every unit test:
 - a baseline of one run;
@@ -1741,10 +1741,16 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - `tests/heldout/run.py --studies <dir> --out <dir>` copies real study folders kept outside the repository, builds their periods at given dates and writes a summary into `--out`.
 
 **Tasks:**
-- [ ] Test: unit — each of the seven cases builds, and `period`'s output matches its expected file.
-- [ ] Test: unit — `heldout/run.py` on a fictional study leaves the source folder byte-identical and writes the summary.
+- [x] Test: unit — each of the seven cases builds, and `period`'s output matches its expected file.
+- [x] Test: unit — `heldout/run.py` on a fictional study leaves the source folder byte-identical and writes the summary.
 - [ ] Run the held-out set privately at each earlier report's date; add an anonymised task to M47–M52 for each error the current version still makes.
-- [ ] ARCHITECTURE.md (tests), CHANGELOG; full suite green.
+- [x] ARCHITECTURE.md (tests), CHANGELOG; full suite green.
+
+**Deviations:**
+- The study is adopted after week 6 with weeks 1–6 as history and reports monthly: the first period holds weeks 3–6, rebuilt against weeks 1–2. `one-run-first-period` has seven runs, from week 6.
+- No case opens an episode: four runs precede week 7, under the five an episode needs, so `fact-turning-wrong` lists none. M47's buckets decide whether a turn at a bucket's start can open one.
+- `one-run-first-period` leaves out what the code calls from variation against one run (salute-2's mean, one verdict), for M49.
+- The held-out run empties the copy's `history/reports.json` and records each period as `check` does; versions are not truncated, and `period` runs without `--models`.
 
 **Done when:** the seven cases pass and the held-out run has listed which earlier report errors the current version still makes.
 

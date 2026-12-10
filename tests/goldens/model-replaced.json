@@ -1,0 +1,48 @@
+{
+  "case": "model-replaced",
+  "change": "From week 7, acme/chat-xl answers in place of acme/chat-large, a model of the same vendor, and scores 5 on every question.",
+  "periods": {
+    "2026-10-10": {
+      "health.brand": {"completed": 4, "ended": [], "weeks_without_run": [], "schedule": "weekly"},
+      "comparison.previous": "2026-09-10",
+      "comparison.dimensions.brand.salute.status": "compared",
+      "comparison.dimensions.brand.salute.models": ["acme/chat-large", "orbit/reason-pro"],
+      "comparison.dimensions.brand.salute.compared_questions": ["salute-1", "salute-2"],
+      "comparison.dimensions.brand.prezzo.status": "compared",
+      "comparison.dimensions.brand.prezzo.models": ["acme/chat-large", "orbit/reason-pro"],
+      "comparison.dimensions.brand.prezzo.compared_questions": ["prezzo-1"],
+      "comparison.dimensions.brand.salute.mean.changed": false,
+      "comparison.dimensions.brand.salute.presence.changed": false,
+      "comparison.dimensions.brand.prezzo.mean.changed": false,
+      "comparison.dimensions.brand.prezzo.presence.changed": false,
+      "comparison.verdict_changes": [],
+      "comparison.design_changes": [],
+      "settings.brand.models": ["acme/chat-large", "orbit/reason-pro"],
+      "comparison.projects.brand.mean.changed": false,
+      "projects.brand.dimensions.salute.questions.salute-1.episodes": "<absent>",
+      "projects.brand.dimensions.salute.questions.salute-2.episodes": "<absent>",
+      "projects.brand.dimensions.prezzo.questions.prezzo-1.episodes": "<absent>"
+    },
+    "2026-11-21": {
+      "health.brand": {"completed": 6, "ended": [], "weeks_without_run": [], "schedule": "weekly"},
+      "comparison.previous": "2026-10-10",
+      "comparison.dimensions.brand.salute.status": "compared",
+      "comparison.dimensions.brand.salute.models": ["orbit/reason-pro"],
+      "comparison.dimensions.brand.salute.compared_questions": ["salute-1", "salute-2"],
+      "comparison.dimensions.brand.prezzo.status": "compared",
+      "comparison.dimensions.brand.prezzo.models": ["orbit/reason-pro"],
+      "comparison.dimensions.brand.prezzo.compared_questions": ["prezzo-1"],
+      "comparison.dimensions.brand.salute.mean.changed": false,
+      "comparison.dimensions.brand.salute.presence.changed": false,
+      "comparison.dimensions.brand.prezzo.mean.changed": false,
+      "comparison.dimensions.brand.prezzo.presence.changed": false,
+      "comparison.verdict_changes": [],
+      "comparison.design_changes": [{"project": "brand", "change": "models", "added": ["acme/chat-xl"], "removed": ["acme/chat-large"], "basis": ["orbit/reason-pro"]}],
+      "settings.brand.models": ["acme/chat-xl", "orbit/reason-pro"],
+      "comparison.projects.brand.mean.changed": false,
+      "projects.brand.dimensions.salute.questions.salute-1.episodes": "<absent>",
+      "projects.brand.dimensions.salute.questions.salute-2.episodes": "<absent>",
+      "projects.brand.dimensions.prezzo.questions.prezzo-1.episodes": "<absent>"
+    }
+  }
+}

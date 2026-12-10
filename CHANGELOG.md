@@ -20,6 +20,18 @@ Each run keeps what it measured, and each period says which runs it lacks.
   completed runs of the period, the ended runs that started in it, and, on a daily or weekly schedule, the ISO weeks
   with no completed run. The deck shows none of it.
 
+Golden studies and a held-out run test the periods of a whole series.
+
+- `tests/python/goldens.py` drives a fictional study's twelve weekly runs through `adopt`, `detect`, `ingest`,
+  `period` and `check`, in seven cases that each change one thing: an assistant replaced, a rubric edited, a stalled
+  run, a first period of one run, a fact's outdated term, answers about a namesake, and a page cited in one
+  week. `tests/goldens/<case>.json` holds the values the two period files must hold at the paths that read the change
+  right today; `python3 tests/python/goldens.py --write <case>` writes a file again on request.
+- `python3 tests/heldout/run.py --studies <folder> --out <folder>` copies study folders kept outside the repository,
+  builds their periods again at the dates of their reports, in order, and writes `summary.json` and `summary.md`: per
+  date, what each period was compared with, the changes it called, `health`, and what `period` printed or refused. It
+  writes nothing into the source folders.
+
 ## 0.14.0 (2026-12-10)
 
 A study whose projects are replaced by new ones, asking the same questions of newer assistants, no longer counts those

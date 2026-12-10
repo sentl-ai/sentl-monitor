@@ -1,0 +1,40 @@
+{
+  "case": "stalled-week",
+  "change": "The run of week 5 stalls in Sentl's queue and ends with no results.",
+  "periods": {
+    "2026-10-10": {
+      "health.brand": {"completed": 3, "ended": [{"run_id": 9105, "status": "stalled", "started_at": "2026-10-01T06:00:00Z", "error": "No queue worker processed this run before the queued timeout."}], "weeks_without_run": ["2026-W40"], "schedule": "weekly"},
+      "comparison.previous": "2026-09-10",
+      "comparison.dimensions.brand.salute.status": "compared",
+      "comparison.dimensions.brand.salute.models": ["acme/chat-large", "orbit/reason-pro"],
+      "comparison.dimensions.brand.salute.compared_questions": ["salute-1", "salute-2"],
+      "comparison.dimensions.brand.prezzo.status": "compared",
+      "comparison.dimensions.brand.prezzo.models": ["acme/chat-large", "orbit/reason-pro"],
+      "comparison.dimensions.brand.prezzo.compared_questions": ["prezzo-1"],
+      "comparison.dimensions.brand.salute.mean.changed": false,
+      "comparison.dimensions.brand.salute.presence.changed": false,
+      "comparison.dimensions.brand.prezzo.mean.changed": false,
+      "comparison.dimensions.brand.prezzo.presence.changed": false,
+      "comparison.verdict_changes": [],
+      "comparison.design_changes": [],
+      "runs.brand": [9103, 9104, 9106]
+    },
+    "2026-11-21": {
+      "health.brand": {"completed": 6, "ended": [], "weeks_without_run": [], "schedule": "weekly"},
+      "comparison.previous": "2026-10-10",
+      "comparison.dimensions.brand.salute.status": "compared",
+      "comparison.dimensions.brand.salute.models": ["acme/chat-large", "orbit/reason-pro"],
+      "comparison.dimensions.brand.salute.compared_questions": ["salute-1", "salute-2"],
+      "comparison.dimensions.brand.prezzo.status": "compared",
+      "comparison.dimensions.brand.prezzo.models": ["acme/chat-large", "orbit/reason-pro"],
+      "comparison.dimensions.brand.prezzo.compared_questions": ["prezzo-1"],
+      "comparison.dimensions.brand.salute.mean.changed": false,
+      "comparison.dimensions.brand.salute.presence.changed": false,
+      "comparison.dimensions.brand.prezzo.mean.changed": false,
+      "comparison.dimensions.brand.prezzo.presence.changed": false,
+      "comparison.verdict_changes": [],
+      "comparison.design_changes": [],
+      "runs.brand": [9107, 9108, 9109, 9110, 9111, 9112]
+    }
+  }
+}

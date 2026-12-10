@@ -1711,6 +1711,45 @@ Where the built-in values come from (read 2026-10-29):
 | Plan's project limit reached | `create-project-tool` answers `project_limit_reached`: nothing is created; the operator names a project to archive, or the study runs as a snapshot |
 | A queued run ends `stalled` | not charged; `trigger-run-tool` once more on the operator's go. A second `trigger-run-tool` while a run is queued starts a second run |
 
+## Tests
+
+`bash tests/test_all.sh` runs the shell suites and the Python unit tier (`tests/python`). The live tier
+(`tests/live`) reads a real Sentl project and runs only with `RUN_LIVE=1`.
+
+**Golden studies.** `tests/python/goldens.py` builds a fictional study whose project runs once a week for twelve
+weeks, adopted after week 6 with the earlier runs as its history and reported monthly. At each report date, the
+Saturdays after weeks 6 and 12, it goes through the commands a report runs: `detect` on the project as Sentl returns it
+that day, `ingest` of the runs since the last report, `period`, and the deck's `check`, which records the period. One
+assistant's score on one question alternates from week to week in every case. Each case adds one change:
+
+| Case | Change |
+|---|---|
+| `model-replaced` | one assistant replaced by another of the same vendor, which scores higher |
+| `rubric-edited` | one question's rubric made stricter in Sentl, and its scores fall |
+| `stalled-week` | the run of week 5 ends `stalled` |
+| `one-run-first-period` | the project's first run is week 6's, so the first period holds one run |
+| `fact-turning-wrong` | one assistant states a fact's outdated term, with the score it gave the current one |
+| `namesake-rising` | one assistant's answers describe a namesake |
+| `source-one-week` | both assistants cite one more page in week 9 only |
+
+`tests/goldens/<case>.json` holds what the two period files must contain: each dotted path the case lists
+(`Case.paths`) with its value, one per line, `<absent>` where the period holds nothing. A case lists only the paths
+whose value is the right reading of its change; the readings the current version gets wrong are left out, and the
+milestone that fixes them adds its paths. `tests/python/test_goldens.py` builds each case and compares. A golden file is
+written only on request, after reading the difference: `python3 tests/python/goldens.py --write <case>` (or `all`).
+
+**Held-out run.** `python3 tests/heldout/run.py --studies <folder> --out <folder>` builds again, with the current version,
+the periods of study folders kept outside the repository. Each subfolder of `--studies` holding `study.json` and
+`sentl.json` is copied into `--out`, and only the copy is written. On the copy, `period` runs at each date of
+`history/reports.json`, in order: the copy's `history/reports.json` starts empty and receives each period's entry as
+`check` writes it, with the original status and deck, so each period follows the one built before it. Runs, versions
+and ended runs are read by `period` through its own windows and are copied as they are. `--out` must hold neither a
+copy of the same name nor a summary, and neither folder may hold the other. The run writes `summary.json` and
+`summary.md`: per study and date, the period compared with, the models and questions compared, the changes called, the
+verdict, domain and design changes, `health`, and what `period` printed or the refusal and its exit code. It reads
+neither Sentl nor the network. `tests/python/test_heldout.py` runs it on fictional studies and checks that their
+folders stay byte-identical.
+
 ## MCP gaps
 
 What the design needs that the Sentl MCP does not offer today, as requests for the Sentl
