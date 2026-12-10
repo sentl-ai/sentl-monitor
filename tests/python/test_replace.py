@@ -160,6 +160,33 @@ class ReplaceCommandTest(ReplaceCase, unittest.TestCase):
             self.assertIn("YYYY-MM-DD", proc.stdout + proc.stderr)
         self.assertNotIn("replaced", self.read("study.json")["projects"][0])
 
+    def test_a_second_series_is_not_carried_on_into_the_same_successor(self):
+        self.adopt_audience("trade", 603, "Avenello · Chi lavora nel settore", 9201, OCT[0], rows())
+        self.replace("continue", "--date", CHANGE)
+        proc = self.cli("replace", "--study", self.study, "--project", "trade", "--by", "successor", "--series",
+                        "continue", "--date", CHANGE, check=2)
+        self.assertIn("market already carries its series on into successor", proc.stdout + proc.stderr)
+        self.assertNotIn("replaced", next(p for p in self.read("study.json")["projects"] if p["key"] == "trade"))
+        self.cli("replace", "--study", self.study, "--project", "trade", "--by", "successor", "--series", "exclude",
+                 "--date", CHANGE, check=0)
+
+    def test_several_projects_may_leave_the_study_for_one_successor(self):
+        self.adopt_audience("trade", 603, "Avenello · Chi lavora nel settore", 9201, OCT[0], rows())
+        self.replace("exclude", "--date", CHANGE)
+        self.cli("replace", "--study", self.study, "--project", "trade", "--by", "successor", "--series", "exclude",
+                 "--date", CHANGE, check=0)
+
+    def test_a_project_not_set_up_in_sentl_is_refused_with_the_reason(self):
+        for key in ("market", "successor"):
+            binding = self.read("sentl.json")
+            saved = binding["projects"].pop(key)
+            (self.study / "sentl.json").write_text(json.dumps(binding), encoding="utf-8")
+            proc = self.replace("exclude", "--date", CHANGE, check=2)
+            self.assertIn(f"{key} is in study.json but not in sentl.json", proc.stdout + proc.stderr)
+            binding["projects"][key] = saved
+            (self.study / "sentl.json").write_text(json.dumps(binding), encoding="utf-8")
+        self.assertNotIn("replaced", self.read("study.json")["projects"][0])
+
     def test_a_project_cannot_replace_itself_or_one_the_study_lacks(self):
         self.cli("replace", "--study", self.study, "--project", "market", "--by", "market", "--series", "exclude", check=2)
         self.cli("replace", "--study", self.study, "--project", "market", "--by", "absent", "--series", "exclude", check=2)

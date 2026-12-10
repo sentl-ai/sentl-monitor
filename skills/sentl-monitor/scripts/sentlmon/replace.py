@@ -102,6 +102,10 @@ def replace(root, old, new, series, date=None):
         raise Refused("a project cannot replace itself")
     folder.project(old)
     folder.project(new)
+    for key in (old, new):
+        if key not in binding["projects"]:
+            raise Refused(f"{key} is in study.json but not in sentl.json: it is not set up in Sentl yet, and a "
+                          "replacement is recorded between two projects that run in Sentl; run setup first")
     date = iso_day(date, "--date") if date is not None else today()
     if record(study, new):
         raise Refused(f"{new} is itself replaced by {record(study, new)['by']}: a replaced project cannot carry on "
@@ -111,6 +115,12 @@ def replace(root, old, new, series, date=None):
     if carried and series == "continue":
         raise Refused(f"{old} carries on the series of {', '.join(carried)}: a series is carried over one change only; "
                       f"choose exclude, or record {', '.join(carried)} with exclude first")
+    into = [p["key"] for p in study["projects"] if p["key"] != old and (p.get("replaced") or {}).get("by") == new
+            and p["replaced"]["series"] == "continue"]
+    if into and series == "continue":
+        raise Refused(f"{', '.join(into)} already carries its series on into {new}: two series carried on into one "
+                      "project would draw a question and a topic twice. Choose exclude for "
+                      f"{old}, or record {', '.join(into)} with exclude first")
     entry = next(p for p in study["projects"] if p["key"] == old)
     was = entry.get("replaced")
     entry["replaced"] = {"by": new, "date": date, "series": series, "recorded_at": now_iso()}
