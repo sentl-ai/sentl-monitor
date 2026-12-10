@@ -156,6 +156,10 @@ def compare(study, current, prevs, versions, answers, owned, within=None):
             continue
         names = {d["key"]: d["name"] for v in versions.get(key, []) for d in v["dimensions"]}
         names.update({d["key"]: d["name"] for d in proj["dimensions"]})
+        # A dimension only a project it carries on asked (`continued`) is named by that project.
+        for c in (c for p in (current, *prevs) for c in p.get("continued") or () if c["by"] == key):
+            for d in (d for v in versions.get(c["project"], []) for d in v["dimensions"]):
+                names.setdefault(d["key"], d["name"])
         mine = out["dimensions"][key] = {}
         history = _History(versions.get(key, []))
         upto = _version_max(current, key)

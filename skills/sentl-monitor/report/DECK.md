@@ -48,7 +48,9 @@ The deck's slides, in order, for every client:
 5. **How many answers cite each source**, the sources.
 6. **Suggested actions**: three to five actions, each with its reason and the slide of its evidence; fewer when the
    evidence slides allow fewer.
-7. **Appendix: how the reading was made**, the method, with what the answers cannot show.
+7. **Appendix: how the reading was made**, the method, with what the answers cannot show. When the period pools
+   the runs of a replaced project with its successor's (`replace --series continue`), the code adds the date from which
+   the questions are put to the new assistants, and which assistants answered before.
 8. **Appendix: the questions**, all of them.
 
 A deck that follows a final deck has two more slides: **What changed**, right after **In short**, and **The actions
@@ -94,7 +96,8 @@ replaces is listed there under its own heading: it counts by rating in `descript
 Three settings of `reports/D.deck.json` are yours:
 
 - `same_audience`: `true` when the projects differ in what they measure and address the same people in the same
-  market, as `narrative.audience` shows: the usual case, and the reader then sees one figure per block. `false` when
+  market, as `narrative.audience` shows: the usual case, and the reader then sees one figure per block; rows of two
+  projects with the same topic name or question text then carry the project's name. `false` when
   the study splits its projects by audience or market, such as a project per country or per customer segment: each
   project keeps its figure, because audiences and markets are never added up.
 - `by_market`: `true` when the topics of `reach` are different markets, such as two home cities, the rest of the

@@ -7,6 +7,7 @@ from . import schema
 from .i18n import SECTIONS
 from .common import (Refused, Study, load_json, match_key, norm, now_iso, require_language, slug, theme_dimensions,
                      write_json)
+from .replace import adopt_hint
 
 ORIGIN_KINDS = ("client_material", "client_issue", "client_analysis", "search", "probe")
 AUDIENCES = ("generic_consumer", "personas", "stakeholders", "mixed")
@@ -222,6 +223,7 @@ def adopt(root, project_file, run_file=None, key=None):
     else:
         lines.append("No completed run given: the check of the saved project against a run was skipped; "
                      "tell the operator.")
+    lines += adopt_hint(study, key, root)
     lines.append("Ask the operator for these and write them into study.json; the texts appear in the report as "
                  "written, so write them in the report's language:")
     lines += [f"  {field}: {hint}" for field, hint in QUESTIONS_FOR_THE_OPERATOR]

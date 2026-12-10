@@ -30,7 +30,8 @@ from .compare import STEPS, called
 from .i18n import DECK, join
 from .insights import TOP_SOURCES, classify, fact_terms, tight
 from .insights import page_of as cited_page
-from .period import Reader, _answers_to, _authors, _runs_of
+from .period import Reader, _answers_to, _authors, _pooled_ids, _runs_of
+from .replace import applied
 
 SCHEMA = "sentl-monitor/deck@2"
 BLOCKS = ("reach", "description", "facts")
@@ -678,10 +679,12 @@ def build_model(folder, study, period, doc=None):
         method.append({"name": name, "questions": sum(len(d["questions"]) for d in dims),
                        "assistants": [_assistant(m, names) for m in asked],
                        "answers": sum(counted[q["key"]] for d in dims for q in d["questions"]),
-                       "runs": len(period["runs"].get(key, [])), "rounds": settings.get("rounds") or 1,
+                       "runs": len(_pooled_ids(period, key)), "rounds": settings.get("rounds") or 1,
                        # A snapshot runs once: Sentl's own setting for it is no schedule the reader can count on.
                        "schedule": "none" if study.get("kind") == "snapshot" else settings.get("schedule")})
     blocks["facts"]["rows"] = _by_fact(blocks["facts"]["questions"], doc.get("same_audience"))
+    if doc.get("same_audience"):
+        _tag_shared_rows(blocks)
     for row in blocks["facts"]["rows"]:
         row["telling"] = _telling(row, reader.author)
     for key, block in blocks.items():
@@ -693,7 +696,12 @@ def build_model(folder, study, period, doc=None):
     asked = {d["key"] for _, dims in measured(study, period) for d in dims}
     origins = {o["kind"] for t in study.get("themes") or [] if asked.intersection(theme_dimensions(t))
                for o in t.get("origins") or []}
+    # The assistants before and after a change of project whose series goes on, when the period holds runs of both.
+    changes = [{"date": c["date"], "before": [_assistant(x, names) for x in c["models"]["before"]],
+                "after": [_assistant(x, names) for x in c["models"]["after"]]}
+               for c in period.get("continued") or () if c["models"]["before"] and c["models"]["after"]]
     return {"blocks": blocks, "method": method, "subject": subject, "replaced": replaced, "names": names,
+            "changes": changes,
             "answers_of": answers_of, "author": reader.author,
             "makers": _makers(models, names), "maker_list": _maker_list(models, names), "spread": sorted(given.items(), key=lambda kv: (-kv[1], -kv[0])),
             "purpose": narrative.get("purpose"), "origins": origins,
@@ -719,6 +727,19 @@ def build_model(folder, study, period, doc=None):
                        "by_block": {b: by_block[b] for b in ("reach", "description")}}}
 
 
+def _tag_shared_rows(blocks):
+    """Under `same_audience` the projects' rows are drawn in one list: rows of two projects sharing a topic's name or a
+    question's text carry the project's name, so no two rows read the same."""
+    for block in blocks.values():
+        for kind in ("rows", "questions"):
+            projects = {}
+            for row in block[kind]:
+                projects.setdefault(match_key(row["label"]), set()).add(row["project"])
+            for row in block[kind]:
+                if len(projects[match_key(row["label"])]) > 1:
+                    row["tag"] = row["project"]
+
+
 def present(m):
     return [b for b in BLOCKS if m["blocks"][b]["rows"]]
 
@@ -742,6 +763,9 @@ def load(root, date=None, kind="deck"):
     if not path.exists():
         raise Refused(f"no period for {date}: run period --date {date} first")
     period = load_json(path)
+    if (period.get("replacements") or {}) != applied(study, date):
+        raise Refused(f"the period of {date} was built before the replacement recorded in study.json was chosen or "
+                      f"changed: run period --date {date} again")
     folder.require_runs([period], date)
     doc_path = folder.path("reports", f"{date}.{kind}.json")
     if not doc_path.exists():
@@ -1229,10 +1253,10 @@ def rows_of(key, block, slide):
 
 def _answered(folder, period):
     """(question text as `check` compares it, response) of every answer of the period."""
-    for key, ids in period["runs"].items():
-        keys = {q["key"]: match_key(q["text"]) for d in period["asked"].get(key, []) for q in d["questions"]}
-        for run_id in ids:
-            for r in folder.run(key, run_id)["responses"]:
+    for key, asked in period["asked"].items():
+        keys = {q["key"]: match_key(q["text"]) for d in asked for q in d["questions"]}
+        for run, _ in _runs_of(period, key, folder.run):
+            for r in run["responses"]:
                 if r["match"] != "unmatched" and r["answer"] and r["question"] in keys:
                     yield keys[r["question"]], r
 
@@ -2288,7 +2312,7 @@ def _rows(key, rows, t, lang, m, grouped, excerpts):
     subject = m["subject"]
     long = " long" if any(len(r["label"]) > 60 for r in rows) else ""
     # A fact row's source line makes it two lines tall.
-    lines = sum(1 + bool(key == "facts" and _fact_source(r)) for r in rows)
+    lines = sum(1 + bool(key == "facts" and _fact_source(r)) + bool(r.get("tag") and not grouped) for r in rows)
     height = lines + 2 * excerpts + (len({r["project"] for r in rows}) if grouped else 0)
     few = " few" if len(rows) <= 3 else " dense" if height > 8 else ""
     head = list(t["description_head_fidelity" if key == "description" and m["fidelity"] else f"{key}_head"])
@@ -2315,7 +2339,8 @@ def _rows(key, rows, t, lang, m, grouped, excerpts):
             group = row["project"]
             out.append(f'<div class="group">{esc(group)}</div>')
         number = f'<span class="row-n">{i}</span> ' if numbered else ""
-        label = f'<div>{number}{esc(row["label"])}</div>'
+        tag = f'<small>{esc(row["tag"])}</small>' if row.get("tag") and not grouped else ""
+        label = f'<div>{number}{esc(row["label"])}{tag}</div>'
         if key == "reach":
             foils = ", ".join(f"{name} {n}" for name, n in row["foils"]) or "0"
             out.append(f'{label}{_meter(row["named"], row["given"])}'
@@ -2875,7 +2900,13 @@ def _ran(row, t):
     return f"{row.get('runs', '')}, {planned}" if planned else str(row.get("runs", ""))
 
 
-def _method(doc, m, t):
+def _changed_assistants(m, t, lang):
+    """The sentences saying which assistants the questions are put to before and after a change of project."""
+    return [t["assistants_changed"].format(date=fmt_date(c["date"], lang), before=", ".join(c["before"]),
+                                           after=", ".join(c["after"])) for c in m.get("changes") or ()]
+
+
+def _method(doc, m, t, lang="en"):
     head = "".join(f"<th>{esc(c)}</th>" for c in t["method_head"])
     rows = "".join(f'<tr><td class="class">{esc(r["name"])}</td><td class="num">{r["questions"]}</td>'
                    f'<td>{esc(", ".join(r["assistants"]))}</td><td class="num">{r["answers"]}</td>'
@@ -2889,6 +2920,7 @@ def _method(doc, m, t):
               + (method.get("limits") or []))
     scope = t["scope_note"] if len({tuple(r["assistants"]) for r in m["method"]}) > 1 else ""
     left = f'<p>{esc(scope)}</p>' if scope else ""
+    left += "".join(f"<p>{esc(x)}</p>" for x in _changed_assistants(m, t, lang))
     left += f'<h2>{esc(t["limits_title"])}</h2><ul>' + "".join(f"<li>{esc(x)}</li>" for x in limits) + "</ul>"
     monitored = f'<h2>{esc(t["monitored_title"])}</h2><p>{esc(", ".join(m["monitored"]))}</p>' if m["monitored"] else ""
     right = (f'{monitored}<h2>{esc(t["where_title"])}</h2><p>{esc(t["where"])}</p><h2>{esc(t["ask_title"])}</h2><ul>'
@@ -2954,7 +2986,7 @@ def _slide_html(kind, key, slide, doc, m, order, t, lang):
         return (f'{_kicker(t["sources_kicker"])}<h1>{esc(sources.get("title"))}</h1><p class="read">{esc(sources.get("read"))}</p>'
                 + _sources_table(doc, m, t, subject))
     if kind == "method":
-        return _method(doc, m, t)
+        return _method(doc, m, t, lang)
     if kind == "questions":
         pages = [entry[2] for entry in order if entry[0] == "questions"]
         return _questions_slide(slide, pages.index(slide) + 1, len(pages), m, t)

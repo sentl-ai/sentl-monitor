@@ -3,6 +3,29 @@
 Each release of sentl-monitor, newest first. The version is `metadata.version` in
 `skills/sentl-monitor/SKILL.md`.
 
+## 0.14.0 (2026-12-10)
+
+A study whose projects are replaced by new ones, asking the same questions of newer assistants, no longer counts those
+questions twice. The operator chooses, per replaced project, whether it leaves the study or its successor carries on its
+series.
+
+- `monitor.py replace --project OLD --by NEW --series exclude|continue [--date D]` records the choice and its date on
+  the old project in `study.json` and `sentl.json`. `--series` has no default; a second call changes the choice and
+  says what changed. The old project, its runs and its versions are kept.
+- `exclude`: every period dated from the replacement on leaves the old project out, its last runs included. The cover,
+  the summary, the slides and the question list count the new project's questions only, and `runs`, `pending` and
+  `pack` stop reading the old project's later runs.
+- `continue`: the old project's runs are read as the new one's. A question worded the same in both (whitespace and case
+  aside) is one question with the answers of both, a topic of the same name one row, and a question only one project
+  asks keeps its own row. The method slide, and the quick deck's method line, say from which date the questions are
+  put to which assistants, and to which before. The first period's rebuilt periods and halves read the series across
+  the change.
+- `adopt` says when a new project looks like a replacement of one in the study (more than half of its questions worded
+  the same) and gives the two choices. `period` stops with exit 2 while two such projects hand their runs over with no
+  choice recorded; unattended, `report` stops there. `deck` refuses a period built before the choice was recorded or
+  changed.
+- With `same_audience`, rows of two projects sharing a topic's name or a question's text carry the project's name.
+
 ## 0.13.1 (2026-12-07)
 
 The repository is now github.com/sentl-ai/sentl-monitor; the old address redirects to it.

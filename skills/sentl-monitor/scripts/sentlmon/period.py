@@ -7,9 +7,11 @@ import re
 from collections import Counter, defaultdict
 
 from .common import (FIGURE_FLOOR, RUN_FLOOR, Refused, Study, domain_of, fmt_decimal, fmt_percent, first_mention,
-                     folded, is_owned, load_json, mean, parse_time, prose, public_name, require_language, write_json,
-                     write_text)
+                     folded, is_owned, load_json, match_key, mean, parse_time, prose, public_name, require_language,
+                     write_json, write_text)
 from . import schema
+from .adopt import criteria_hash
+from .replace import applied, choice_lines, command, handovers, left_out, record, shared
 from .ingest import resettle
 from .compare import K, compare, dimension_entries
 from .insights import (EPS, TOP_SOURCES, classify, episodes, fact_cell, fact_terms, page_of, readings, reset,
@@ -409,33 +411,114 @@ def _scope(responses, runs, questions, models, reader):
                          for m in models}}
 
 
-def _period(study, date, chosen, reader, versions):
+def _layout(versions, runs):
+    """The version a project's runs are read under: their latest; the first for runs older than every version."""
+    numbers = [r["version"] for r in runs if r["version"] is not None]
+    return next((v for v in versions if v["version"] == max(numbers, default=0)), versions[0])
+
+
+def _folds(study):
+    """{replaced key: how its runs are read as its successor's}, for each replacement recorded with `continue`: its
+    questions matched to the successor's measured ones by text (whitespace and case aside), its dimensions by name."""
+    projects = {p["key"]: p for p in study["projects"]}
+    out = {}
+    for p in study["projects"]:
+        found = p.get("replaced")
+        if not found or found["series"] != "continue" or found["by"] not in projects:
+            continue
+        texts, names = {}, {}
+        for d in (d for d in projects[found["by"]]["dimensions"] if not d.get("archived")):
+            names.setdefault(match_key(d["name"]), d["key"])
+            for q in d["questions"]:
+                texts.setdefault(match_key(q["text"]), q["key"])
+        out[p["key"]] = {"by": found["by"], "date": found["date"],
+                         "questions": {q["key"]: texts[match_key(q["text"])] for d in p["dimensions"]
+                                       for q in d["questions"] if match_key(q["text"]) in texts},
+                         "dimensions": {d["key"]: names[match_key(d["name"])] for d in p["dimensions"]
+                                        if match_key(d["name"]) in names}}
+    return out
+
+
+def _fold_run(run, renamed, key):
+    """A run of project `key`, replaced, read as its successor's: each question the successor asks worded the same takes
+    the successor's key (`renamed`), the others keep theirs."""
+    def name(q):
+        return renamed.get(q, q)
+    return {**run, "folded_from": key,
+            "plan": {**run["plan"], "questions": list(dict.fromkeys(name(q) for q in run["plan"]["questions"]))},
+            "responses": [{**r, "question": name(r["question"])} for r in run["responses"]],
+            "criteria_settled": {name(q): v for q, v in (run.get("criteria_settled") or {}).items()},
+            "criteria_unknown": [name(q) for q in run.get("criteria_unknown") or ()]}
+
+
+def _pooled(chosen, key, folds):
+    """The kept runs of project `key` and, read as its own, those of the projects whose series it carries on, by start
+    time."""
+    carried = [k for k, f in folds.items() if f["by"] == key]
+    if not carried:
+        return chosen[key][0]
+    runs = chosen[key][0] + [_fold_run(r, folds[k]["questions"], k) for k in carried for r in chosen[k][0]]
+    return sorted(runs, key=lambda r: parse_time(r["started_at"]))
+
+
+def _merged(layout, earlier, fold):
+    """The successor's layout with the questions only the replaced project asks: under the successor's dimension of the
+    same name, or in a dimension of their own."""
+    dims = [{**d, "questions": list(d["questions"])} for d in layout["dimensions"]]
+    by_key = {d["key"]: d for d in dims}
+    for d in (d for d in earlier["dimensions"] if not d["archived"]):
+        alone = [q for q in d["questions"] if q["key"] not in fold["questions"]]
+        if not alone:
+            continue
+        into = by_key.get(fold["dimensions"].get(d["key"]))
+        if into is not None and not into["archived"]:
+            into["questions"] += alone
+        else:
+            by_key[d["key"]] = {**d, "questions": alone}
+            dims.append(by_key[d["key"]])
+    return {**layout, "dimensions": dims}
+
+
+def _period(study, date, chosen, reader, versions, folds=None):
     """A period's body from `chosen`: {project key: (runs, runs left out, questions dropped)}.
     Its dimensions and questions are those of its runs' latest version, named and worded as
     then (an edit made after its last run belongs to the next period), less any with no
-    answer expected; a period of runs older than every version takes the first one."""
+    answer expected; a period of runs older than every version takes the first one. `folds`
+    (`_folds`): the replaced projects whose runs are read as their successor's; their runs stay
+    listed under their own key, and the successor's block holds them."""
+    folds = folds or {}
     period = {"schema": "sentl-monitor/period@2", "date": date, "names_counted_in": NAMES_IN, "runs": {}, "excluded": {},
               "versions": {}, "starts": {}, "dropped": {}, "asked": {}, "settings": {}, "projects": {}}
     starts = []
     lang = (study.get("market") or {}).get("language")
+    projects = {p["key"]: p for p in study["projects"]}
     for proj in study["projects"]:
         key = proj["key"]
-        studied = {q["key"]: q for d in proj["dimensions"] for q in d["questions"]}
+        carried = [k for k, f in folds.items() if f["by"] == key]
+        studied = {q["key"]: q for p in [*(projects[k] for k in carried), proj] for d in p["dimensions"]
+                   for q in d["questions"]}
         runs, excluded, dropped = chosen[key]
         if excluded:
             period["excluded"][key] = excluded
         if dropped:
             period["dropped"][key] = dropped
+        if runs:
+            period["runs"][key] = [r["run_id"] for r in runs]
+            period["versions"][key] = [r["version"] for r in runs]
+            period["starts"][key] = [r["started_at"] for r in runs]
+            starts += period["starts"][key]
+        if key in folds:
+            continue
+        own, runs = runs, _pooled(chosen, key, folds)
         if not runs:
             continue
-        period["runs"][key] = [r["run_id"] for r in runs]
-        period["versions"][key] = [r["version"] for r in runs]
-        period["starts"][key] = [r["started_at"] for r in runs]
-        starts += period["starts"][key]
         responses = [{**r, "run": run["run_id"]} for run in runs for r in run["responses"] if r["match"] != "unmatched"]
         models = sorted({m for run in runs for m in run["plan"]["models"]})
-        numbers = [r["version"] for r in runs if r["version"] is not None]
-        layout = next((v for v in versions[key] if v["version"] == max(numbers, default=0)), versions[key][0])
+        numbers = [r["version"] for r in own if r["version"] is not None]
+        layout = _layout(versions[key], own)
+        for k in carried:
+            if chosen[k][0]:
+                layout = _merged(layout, _layout(versions[k], chosen[k][0]), folds[k])
         if reader.namesakes:
             # Only an answer to a question on the subject can describe a namesake in its place.
             on_subject = {q["key"] for d in layout["dimensions"] for q in d["questions"] if reader.position(q["text"])}
@@ -474,6 +557,14 @@ def _period(study, date, chosen, reader, versions):
         for m in models:
             block["by_model"][m]["mean"] = mean([e["by_model"][m]["mean"] for e in block["dimensions"].values()])
         period["projects"][key] = block
+    for k, f in folds.items():
+        if chosen[k][0] and f["by"] in period["projects"]:
+            period.setdefault("continued", []).append({
+                "project": k, "by": f["by"], "date": f["date"], "questions": f["questions"], "dimensions": f["dimensions"],
+                "models": {"before": sorted({m for r in chosen[k][0] for m in r["plan"]["models"]}),
+                           "after": sorted({m for r in chosen[f["by"]][0] for m in r["plan"]["models"]})}})
+    if applied(study, date):
+        period["replacements"] = applied(study, date)
     if starts:
         period["from"], period["to"] = min(starts, key=parse_time), max(starts, key=parse_time)
     if reader.namesakes:
@@ -494,7 +585,7 @@ def _schedule_of(starts):
     return "daily" if median < 1.5 else "weekly" if median < 10 else "monthly"
 
 
-def _halves(study, date, current, chosen, end, reader, versions, names):
+def _halves(study, date, current, chosen, end, reader, versions, names, folds=None):
     """The two halves of a first period that has no earlier one: the period's kept runs (`chosen`,
     after `latest_criteria`) split at the midpoint between its first run and the end of the
     report's date (`end`), when they span at least 14 days. A project with runs in one half only
@@ -513,11 +604,11 @@ def _halves(study, date, current, chosen, end, reader, versions, names):
             runs = [r for r in kept if inside(parse_time(r["started_at"]))]
             ids = {str(r["run_id"]) for r in runs}
             part[k] = (runs, [], {i: qs for i, qs in dropped.items() if i in ids})
-        built = _period(study, date, part, reader, versions)
+        built = _period(study, date, part, reader, versions, folds)
         built.update(half=half, names={m: public_name(m, names) for b in built["projects"].values() for m in b["by_model"]})
         halves.append(built)
     first, second = halves
-    both = [k for k in chosen if first["runs"].get(k) and second["runs"].get(k)]
+    both = [k for k in chosen if first["projects"].get(k) and second["projects"].get(k)]
     if not both:
         return None, None, [], ["No project has runs in both halves of the period, so this period is the first "
                                 "measurement (tell the operator)."]
@@ -525,7 +616,7 @@ def _halves(study, date, current, chosen, end, reader, versions, names):
              f"{second['to'][:10]}, is compared with the first half, runs started {first['from'][:10]} to "
              f"{first['to'][:10]}; the halves are written with no deck of their own (tell the operator)."]
     lines += [f"{k} has runs in the {h['half']} half only and is not compared (tell the operator)."
-              for k in chosen if k not in both for h in halves if h["runs"].get(k)]
+              for k in chosen if k not in both for h in halves if h["projects"].get(k)]
     return halves, split, both, lines
 
 
@@ -548,13 +639,23 @@ def build(root, date, models_file=None):
     # A run ingested before its results carried their rubric, or before the project read that dates the edit, is settled
     # again with what the inbox holds now.
     runs = {k: [resettle(folder, k, r, versions[k]) for r in folder.runs(k)] for k in keys}
+    if not snapshot:
+        _require_choice(study, runs, root)
+    folds = _folds(study)
     reports = [] if snapshot else [e for e in folder.reports() if e["date"] < date]
     bounds = None if snapshot else intervals(date, every)
     periods_dir = folder.path("history", "periods")
 
-    def pick(window):
+    def out_of(k, day):
+        """A project replaced with `exclude`, or read as the successor of one, stays out of the periods from then on."""
+        return left_out(study, k, day) or (k in folds and left_out(study, folds[k]["by"], day))
+
+    def pick(window, day=date):
         out = {}
         for k in keys:
+            if out_of(k, day):
+                out[k] = ([], [], {})
+                continue
             chosen, excluded = select_runs(runs[k], floor=0.0 if snapshot else RUN_FLOOR, **window(k))
             kept, dropped = latest_criteria(chosen, versions[k])
             out[k] = (kept, excluded, dropped)
@@ -580,12 +681,15 @@ def build(root, date, models_file=None):
     else:
         chosen = pick(lambda k: {"start": bounds[0][0], "end": bounds[0][1]})
         lines = [f"First period: it covers the runs started from {bounds[0][0].date()} to {date}."]
-    current = _period(study, date, chosen, reader, versions)
+    current = _period(study, date, chosen, reader, versions, folds)
     if not current["runs"]:
         reasons = [f"{k}: run {e['run_id']} left out, {e['reason']}" for k, ex in current["excluded"].items() for e in ex]
         raise BelowFloor("no run in the period" + (":\n  " + "\n  ".join(reasons) if reasons else
                                                    ": ingest the completed runs started in it first"))
     lines += _left_out(current, "")
+    lines += [f"{k} is left out of the period: {record(study, k)['by']} replaced it on {record(study, k)['date']}, "
+              "series exclude; its runs stay in history/." for k in keys if left_out(study, k, date)]
+    built = [current]
 
     halves, split, both = None, None, []
     if not reports and not snapshot:
@@ -603,23 +707,25 @@ def build(root, date, models_file=None):
         rebuilt = []
         for start, stop in bounds[1:]:
             day = (stop - dt.timedelta(days=1)).date().isoformat()
-            earlier = _period(study, day, pick(lambda k: {"start": start, "end": stop}), reader, versions)
+            earlier = _period(study, day, pick(lambda k: {"start": start, "end": stop}, day), reader, versions, folds)
             lines += _left_out(earlier, f" (rebuilt period {day})")
             if earlier["runs"]:
                 earlier.update(rebuilt=True, names={m: public_name(m, names)
                                                     for b in earlier["projects"].values() for m in b["by_model"]})
                 write_json(periods_dir / f"{day}.json", earlier)
                 rebuilt.append(day)
+                built.append(earlier)
         if rebuilt:
             lines.append(f"Rebuilt {len(rebuilt)} earlier period(s) from the project's runs, with no deck of their own: "
                          f"{', '.join(sorted(rebuilt))}. The first period compares with them (tell the operator).")
         else:
-            halves, split, both, found = _halves(study, date, current, chosen, bounds[0][1], reader, versions, names)
+            halves, split, both, found = _halves(study, date, current, chosen, bounds[0][1], reader, versions, names, folds)
             lines += [f"There is no earlier period: no completed run started before {bounds[0][0].date()} was "
                       "ingested.", *found]
             for half in halves or ():
                 write_json(periods_dir / f"{date}.{half['half']}.json", half)
 
+    lines += _continued(study, built)
     unavailable = folder.path("history", "unavailable.json")
     for e in (load_json(unavailable)["runs"] if unavailable.exists() else []):
         lines.append(f"Unavailable, left out until Sentl returns its results: run {e['run_id']} of {e['project']} "
@@ -646,24 +752,26 @@ def build(root, date, models_file=None):
                      "links included, and this one counts them in the answers' text, without link addresses: presence can "
                      "differ by a few answers for that alone (tell the operator).")
     cache = {(k, r["run_id"]): r for k in keys for r in runs[k]}
+    # A run listed under a project that carries on another's series may be the other's: it is read from its own folder.
+    owner = {r["run_id"]: k for k in keys for r in runs[k]}
 
     def run_of(key, run_id):
+        key = owner.get(run_id, key)
         if (key, run_id) not in cache:
             cache[(key, run_id)] = folder.run(key, run_id)
         return cache[(key, run_id)]
 
     def answers(period, key, q, m):
         out = []
-        for run_id in period["runs"].get(key, []):
-            if q in period.get("dropped", {}).get(key, {}).get(str(run_id), ()):
+        for run, gone in _runs_of(period, key, run_of):
+            if q in gone:
                 continue
-            run = run_of(key, run_id)
-            out += [(run["started_at"], run_id, r) for r in run["responses"]
+            out += [(run["started_at"], run["run_id"], r) for r in run["responses"]
                     if (r["question"], r["model"]) == (q, m) and r["match"] != "unmatched" and r["score"] is not None]
         return out
 
     earlier = {k: _runs_of(prevs[0], k, run_of) if prevs else [] for k in keys}
-    now = {k: [(run, ()) for run in chosen[k][0]] for k in keys}
+    now = {k: [(run, ()) for run in _pooled(chosen, k, folds)] for k in keys}
     if halves:
         # No earlier period: the second half is compared with the first, as with one previous period.
         first, second = halves
@@ -675,8 +783,8 @@ def build(root, date, models_file=None):
                                         {"period": current})
         current["comparison"].update(previous=None, previous_period=None, range_of=[], halves={
             **{h["half"]: {"from": h["from"], "to": h["to"],
-                           "projects": {k: {"runs": len(ids), "answers": h["projects"][k]["total"]["received"]}
-                                        for k, ids in h["runs"].items()}} for h in halves},
+                           "projects": {k: {"runs": len(_pooled_ids(h, k)), "answers": b["total"]["received"]}
+                                        for k, b in h["projects"].items()}} for h in halves},
             "split": split.replace(microsecond=0).isoformat().replace("+00:00", "Z")})
         before, after = ({k: _runs_of(h, k, run_of) for k in keys} for h in halves)
     else:
@@ -691,7 +799,7 @@ def build(root, date, models_file=None):
 
     material = [f"# Material for the period of {date}", ""]
     for proj in study["projects"]:
-        kept = chosen[proj["key"]][0]
+        kept = [] if proj["key"] in folds else _pooled(chosen, proj["key"], folds)
         if kept:
             responses = [{**r, "run": run["run_id"]} for run in kept for r in run["responses"] if r["match"] != "unmatched"]
             material += _material(proj, current["asked"][proj["key"]], current["projects"][proj["key"]],
@@ -719,10 +827,69 @@ def build(root, date, models_file=None):
     return "\n".join(head + lines)
 
 
+def _carried(period, key):
+    """[(project, its questions renamed)] of the projects whose runs the period reads as `key`'s (`continued`)."""
+    return [(c["project"], c["questions"]) for c in period.get("continued") or () if c["by"] == key]
+
+
+def _pooled_ids(period, key):
+    """The ids of the runs a period reads as project `key`'s: its own, and those of the projects it carries on."""
+    return [i for k in [key, *(k for k, _ in _carried(period, key))] for i in period["runs"].get(k, [])]
+
+
 def _runs_of(period, key, run_of):
-    """A period's runs of a project, each with the questions it lost in that period."""
-    dropped = period.get("dropped", {}).get(key, {})
-    return [(run_of(key, i), tuple(dropped.get(str(i), ()))) for i in period["runs"].get(key, [])]
+    """A period's runs of a project, each with the questions it lost in that period, and, read as its own, the runs of
+    the projects whose series it carries on, by start time."""
+    out = []
+    for k, renamed in [(key, None), *_carried(period, key)]:
+        dropped = period.get("dropped", {}).get(k, {})
+        for i in period["runs"].get(k, []):
+            run, gone = run_of(k, i), tuple(dropped.get(str(i), ()))
+            if renamed is not None:
+                run, gone = _fold_run(run, renamed, k), tuple(renamed.get(q, q) for q in gone)
+            out.append((run, gone))
+    if _carried(period, key):
+        out.sort(key=lambda pair: parse_time(pair[0]["started_at"]))
+    return out
+
+
+def _continued(study, periods):
+    """What `period` says of each replaced project whose runs the built `periods` read as its successor's."""
+    dates = {}
+    for p in periods:
+        for c in p.get("continued") or ():
+            dates.setdefault(c["project"], (c, []))[1].append(p["date"])
+    projects = {p["key"]: p for p in study["projects"]}
+    lines = []
+    for c, days in dates.values():
+        lines.append(f"The runs of {c['project']} are read as {c['by']}'s in the period(s) of {', '.join(sorted(days))}: "
+                     f"{c['by']} replaced it on {c['date']}, series continue. {len(c['questions'])} question(s) worded "
+                     "the same in both are one question each, their answers pooled; the questions only one of them asks "
+                     "stay apart.")
+        olds = {q["key"]: q for d in projects[c["project"]]["dimensions"] for q in d["questions"]}
+        news = {q["key"]: q for d in projects[c["by"]]["dimensions"] for q in d["questions"]}
+        lines += [f"«{news[q]['text']}» is rated under another rubric in {c['by']} than in {c['project']}: its answers are "
+                  "pooled all the same (tell the operator)." for o, q in c["questions"].items()
+                  if criteria_hash(olds[o].get("rubric"), olds[o].get("instructions"))
+                  != criteria_hash(news[q].get("rubric"), news[q].get("instructions"))]
+    return lines
+
+
+def _require_choice(study, runs, root):
+    """Refuse a period while two projects look like a replacement and the operator's choice is not recorded: pooled, they
+    would count the same questions twice."""
+    pairs = handovers(study, runs)
+    if not pairs:
+        return
+    projects = {p["key"]: p for p in study["projects"]}
+    lines = []
+    for old, new in pairs:
+        n, of = shared(projects[old], projects[new])
+        lines += [f"{new} looks like a replacement of {old}: {n} of its {of} questions are worded as {old}'s, and every "
+                  f"run of {old} started before the first run of {new}. No choice is recorded, and a period pooling "
+                  "both would count those questions twice. Ask the operator which applies:", *choice_lines(old, new),
+                  f"then run `{command(root, old, new)}` with the answer and build the period again."]
+    raise Refused("\n".join(lines))
 
 
 def _answers_to(runs, question, models=None, about=None):
@@ -755,7 +922,9 @@ def _add_episodes(study, period, earlier, now, versions):
             for q, scope in dim["questions"].items():
                 terms = fact_terms(studied.get(q) or {})
                 now_hash = hashes.get(latest, {}).get(q)
-                before = [(run, gone) for run, gone in earlier[key] if criteria(run, q) == now_hash]
+                # A run of a replaced project carries that project's criteria, which this one's versions do not hold.
+                before = [(run, gone) for run, gone in earlier[key]
+                          if not run.get("folded_from") and criteria(run, q) == now_hash]
                 series = before + now[key]
                 models = set.intersection(*(set(run["plan"]["models"]) for run, _ in series)) if series else set()
 

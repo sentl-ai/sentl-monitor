@@ -193,14 +193,18 @@ class Study:
 
 def measured(study, period):
     """(project, dimensions) pairs of what the period asked: each dimension and question named
-    and worded as the period's runs had them, with the study's other fields for it."""
+    and worded as the period's runs had them, with the study's other fields for it. A question
+    only the project it carries on asked (`continued`) has that project's fields."""
     out = []
+    projects = {p["key"]: p for p in study["projects"]}
     for proj in study["projects"]:
         asked = period.get("asked", {}).get(proj["key"])
         if not asked:
             continue
-        dims = {d["key"]: d for d in proj["dimensions"]}
-        questions = {q["key"]: q for d in proj["dimensions"] for q in d["questions"]}
+        sources = [projects[c["project"]] for c in period.get("continued") or ()
+                   if c["by"] == proj["key"] and c["project"] in projects] + [proj]
+        dims = {d["key"]: d for p in sources for d in p["dimensions"]}
+        questions = {q["key"]: q for p in sources for d in p["dimensions"] for q in d["questions"]}
         out.append((proj, [{**dims.get(d["key"], {}), "key": d["key"], "name": d["name"],
                             "questions": [{**questions.get(q["key"], {}), **q} for q in d["questions"]]}
                            for d in asked]))

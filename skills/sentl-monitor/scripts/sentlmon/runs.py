@@ -8,6 +8,7 @@ from collections import Counter
 from . import schema
 from .common import FINAL, RUN_FLOOR, Refused, Study, load_json, parse_time
 from .period import cadence, intervals, previous_cut
+from .replace import left_out, record
 
 
 def _start(r):
@@ -170,6 +171,15 @@ def arguments(folder, key, date):
     return f"list-runs-tool arguments for the period of {date} on {key}: {json.dumps(args)}\n{note}"
 
 
+def _replaced(folder, key, date):
+    """What `runs` says of a project replaced with `exclude`, which the period of `date` leaves out; None otherwise."""
+    if date is None or not left_out(folder.study, key, date):
+        return None
+    found = record(folder.study, key)
+    return (f"{key} was replaced by {found['by']} on {found['date']}, series exclude: the period of {date} leaves it out, "
+            "so no run of it is read and list-runs-tool is not called for it.\nFetch: none")
+
+
 def runs(root, saved, key=None, date=None):
     if key is None:
         if not saved:
@@ -177,6 +187,10 @@ def runs(root, saved, key=None, date=None):
         rows = schema.run_listing(saved)["runs"]
         return "\n".join(_for_adopt(rows) + _state(rows))
     folder = Study(root)
+    folder.project(key)
+    replaced = _replaced(folder, key, date)
+    if replaced:
+        return replaced
     if not saved:
         return arguments(folder, key, date)
     listing = _bound_listing(folder, key, saved)
@@ -189,6 +203,8 @@ def pending(root, date):
     folder = Study(root)
     fetch, already, waiting, left = 0, 0, 0, Counter()
     for key, bound in folder.binding["projects"].items():
+        if left_out(folder.study, key, date):
+            continue
         saved = folder.path("inbox", f"runs-{bound['project_id']}.json")
         if not saved.is_file():
             raise Refused(f"inbox/{saved.name} not found: save list-runs-tool's response for project "

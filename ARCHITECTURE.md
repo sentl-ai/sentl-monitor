@@ -277,6 +277,9 @@ share a label with a source to watch (exit 2).
 - `subject.former` (optional) lists the aliases that are former names of the subject, each one of `subject.aliases`.
   They still count as naming the subject; `period` also counts the answers naming it by them alone (§Periods), so that
   a page still carrying an old name can be asked to correct it. Without the field nothing changes.
+- A project may carry `replaced`: `{"by": "<key of the project replacing it>", "date": "YYYY-MM-DD", "series":
+  "exclude" | "continue", "recorded_at": "<time>"}`, written by `monitor.py replace` on the operator's choice
+  (§Replaced projects). The replaced project stays in `projects`, with its dimensions and questions.
 
 **Sentl's limits, checked before any save:** dimension name and question label at most 100
 characters; question at most 500; each rubric anchor at most 300; judge instructions,
@@ -298,7 +301,8 @@ schedule `daily`, `weekly` or `monthly`.
 ```
 
 It is kept apart from `study.json` so the same design can be set up again in another
-organization.
+organization. A replaced project's binding carries `replaced`: `{"by", "date", "series"}`, as in
+`study.json`.
 
 A snapshot also carries `closed`, written by the route's last step:
 `{"closed_at": "<time>", "how": "kept" | "archived" | "deleted"}`. `kind` is the `kind` of the
@@ -484,6 +488,15 @@ of the latest version among its runs, or, for runs older than every version, the
 the schedule the runs show (the largest number of answers of one question–model pair, and
 the median gap between their starts), falling back on the first version's schedule for a
 single run. The deck's method table states them per project.
+
+`continued` (present only when it has content) lists each replaced project whose runs the period
+reads as its successor's (`series` `continue`, §Replaced projects): `project`, `by`, `date`,
+`questions` and `dimensions` (the replaced project's keys matched to the successor's), and `models`
+(`before`: those of the replaced project's runs in the period; `after`: the successor's own). Those
+runs stay listed in `runs`, `versions` and `starts` under the replaced project's key; the
+successor's block in `projects` and its `asked` hold their answers. `replacements` holds the
+replacements that shaped the period, `{replaced key: {by, date, series}}`; `deck` refuses a period
+whose `replacements` differ from what `study.json` records for its date.
 
 `excluded` lists the runs left out under the run floor, `dropped` the questions a run lost
 because their criteria changed later in the period or are unknown for it (§Comparability,
@@ -754,7 +767,9 @@ and when, and for the questions whose facts carry a figure or a name (prices, fe
 charge) the current and outdated terms.
 `list-runs-tool`, saved and read by `monitor.py runs`, names the latest completed run by start
 time and the runs available; the first `report` rebuilds the periods before the first one from
-them (see Periods).
+them (see Periods). When the adopted project asks mostly the questions of a project already in the
+study, `adopt` says it looks like a replacement and the operator chooses `exclude` or `continue`
+(§Replaced projects).
 
 ### `report`
 
@@ -1066,6 +1081,44 @@ the previous report and up to the end of the report's date. The periods it compa
 those of the earlier reports in `history/reports.json` and the rebuilt ones, the latest K.
 The second report compares with the whole first period, never with its halves.
 
+### Replaced projects
+
+A study may move to new Sentl projects that ask the same questions of newer assistants, the old
+ones archived. Pooled with no choice, a period would count the same questions twice: every topic
+drawn twice, the cover counting both sets. The operator chooses, per replaced project, with
+`monitor.py replace --project OLD --by NEW --series exclude|continue [--date D]`; the skill never
+chooses, and `--series` has no default. The choice is recorded on OLD in `study.json` and
+`sentl.json` (`replaced`); calling `replace` again changes it and says what changed. `replace`
+refuses a project replacing itself, a successor that is itself replaced, and a second `continue`
+over a project that already carries on another's series.
+
+- `exclude`: every period dated on or after `D` leaves OLD out, with its last runs; the rebuilt
+  periods and halves dated before `D` keep it. `runs --project OLD` for such a date prints
+  `Fetch: none`, `pending` reads no listing of it, and `pack` holds only its runs read by the
+  latest report when that report is dated on or after `D`. Its runs and versions stay in
+  `history/`.
+- `continue`: every period built while the choice is recorded reads OLD's runs as NEW's. Each
+  OLD question whose text matches one of NEW's measured questions (`match_key`: whitespace, case
+  and quotes aside) takes NEW's key in the run as read (`folded_from` marks it); each OLD
+  dimension whose name matches NEW's is NEW's. The period's layout is NEW's latest version among
+  its runs, with OLD's unmatched questions added under NEW's dimension of the same name or in
+  their own dimension. The period lists the pairing in `continued`; the deck's method slide says
+  from which date the questions are put to which assistants and to which before, and the quick
+  deck says it in its method line. A matched question rated under another rubric in NEW is pooled
+  all the same, and `period` says so.
+
+`adopt` prints that a project looks like a replacement when more than half of its measured
+questions are worded as those of a project already in the study, with the two choices and the
+command. `period` refuses (exit 2) a study holding two such projects where every run of one
+started before the first run of the other and no choice is recorded, naming the projects and the
+command. Projects whose runs overlap run side by side, for another audience or market, and need no
+choice; with `same_audience`, rows of two projects sharing a topic's name or a question's text
+carry the project's name.
+
+The comparison stays per project key: a period on disk built before the replacement holds OLD's
+block, so under `continue` NEW's dimensions show as `new` against it, and the rebuilt periods of a
+first report read OLD's runs as NEW's and compare with it. `setup` does not read `replaced`.
+
 ### Comparability
 
 | Change between the two periods | Score and presence deltas | Verdict changes | The material notes |
@@ -1247,6 +1300,8 @@ and its slide may cite none: an answer stating today's figure was drawn as neutr
 never sees. Under a facts excerpt the slide prints which figure that answer states (today's, today's and an old one, only an
 old one, none), classified with the fact's terms as the chart counts it. A
 block's figure is one per project unless `same_audience` says otherwise: a count across audiences says nothing.
+Under `same_audience`, a row whose topic name or question text another project's row shares carries its project's name
+under the label, so no two rows read the same.
 With `by_market`, the line under the first presence chart (`_ranking`) gives one position per topic of `reach`: a position over a home city where the subject
 leads and a country where it is absent averages two markets. The writer sets it, because the code cannot tell a topic that
 is a market from one that is a theme; the figures file gives each topic's position and suggests the setting when there are

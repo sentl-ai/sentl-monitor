@@ -20,6 +20,7 @@ from pathlib import Path
 from .common import Refused, Study, load_json, parse_time, passed_deck, read_gz
 from .compare import K
 from .period import previous_cut
+from .replace import record
 
 SCHEMA = "sentl-monitor/pack@1"
 MANIFEST = "manifest.json"
@@ -111,8 +112,12 @@ def _runs(folder, key, reports, latest_ids, full):
         started[run_id] = parse_time(at) if at else None
     cut = previous_cut(latest, key, {i: at for i, at in started.items() if at is not None})
     mine = latest_ids.get(key, set())
+    # A project replaced with `exclude` on or before the latest report's date stays out of every later period: its runs
+    # started after that report are read by none.
+    found = record(folder.study, key) or {}
+    later = not (found.get("series") == "exclude" and found["date"] <= latest["date"])
     # A run with no start time cannot be placed, so it is kept.
-    return [files[i] for i in sorted(files) if i in mine or started[i] is None or started[i] > cut]
+    return [files[i] for i in sorted(files) if i in mine or started[i] is None or (later and started[i] > cut)]
 
 
 def select(folder, full=False):

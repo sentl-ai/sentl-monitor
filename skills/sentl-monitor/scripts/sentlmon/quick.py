@@ -631,7 +631,7 @@ def _actions_html(doc, m, t, q):
 
 def _method(m, q, lang):
     """How the answers were read, without naming what rates them."""
-    first = [q["count_note"], q["assistants"].format(makers=m["makers"])]
+    first = [q["count_note"], q["assistants"].format(makers=m["makers"]), *deck._changed_assistants(m, DECK[lang], lang)]
     if m["repeated"]:
         always = min(n for n, _ in m["spread"]) > max(len(r["assistants"]) for r in m["method"])
         first.append(q["asked_always" if always else "asked_some"])

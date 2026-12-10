@@ -175,6 +175,8 @@ DECK = {
         "frequency": {"daily": "in programma ogni giorno", "weekly": "in programma ogni settimana",
                       "monthly": "in programma ogni mese", "none": "senza programmazione"},
         "scope_note": "Non tutti gli assistenti ricevono tutte le domande: la tabella dice quali.",
+        "assistants_changed": "Dal {date} le domande sono poste a {after}; prima erano poste a {before}. Le risposte di "
+                              "prima e di dopo sono contate insieme.",
         "monitored_title": "Concorrenti monitorati",
         "owned_pages": "Pagine di {subject} più citate (risposte): {pages}.",
         "reviews": "siti di recensioni: {sites}",
@@ -306,6 +308,8 @@ DECK = {
         "frequency": {"daily": "scheduled every day", "weekly": "scheduled every week", "monthly": "scheduled every month",
                       "none": "no schedule"},
         "scope_note": "Not every assistant gets every question: the table says which.",
+        "assistants_changed": "From {date} the questions are put to {after}; before, they were put to {before}. The "
+                              "answers from before and after are counted together.",
         "monitored_title": "Competitors monitored",
         "owned_pages": "{subject}'s pages cited most (answers): {pages}.",
         "reviews": "review sites: {sites}",

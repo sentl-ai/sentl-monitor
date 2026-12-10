@@ -1,0 +1,383 @@
+"""A project replaced by another (DEVPLAN M42). `replace` records the operator's choice; with `exclude` the replaced
+project leaves the periods dated from the replacement on, and with `continue` its runs are read as the successor's: a
+question with the same text is one question, a topic with the same name one topic. The skill never takes the choice:
+`adopt` says when a project looks like a replacement, and `period` stops until the choice is recorded."""
+
+import json
+import unittest
+
+from fixtures import CHOICE_Q, GEM, GPT, NEW, PRICE_Q, WORK_Q, StudyCase, listing, project, weekly
+from sentlmon import common, deck, pack, quick
+from test_insights_period import rows
+
+OCT = weekly("2026-10-05", 4)
+DATE = "2026-10-31"
+CHANGE = "2026-10-19"
+# The successor asks the market project's price question as it was, its choice question with other spacing and case,
+# a question of its own on taste, and no longer the question on work.
+TASTE_Q = "Che sapore ha la bevanda all'avena Avenello?"
+CHOICE_RESPACED = "qual è la migliore bevanda  all'avena da comprare?"
+SUCCESSOR_DIMS = [(41, "Prezzo", [(901, PRICE_Q)]), (42, "Scelta", [(902, CHOICE_RESPACED)]),
+                  (43, "Gusto", [(903, TASTE_Q)])]
+DIMENSION = {PRICE_Q: "Prezzo", CHOICE_Q: "Scelta", CHOICE_RESPACED: "Scelta", WORK_Q: "Lavoro", TASTE_Q: "Gusto"}
+ANSWER = {PRICE_Q: "Avenello costa 2,10 € al litro.", CHOICE_RESPACED: "La migliore è Avoria.",
+          TASTE_Q: "Avenello ha un gusto delicato di avena."}
+BEFORE, AFTER = ["Acme Chat", "Orbit Reason"], ["Orbit Reason", "Zenith Answer"]
+
+
+def successor_project(project_id=602, name="Avenello · Mercato 2026", dims=SUCCESSOR_DIMS):
+    rubric = {"1": "a", "2": "b", "3": "c", "4": "d", "5": "e"}
+    return {"project": {
+        "id": project_id, "name": name, "organization": "example-org", "schedule_frequency": "weekly", "rounds": 1,
+        "is_active": True, "researcher_model_ids": [NEW, GEM],
+        "dimensions": [{"id": did, "name": dname, "archived": False,
+                        "questions": [{"id": qid, "label": text[:40], "question": text, "grading_rubric": rubric,
+                                       "additional_instructions": ""} for qid, text in questions]}
+                       for did, dname, questions in dims]}}
+
+
+def successor_results(run_id, started, project_id=602, texts=(PRICE_Q, CHOICE_RESPACED, TASTE_Q)):
+    """Every question of the successor answered by its two assistants, rated 4."""
+    responses = [{"id": run_id * 100 + n, "model_id": model, "question": text, "dimension": DIMENSION[text],
+                  "answer": ANSWER[text], "judge_score": 4, "sentiment": "positive",
+                  "sources": [{"url": "https://guida.example/avena", "title": "avena"}]}
+                 for n, (text, model) in enumerate(((t, m) for t in texts for m in (NEW, GEM)), 1)]
+    return {"run": {"id": run_id, "project_id": project_id, "organization": "example-org", "status": "completed",
+                    "trigger": "scheduled", "reputation_score": None, "error": None, "started_at": started,
+                    "finished_at": started, "responses": responses}}
+
+
+class ReplaceCase(StudyCase):
+    """The market project ran on 5 and 12 October with Acme Chat and Orbit Reason; its successor, adopted next to it,
+    ran on 19 and 26 October with Orbit Reason and Zenith Answer."""
+
+    def setUp(self):
+        super().setUp()
+        self.adopt_market(rows())
+        for n in range(2):
+            self.ingest_market(9101 + n, OCT[n], rows())
+        self.adopted = self.adopt_successor()
+        for n in range(2):
+            self.ingest_successor(9301 + n, OCT[2 + n])
+
+    def adopt_successor(self, key="successor", data=None, check=0):
+        proc = self.cli("adopt", "--study", self.study, "--project", self.save(f"{key}.json", data or successor_project()),
+                        "--run", self.save(f"{key}-run.json", successor_results(9300, "2026-10-18T06:00:00Z")),
+                        "--key", key, check=check, at="2026-10-18T00:00:00Z")
+        study = self.read("study.json")
+        for theme in study["themes"]:
+            theme["origins"] = theme.get("origins") or [{"kind": "client_issue", "detail": "Domande al servizio clienti, 2026"}]
+        (self.study / "study.json").write_text(json.dumps(study, ensure_ascii=False, indent=2), encoding="utf-8")
+        return proc
+
+    def ingest_successor(self, run_id, started):
+        self.cli("ingest", "--study", self.study, "--project", "successor",
+                 "--results", self.save(f"s-{run_id}.json", successor_results(run_id, started)), check=0)
+
+    def replace(self, series, *extra, check=0, at=None):
+        return self.cli("replace", "--study", self.study, "--project", "market", "--by", "successor",
+                        *(["--series", series] if series else []), *extra, check=check, at=at)
+
+    def model(self):
+        folder, _, study, period, _ = deck.load(self.study, DATE)
+        return deck.build_model(folder, study, period, {})
+
+    def rendered(self):
+        self.cli("deck", "--study", self.study, "--date", DATE, check=0)
+        return deck.page_of(self.study, DATE)[0]
+
+    def placed(self, m):
+        return [q["text"] for b in deck.present(m) for q in m["blocks"][b]["placed"]]
+
+
+class ReplaceCommandTest(ReplaceCase, unittest.TestCase):
+
+    def test_the_choice_and_its_date_are_recorded_and_the_replaced_project_is_kept(self):
+        proc = self.replace("exclude", "--date", CHANGE)
+        study = self.read("study.json")
+        self.assertEqual([p["key"] for p in study["projects"]], ["market", "successor"])
+        market = study["projects"][0]
+        self.assertEqual({k: market["replaced"][k] for k in ("by", "date", "series")},
+                         {"by": "successor", "date": CHANGE, "series": "exclude"})
+        self.assertNotIn("replaced", study["projects"][1])
+        self.assertEqual(self.read("sentl.json")["projects"]["market"]["replaced"],
+                         {"by": "successor", "date": CHANGE, "series": "exclude"})
+        self.assertTrue((self.study / "history/versions/market-001.json").is_file())
+        self.assertTrue((self.study / "history/runs/market/9101.json.gz").is_file())
+        self.assertIn("exclude", proc.stdout)
+        self.assertIn(CHANGE, proc.stdout)
+
+    def test_series_has_no_default_and_the_command_refuses_without_it(self):
+        proc = self.replace(None, "--date", CHANGE, check=2)
+        self.assertIn("--series", proc.stderr)
+        self.assertNotIn("replaced", self.read("study.json")["projects"][0])
+
+    def test_series_takes_exclude_or_continue_only(self):
+        self.replace("keep", check=2)
+        self.assertNotIn("replaced", self.read("study.json")["projects"][0])
+
+    def test_a_second_call_changes_the_choice_and_says_so(self):
+        self.replace("exclude", "--date", CHANGE)
+        proc = self.replace("continue", "--date", CHANGE)
+        self.assertIn("changed from exclude to continue", proc.stdout)
+        self.assertEqual(self.read("study.json")["projects"][0]["replaced"]["series"], "continue")
+        self.assertEqual(self.read("sentl.json")["projects"]["market"]["replaced"]["series"], "continue")
+
+    def test_the_date_is_today_when_not_given(self):
+        self.replace("exclude", at="2026-10-20T09:00:00Z")
+        self.assertEqual(self.read("study.json")["projects"][0]["replaced"]["date"], "2026-10-20")
+
+    def test_a_project_cannot_replace_itself_or_one_the_study_lacks(self):
+        self.cli("replace", "--study", self.study, "--project", "market", "--by", "market", "--series", "exclude", check=2)
+        self.cli("replace", "--study", self.study, "--project", "market", "--by", "absent", "--series", "exclude", check=2)
+        self.cli("replace", "--study", self.study, "--project", "market", "--by", "successor", "--series", "exclude",
+                 "--date", "19/10/2026", check=2)
+        self.assertNotIn("replaced", self.read("study.json")["projects"][0])
+
+
+class AdoptHintTest(ReplaceCase, unittest.TestCase):
+
+    def test_adopting_a_project_asking_mostly_the_same_questions_says_it_looks_like_a_replacement(self):
+        out = self.adopted.stdout
+        self.assertIn("successor looks like a replacement of market: 2 of its 3 questions are worded as market's", out)
+        self.assertIn("exclude", out)
+        self.assertIn("continue", out)
+        self.assertIn("replace --study", out)
+
+    def test_a_project_with_other_questions_is_not_called_a_replacement(self):
+        proc = self.cli("adopt", "--study", self.study, "--project", self.save("brand.json", project()), "--key", "brand",
+                        check=0)
+        self.assertNotIn("replacement", proc.stdout)
+
+
+class UnrecordedChoiceTest(ReplaceCase, unittest.TestCase):
+
+    def test_period_stops_until_the_operator_chooses(self):
+        proc = self.build(DATE, check=2)
+        said = proc.stdout + proc.stderr
+        self.assertIn("successor looks like a replacement of market", said)
+        self.assertIn("--series exclude", said)
+        self.assertIn("continue", said)
+        self.assertFalse((self.study / f"history/periods/{DATE}.json").exists())
+
+    def test_projects_whose_runs_overlap_run_side_by_side_and_need_no_choice(self):
+        self.ingest_market(9103, OCT[3], rows())
+        self.build(DATE)
+        self.assertEqual(sorted(self.period_file(DATE)["projects"]), ["market", "successor"])
+
+
+class ExcludeTest(ReplaceCase, unittest.TestCase):
+
+    def setUp(self):
+        super().setUp()
+        self.replace("exclude", "--date", CHANGE)
+
+    def test_the_period_leaves_the_replaced_project_out(self):
+        out = self.build(DATE).stdout
+        period = self.period_file(DATE)
+        self.assertEqual(period["runs"], {"successor": [9301, 9302]})
+        self.assertEqual(list(period["projects"]), ["successor"])
+        self.assertIn("market is left out of the period: successor replaced it on 2026-10-19", out)
+
+    def test_a_period_dated_before_the_replacement_keeps_the_replaced_project(self):
+        self.build("2026-10-15")
+        self.assertEqual(self.period_file("2026-10-15")["runs"], {"market": [9101, 9102]})
+
+    def test_the_deck_counts_only_the_successors_questions(self):
+        self.build(DATE)
+        m = self.model()
+        self.assertEqual(m["totals"]["questions"], 3)
+        self.assertEqual(sorted(self.placed(m)), sorted([PRICE_Q, CHOICE_RESPACED, TASTE_Q]))
+        self.assertEqual([r["name"] for r in m["method"]], ["Mercato 2026"])
+        page = self.rendered()
+        self.assertIn("Abbiamo fatto 3 domande", page)
+        self.assertIn("Le 3 domande", page)
+        self.assertNotIn(deck.esc(WORK_Q), page)
+
+    def test_pending_reads_no_listing_of_the_replaced_project(self):
+        self.save("runs-602.json", listing([(9301, "completed", OCT[2]), (9302, "completed", OCT[3])], project_id=602))
+        out = self.cli("pending", "--study", self.study, "--date", DATE, check=0).stdout
+        self.assertIn("2 already ingested", out)
+
+    def test_runs_says_the_replaced_project_is_read_no_more(self):
+        out = self.cli("runs", "--study", self.study, "--project", "market", "--date", "2026-11-30", check=0).stdout
+        self.assertIn("market was replaced by successor on 2026-10-19", out)
+        self.assertIn("Fetch: none", out)
+
+    def test_the_pack_leaves_out_the_runs_of_the_replaced_project_after_the_latest_report(self):
+        self.ingest_market(9103, "2026-10-27T06:00:00Z", rows())
+        self.publish(DATE)
+        held = pack.select(pack.Study(self.study))
+        self.assertIn("history/runs/successor/9302.json.gz", held)
+        self.assertNotIn("history/runs/market/9103.json.gz", held)
+        self.assertIn("history/versions/market-001.json", held)
+
+
+class ContinueTest(ReplaceCase, unittest.TestCase):
+
+    def setUp(self):
+        super().setUp()
+        self.replace("continue", "--date", CHANGE)
+        self.out = self.build(DATE).stdout
+
+    def test_the_replaced_projects_runs_are_read_as_the_successors(self):
+        period = self.period_file(DATE)
+        self.assertEqual(period["runs"], {"market": [9101, 9102], "successor": [9301, 9302]})
+        self.assertEqual(list(period["projects"]), ["successor"])
+        self.assertEqual([d["name"] for d in period["asked"]["successor"]], ["Prezzo", "Scelta", "Gusto", "Lavoro"])
+        block = period["projects"]["successor"]
+        self.assertEqual(sorted(block["by_model"]), sorted([GPT, GEM, NEW]))
+        self.assertIn("The runs of market are read as successor's", self.out)
+        [continued] = period["continued"]
+        self.assertEqual((continued["project"], continued["by"], continued["date"]), ("market", "successor", CHANGE))
+
+    def test_the_halves_compare_the_successor_with_the_replaced_project(self):
+        comparison = self.period_file(DATE)["comparison"]
+        self.assertEqual({d: e["status"] for d, e in comparison["dimensions"]["successor"].items()},
+                         {"prezzo-2": "compared", "scelta-2": "compared", "gusto": "new"})
+        self.assertIn({"project": "successor", "change": "dimension_archived", "dimension": "lavoro", "name": "Lavoro"},
+                      comparison["design_changes"])
+
+    def test_a_question_asked_by_both_is_one_question_with_their_answers_pooled(self):
+        block = self.period_file(DATE)["projects"]["successor"]
+        price = block["dimensions"]["prezzo-2"]["questions"]["prezzo-2-1"]["total"]
+        choice = block["dimensions"]["scelta-2"]["questions"]["scelta-2-1"]["total"]
+        self.assertEqual((price["received"], choice["received"]), (8, 8))
+
+    def test_one_row_per_question_and_per_topic(self):
+        m = self.model()
+        for key in deck.present(m):
+            for kind in ("rows", "questions"):
+                labels = [r["label"] for r in m["blocks"][key][kind]]
+                self.assertEqual(len(labels), len(set(labels)), (key, kind, labels))
+        topics = [r["label"] for b in ("reach", "description") for r in m["blocks"][b]["rows"]]
+        self.assertEqual(sorted(topics), ["Gusto", "Lavoro", "Prezzo", "Scelta"])
+
+    def test_questions_one_project_asks_stay_rows_of_their_own(self):
+        m = self.model()
+        judged = {r["label"]: r["judged"] for r in m["blocks"]["description"]["questions"]}
+        self.assertEqual(judged[PRICE_Q], 8)
+        self.assertEqual(judged[WORK_Q], 4)
+        self.assertEqual(judged[TASTE_Q], 4)
+
+    def test_a_question_only_the_replaced_project_asked_keeps_its_fields(self):
+        study = self.read("study.json")
+        work = next(q for p in study["projects"] if p["key"] == "market" for d in p["dimensions"]
+                    for q in d["questions"] if q["text"] == WORK_Q)
+        [dims] = [dims for p, dims in common.measured(study, self.period_file(DATE)) if p["key"] == "successor"]
+        [found] = [q for d in dims for q in d["questions"] if q["text"] == WORK_Q]
+        self.assertEqual(found["rubric"], work["rubric"])
+
+    def test_the_list_of_questions_and_the_cover_count_each_question_once(self):
+        m = self.model()
+        self.assertEqual(sorted(self.placed(m)), sorted([PRICE_Q, CHOICE_RESPACED, TASTE_Q, WORK_Q]))
+        self.assertEqual(m["totals"]["questions"], 4)
+        page = self.rendered()
+        self.assertIn("Abbiamo fatto 4 domande", page)
+        self.assertIn("Le 4 domande", page)
+        self.assertEqual(page.count(f'<div class="q-line">{deck.esc(PRICE_Q)}</div>'), 1)
+
+    def test_the_method_slide_names_the_assistants_before_and_after_and_the_date(self):
+        m = self.model()
+        self.assertEqual(m["changes"], [{"date": CHANGE, "before": BEFORE, "after": AFTER}])
+        self.assertEqual([r["runs"] for r in m["method"]], [4])
+        self.assertIn("<p>Dal 19 ottobre 2026 le domande sono poste a Orbit Reason, Zenith Answer; prima erano poste a "
+                      "Acme Chat, Orbit Reason. Le risposte di prima e di dopo sono contate insieme.</p>",
+                      deck._method({}, m, deck.DECK["it"], "it"))
+        self.assertIn("<p>From 19 October 2026 the questions are put to Orbit Reason, Zenith Answer; before, they were put "
+                      "to Acme Chat, Orbit Reason. The answers from before and after are counted together.</p>",
+                      deck._method({}, m, deck.DECK["en"], "en"))
+
+    def test_the_method_slide_says_nothing_of_a_change_in_a_period_without_one(self):
+        self.replace("exclude", "--date", CHANGE)
+        self.build(DATE)
+        m = self.model()
+        self.assertEqual(m["changes"], [])
+        self.assertNotIn("Dal 19 ottobre", deck._method({}, m, deck.DECK["it"], "it"))
+
+    def test_the_quick_deck_says_it_too(self):
+        m = self.model()
+        self.assertIn("Dal 19 ottobre 2026 le domande sono poste a Orbit Reason, Zenith Answer;",
+                      quick._method(m, quick.QUICK["it"], "it"))
+
+    def test_a_deck_of_a_period_built_before_the_choice_changed_is_refused(self):
+        self.replace("exclude", "--date", CHANGE)
+        proc = self.cli("deck", "--study", self.study, "--date", DATE, check=2)
+        self.assertIn(f"run period --date {DATE} again", proc.stdout + proc.stderr)
+
+
+class ContinueAcrossIntervalsTest(ReplaceCase, unittest.TestCase):
+    """The market project ran in September and its successor in October: the first period's rebuilt September holds
+    the market project's runs read as the successor's, so October is compared with it."""
+
+    def setUp(self):
+        StudyCase.setUp(self)
+        self.adopt_market(rows())
+        for n, started in enumerate(weekly("2026-09-07", 3)):
+            self.ingest_market(9101 + n, started, rows())
+        self.adopt_successor()
+        for n in range(2):
+            self.ingest_successor(9301 + n, OCT[2 + n])
+
+    def test_the_series_goes_on_across_the_change(self):
+        self.replace("continue", "--date", CHANGE)
+        self.build(DATE)
+        rebuilt = self.period_file("2026-09-30")
+        self.assertEqual(rebuilt["runs"], {"market": [9101, 9102, 9103]})
+        self.assertEqual(list(rebuilt["projects"]), ["successor"])
+        comparison = self.period_file(DATE)["comparison"]
+        self.assertEqual(comparison["previous"], "2026-09-30")
+        self.assertEqual({d: e["status"] for d, e in comparison["dimensions"]["successor"].items()},
+                         {"prezzo-2": "compared", "scelta-2": "compared", "gusto": "new"})
+
+    def test_with_exclude_the_series_restarts_and_september_keeps_the_market_project(self):
+        self.replace("exclude", "--date", CHANGE)
+        self.build(DATE)
+        self.assertEqual(list(self.period_file("2026-09-30")["projects"]), ["market"])
+        comparison = self.period_file(DATE)["comparison"]
+        self.assertEqual(list(self.period_file(DATE)["projects"]), ["successor"])
+        self.assertNotIn("market", comparison["dimensions"])
+
+    def test_a_matched_question_rated_under_another_rubric_is_pooled_and_reported(self):
+        study = self.read("study.json")
+        successor = next(p for p in study["projects"] if p["key"] == "successor")
+        successor["dimensions"][0]["questions"][0]["rubric"]["1"] = "another anchor"
+        (self.study / "study.json").write_text(json.dumps(study, ensure_ascii=False, indent=2), encoding="utf-8")
+        self.replace("continue", "--date", CHANGE)
+        self.assertIn(f"«{PRICE_Q}» is rated under another rubric in successor than in market",
+                      self.build(DATE).stdout)
+
+
+class SameAudienceLabelTest(StudyCase, unittest.TestCase):
+    """Two projects asking the same questions of the same people, side by side, with no replacement recorded: under
+    `same_audience` their rows sharing a topic or a question carry the project's name."""
+
+    def setUp(self):
+        super().setUp()
+        self.adopt_market(rows())
+        self.ingest_market(9101, OCT[0], rows())
+        self.adopt_audience("trade", 602, "Avenello · Chi lavora nel settore", 9201, OCT[0], rows())
+        self.build(DATE)
+        self.cli("deck", "--study", self.study, "--date", DATE, check=0)
+
+    def page(self, same_audience):
+        path = self.study / "reports" / f"{DATE}.deck.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc["same_audience"] = same_audience
+        path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+        return deck.page_of(self.study, DATE)[0]
+
+    def test_rows_sharing_a_topic_carry_the_projects_name(self):
+        page = self.page(True)
+        self.assertIn("<div>Prezzo<small>Mercato</small></div>", page)
+        self.assertIn("<div>Prezzo<small>Chi lavora nel settore</small></div>", page)
+        self.assertNotIn("<div>Prezzo</div>", page)
+
+    def test_rows_grouped_by_project_need_no_label(self):
+        page = self.page(False)
+        self.assertNotIn("<small>Mercato</small>", page)
+        self.assertIn('<div class="group">Mercato</div>', page)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -33,7 +33,7 @@ assistant, for example `sentl-monitor adopt Avenello` or `sentl-monitor report`.
 
 The routes run `monitor.py`, the skill's command-line script. Besides the steps of the
 routes, it has `demand` (Google suggestions, search volumes and their summary, for `brief`), `validate`,
-`review` and `revise` (the checks, the review and the question lineage of `design`), `payload` and `bind` (the arguments `setup` sends to Sentl, printed and never sent, and the ids it records from Sentl's response), `resume` and `close` (the step a `snapshot` folder is at, and the record of whether the snapshot was kept, archived or deleted), `pdf` (the deck as a PDF, and the copy to send; `pdf --quick` and `deck --quick` for the quick deck), `page` (what a page the answers cite holds), `doctor` (checks Python and the study folder), `--version`, `runs` (lists the
+`review` and `revise` (the checks, the review and the question lineage of `design`), `replace` (records that a project replaced another and whether the old one leaves the study or its series goes on, [below](#a-project-replaced-by-another)), `payload` and `bind` (the arguments `setup` sends to Sentl, printed and never sent, and the ids it records from Sentl's response), `resume` and `close` (the step a `snapshot` folder is at, and the record of whether the snapshot was kept, archived or deleted), `pdf` (the deck as a PDF, and the copy to send; `pdf --quick` and `deck --quick` for the quick deck), `page` (what a page the answers cite holds), `doctor` (checks Python and the study folder), `--version`, `runs` (lists the
 runs a period needs), `pending` (says whether an unattended `report` has a new run) and `pack` and `unpack`, which carry a study between conversations on a
 host that deletes its files when the conversation ends.
 
@@ -300,6 +300,31 @@ after what was found: each block's figure on both dates, and the earlier actions
 then and now. The deck does not say an action moved a figure, because it does not know whether the
 client acted.
 
+### A project replaced by another
+
+When a study moves to new Sentl projects that ask the same questions of newer assistants, and the
+old projects are archived, you choose what happens to each old project's series. The skill never
+chooses: `adopt` says when a new project looks like a replacement, and `period` stops until the
+choice is recorded.
+
+```bash
+python3 scripts/monitor.py replace --study <folder> --project <old key> --by <new key> \
+  --series exclude|continue [--date YYYY-MM-DD]
+```
+
+- `exclude`: the series restarts on the new project. Every period dated from the replacement on
+  leaves the old project out, its last runs included; the deck counts and lists the new project's
+  questions only, and `runs`, `pending` and `pack` stop reading the old project's later runs.
+- `continue`: the new project carries on the old one's series. In a period holding runs of both,
+  each question worded the same in both (whitespace and case aside) is one question with the
+  answers of both, each topic of the same name one row, and the method slide says which
+  assistants answered before and after the date. A question only one project asks keeps its own
+  row.
+
+`--series` has no default. The date defaults to today. The old project stays in `study.json`,
+marked `replaced`, and its runs and versions stay in `history/`. Running `replace` again changes
+the choice and says what changed; build the periods it changes again with `period`.
+
 ## Make it yours
 
 `monitor.py pdf` prints the deck white, with Sentl's orange, text colour and mark, and needs no
@@ -526,7 +551,7 @@ skills/sentl-monitor/  the skill
   report/DECK.md       how the deck of a period is written, checked and printed
   snapshot/SNAPSHOT.md how a one-off snapshot of a subject is designed and run, and its deck written
   compare/COMPARE.md   how two snapshots of one subject are set side by side
-  scripts/monitor.py   the command line: adopt, detect, runs, pending, ingest, import, download, period, compare, check, demand, validate, review, revise, deck, pdf, page, payload, bind, resume, close, promote, doctor, pack, unpack
+  scripts/monitor.py   the command line: adopt, replace, detect, runs, pending, ingest, import, download, period, compare, check, demand, validate, review, revise, deck, pdf, page, payload, bind, resume, close, promote, doctor, pack, unpack
   scripts/sentlmon/    its implementation, standard library only
 tests/                 bash suites, Python unit tests, opt-in live tests
 ```

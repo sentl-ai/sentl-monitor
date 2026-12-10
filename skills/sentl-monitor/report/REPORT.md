@@ -67,6 +67,9 @@ python3 <skill>/scripts/monitor.py detect --study "$S" --project K --saved "$S/i
   something else. Unattended, run it without `--new-intent`.
 - Exit 2: the saved file is not complete JSON or belongs to another project; save it again.
 
+Skip a project whose entry in `sentl.json` carries `replaced` with series `exclude` and a date on or
+before `D`: no period from that date on reads it.
+
 The detected version is in `history/versions/`. For an adopted project, `study.json` and
 `sentl.json` now follow Sentl's project; a new dimension gets a theme without origins, which
 `deck` asks the operator for (step 6). An edit made after the period's last run shows in the
@@ -80,7 +83,9 @@ For each project, ask for the arguments of the period's window:
 python3 <skill>/scripts/monitor.py runs --study "$S" --project K --date D
 ```
 
-Call `list-runs-tool` with them, save the response to `$S/inbox/runs-P.json`, then:
+For a project replaced with `exclude` on or before `D`, it says so and prints `Fetch: none`: call
+no tool for that project. Otherwise call `list-runs-tool` with them, save the response to
+`$S/inbox/runs-P.json`, then:
 
 ```bash
 python3 <skill>/scripts/monitor.py runs --study "$S" --project K --saved "$S/inbox/runs-P.json" --date D
@@ -159,6 +164,15 @@ in the deck.
 
 - Exit 2 saying `report_every` is not set: ask the operator whether a period covers a week
   or a month, write it into `study.json`, rerun.
+- Exit 2 saying a project looks like a replacement of another: the runs of one project stop
+  before the other's start and most questions are worded the same, and no choice is recorded.
+  Ask the operator, with both options as ADOPT.md step 5 explains them (`exclude`: the series
+  restarts on the new project, the old one's last runs left out; `continue`: the same questions
+  pooled across the change of assistants, and the deck says which assistants changed and when),
+  run the `replace` command the message gives with the answer, rerun.
+- The output says when a replaced project is left out of the period (`exclude`) or when its runs
+  are read as its successor's (`continue`), with how many questions were matched by text and
+  any matched question rated under another rubric. Keep it for step 7.
 - Exit 4: no run of the period has 90% of its answers judged, or the period has no run.
   Tell the operator which runs and the share judged, and stop.
 
@@ -167,6 +181,8 @@ in the deck.
 Go on into `report/DECK.md` with the same `D`, from its step 1, in this invocation. The deck is
 the only document the route writes, and its PDF the only one printed. `deck` exit 2
 listing fields: the operator has not answered them yet; ask (see `adopt` step 6) and rerun.
+`deck` exit 2 saying the period was built before the replacement was chosen or changed: run step
+5 again with the same `D`, then `deck`.
 
 When the deck passes its `check`, `history/reports.json` records the period with the runs it
 read: the next period starts after them and is compared with this one. The route ends with
@@ -236,7 +252,8 @@ choice written here or stop.
    no run. `period` has recorded `below_floor`; stop and write nothing. A run under 90% judged
    is left out of the period, and a dimension under 80% judged shows its answers without a
    figure; the deck writes what the figures file prints.
-4. Steps 5 and 6, exit 2 for a missing answer of the operator (`report_every`, or a field
+4. Steps 5 and 6, exit 2 for a missing answer of the operator (`report_every`, the choice
+   between `exclude` and `continue` for a project that looks like a replacement, or a field
    `deck` lists): stop. No outcome is recorded, since no invocation can answer it; the output
    names the field.
 5. Step 6 runs DECK.md steps 1 to 6, with `--unattended` added to every `check` of the deck. A

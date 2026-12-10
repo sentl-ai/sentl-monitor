@@ -25,7 +25,7 @@ if doctor.python_problem():
     sys.exit(2)
 
 from sentlmon import (adopt, deck, demand, design, detect, exportfile, frontmatter, ingest, livepage, pack, pdf,  # noqa: E402
-                      period, quick, runs, schema, setup, snapcompare, snapshot)
+                      period, quick, replace, runs, schema, setup, snapcompare, snapshot)
 from sentlmon.common import Refused, Study  # noqa: E402
 
 DEBUG_ENV = "SENTL_MONITOR_DEBUG"
@@ -60,6 +60,18 @@ def _parser():
     a.add_argument("--project", required=True, help="saved get-project-tool response")
     a.add_argument("--run", help="saved get-run-results-tool response of the latest completed run")
     a.add_argument("--key", help="local key of the project (default: a slug of its name)")
+
+    e = command("replace", "record that a project replaces another in the study, and the operator's choice for the "
+                           "replaced project's series")
+    e.add_argument("--study", default=".")
+    e.add_argument("--project", required=True, help="local key of the replaced project")
+    e.add_argument("--by", required=True, help="local key of the project that replaces it")
+    e.add_argument("--series", required=True, choices=replace.SERIES,
+                   help="exclude: the replaced project leaves every period dated from the replacement on; continue: "
+                        "the successor carries on its series, the same questions pooled (no default: the operator's "
+                        "choice)")
+    e.add_argument("--date", help="the day of the replacement, YYYY-MM-DD (default: today), such as the day the "
+                                  "successor's runs start")
 
     d = command("detect", "record a detected version when the project in Sentl differs from the latest one")
     d.add_argument("--study", default=".")
@@ -237,6 +249,8 @@ def main(argv=None):
     try:
         if args.command == "adopt":
             print(adopt.adopt(args.study, args.project, args.run, args.key))
+        elif args.command == "replace":
+            print(replace.replace(args.study, args.project, args.by, args.series, args.date))
         elif args.command == "detect":
             print(detect.detect(args.study, args.project, args.saved, args.new_intent, args.dry_run))
         elif args.command == "runs":
