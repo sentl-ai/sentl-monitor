@@ -1649,10 +1649,16 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 
 **Done when:** a study whose project was replaced writes a deck with each question once, with no hand edit, under either choice, and the choice is always the operator's.
 
-## M43: Two defects of the same deck
+## M43: Defects of the same deck
 
-**Why:** found on 2026-12-10 on the same deck as M42.
+**Why:** found on 2026-12-10 on the same deck as M42, by two readers' tests and two audits. The code draws each of these; the writer cannot fix them in the text.
 - [ ] Test: unit — a researcher model Sentl retired (absent from `list-ai-models`) shows its public name from the run results or from the earlier period's `names`, never its id ("gpt-5-mini (openai)" was printed on the method slide).
 - [ ] Test: unit — `check` accepts on the facts slide the count DECK.md asks for, the answers stating today's figure beside an old one ("122 of 273"), which it refused; or DECK.md stops asking for it. Needs the operator's go.
+- [ ] Test: unit — the method slide gives the number of assistants each project asks, not "2 or 4" beside a list of five; the appendix table says which assistant gets which question, or the sentence "the table says which" goes.
+- [ ] Test: unit — the appendix's answer counts multiply out for the reader (questions × assistants × times asked), or the table says why not (answers missing, questions not asked to every assistant).
+- [ ] Test: unit — a fact that is an absence ("no successor is announced") does not draw the columns "State it / Only an old figure / Do not state it" as if a figure existed.
+- [ ] Test: unit — the pages "the answers with only the old figure cite" leave out a page announcing the change (cited by wrong answers and right ones alike), and a whole-site count is never printed among page counts (`softwr.com (11)`).
+- [ ] Test: unit — `check` reads "about-us" in a URL as no use of the word "us", "listing" in a check of a page as no listing request, and a site count without a base does not make the actions slide add "cited by 0 of N".
+- [ ] Test: unit — the sources slide prints a count beside ofx.com-like vendors' own lists when the writer states it with its base ("174 of 233"), which `check` refused.
 
-**Done when:** both tests pass and the release notes name them.
+**Done when:** every test above passes and the release notes name them.
