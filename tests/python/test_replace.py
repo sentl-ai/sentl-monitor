@@ -486,14 +486,113 @@ class ContinueAcrossIntervalsTest(ReplaceCase, unittest.TestCase):
         self.assertEqual(list(self.period_file(DATE)["projects"]), ["successor"])
         self.assertNotIn("market", comparison["dimensions"])
 
-    def test_a_matched_question_rated_under_another_rubric_is_pooled_and_reported(self):
-        study = self.read("study.json")
-        successor = next(p for p in study["projects"] if p["key"] == "successor")
-        successor["dimensions"][0]["questions"][0]["rubric"]["1"] = "another anchor"
-        (self.study / "study.json").write_text(json.dumps(study, ensure_ascii=False, indent=2), encoding="utf-8")
+
+class ContinueOtherRubricTest(ReplaceCase, unittest.TestCase):
+    """The successor judges the price question under another rubric than the market project's runs were judged under,
+    as its recorded version says: the market project's answers to it are left out, as a project's own runs judged under
+    earlier criteria are."""
+
+    def adopt_successor(self, key="successor", data=None, check=0):
+        data = data or successor_project()
+        price = data["project"]["dimensions"][0]["questions"][0]
+        price["grading_rubric"] = {**price["grading_rubric"], "1": "another anchor"}
+        return super().adopt_successor(key, data, check)
+
+    def received(self, date, text):
+        period = self.period_file(date)
+        block = period["projects"]["successor"]
+        return [block["dimensions"][d["key"]]["questions"][q["key"]]["total"]["received"]
+                for d in period["asked"]["successor"] for q in d["questions"] if q["text"] == text]
+
+    def test_the_old_projects_answers_to_it_are_left_out_and_the_operator_told(self):
         self.replace("continue", "--date", CHANGE)
-        self.assertIn(f"«{PRICE_Q}» is rated under another rubric in successor than in market",
-                      self.build(DATE).stdout)
+        out = self.build(DATE).stdout
+        self.assertEqual(self.received(DATE, PRICE_Q), [4])
+        self.assertEqual(self.received(DATE, CHOICE_RESPACED), [8])
+        self.assertIn(f"«{PRICE_Q}» is judged under other criteria in market than in successor: market's answers to it "
+                      f"are left out of the period(s) of {DATE} (tell the operator).", out)
+        [continued] = self.period_file(DATE)["continued"]
+        self.assertEqual(continued["crossed"], {"prezzo-1": {"text": PRICE_Q, "runs": [9101, 9102]}})
+        judged = {r["label"]: r["judged"] for r in self.model()["blocks"]["description"]["questions"]}
+        self.assertEqual(judged[PRICE_Q], 4)
+
+    def test_a_rebuilt_period_of_the_old_projects_runs_leaves_them_out_too(self):
+        for n, started in enumerate(weekly("2026-09-07", 3)):
+            self.ingest_market(9111 + n, started, rows())
+        self.replace("continue", "--date", CHANGE)
+        out = self.build(DATE).stdout
+        self.assertEqual(self.received("2026-09-30", PRICE_Q), [])
+        self.assertIn(f"are left out of the period(s) of 2026-09-30, {DATE} (tell the operator).", out)
+
+
+class ContinueMatchingTest(StudyCase, unittest.TestCase):
+    """How the old project's questions are matched to the successor's, against the versions the period reads."""
+
+    def setUp(self):
+        super().setUp()
+        self.adopt_market(rows())
+
+    def market_runs(self, also=None):
+        """The market project's runs of 5 and 12 October; `also`, (topic, text), a question they answer besides."""
+        for n in range(2):
+            data = results(9101 + n, OCT[n], rows())
+            if also:
+                data["run"]["responses"] += [
+                    {"id": (9101 + n) * 100 + 50 + i, "model_id": model, "question": also[1], "dimension": also[0],
+                     "answer": "La migliore è Avoria.", "judge_score": 2, "sentiment": "positive", "sources": []}
+                    for i, model in enumerate((GPT, GEM))]
+            self.cli("ingest", "--study", self.study, "--project", "market",
+                     "--results", self.save(f"m-{9101 + n}.json", data), check=0)
+
+    def successor(self, dims, texts):
+        self.cli("adopt", "--study", self.study, "--project", self.save("successor.json", successor_project(dims=dims)),
+                 "--run", self.save("successor-run.json", successor_results(9300, "2026-10-18T06:00:00Z", texts=texts)),
+                 "--key", "successor", check=0, at="2026-10-18T00:00:00Z")
+        study = self.read("study.json")
+        for theme in study["themes"]:
+            theme["origins"] = theme.get("origins") or [{"kind": "client_issue", "detail": "Domande al servizio clienti, 2026"}]
+        (self.study / "study.json").write_text(json.dumps(study, ensure_ascii=False, indent=2), encoding="utf-8")
+        for n in range(2):
+            self.cli("ingest", "--study", self.study, "--project", "successor", "--results",
+                     self.save(f"s-{9301 + n}.json", successor_results(9301 + n, OCT[2 + n], texts=texts)), check=0)
+
+    def received(self, text):
+        period = self.period_file(DATE)
+        block = period["projects"]["successor"]
+        return [block["dimensions"][d["key"]]["questions"][q["key"]]["total"]["received"]
+                for d in period["asked"]["successor"] for q in d["questions"] if q["text"] == text]
+
+    def test_a_text_the_old_project_asks_under_two_topics_is_matched_by_topic_and_counted_once(self):
+        # The market project asks its choice question under Scelta and, since a later version, under Lavoro too.
+        changed = market_project()
+        changed["project"]["dimensions"][2]["questions"].append(
+            {"id": 804, "label": CHOICE_Q[:40], "question": CHOICE_Q, "grading_rubric": changed["project"]["dimensions"][
+                0]["questions"][0]["grading_rubric"], "additional_instructions": ""})
+        self.cli("detect", "--study", self.study, "--project", "market", "--saved", self.save("now.json", changed),
+                 check=0, at="2026-10-01T00:00:00Z")
+        self.market_runs(also=("Lavoro", CHOICE_Q))
+        self.successor(SUCCESSOR_DIMS, (PRICE_Q, CHOICE_RESPACED, TASTE_Q))
+        self.cli("replace", "--study", self.study, "--project", "market", "--by", "successor", "--series", "continue",
+                 "--date", CHANGE, check=0)
+        out = self.build(DATE).stdout
+        # Scelta's: 4 answers of the successor and 4 of the market project; Lavoro's stays a row of the market project's.
+        self.assertEqual(self.received(CHOICE_RESPACED), [8])
+        self.assertEqual(self.received(CHOICE_Q), [4])
+        self.assertIn(f"«{CHOICE_Q}» is asked under more than one topic", out)
+
+    def test_a_question_the_successors_runs_were_not_asked_keeps_the_old_projects_answers(self):
+        # The successor's runs in the period were asked no choice question: it added one on 30 October.
+        self.market_runs()
+        first = [d for d in SUCCESSOR_DIMS if d[1] != "Scelta"]
+        self.successor(first, (PRICE_Q, TASTE_Q))
+        self.cli("detect", "--study", self.study, "--project", "successor", "--saved",
+                 self.save("now.json", successor_project()), check=0, at="2026-10-30T00:00:00Z")
+        self.cli("replace", "--study", self.study, "--project", "market", "--by", "successor", "--series", "continue",
+                 "--date", CHANGE, check=0)
+        out = self.build(DATE).stdout
+        self.assertEqual(self.received(CHOICE_Q), [4])
+        self.assertEqual(self.received(PRICE_Q), [8])
+        self.assertIn(f"stay rows of their own, with market's answers only: «{CHOICE_Q}», «{WORK_Q}»", out)
 
 
 class ItalianElisionTest(unittest.TestCase):

@@ -1638,8 +1638,8 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
   - [~] With `continue`, facts recorded on the old project's matched question are dropped: keep them beside the successor's, the successor's winning on the same fact.
   - [~] The method slide's sentence on the assistants appears when the lists are equal, and is missing when the period compared with holds the old project's runs and this one does not: write it when the assistants differ and the period or the one it is compared with holds the old project's runs.
   - [x] Two old projects `continue`d into one successor draw a question and a topic twice: `replace` refuses a second `continue` into the same successor.
-  - [~] A matched question judged under another rubric is pooled, while within one project `latest_criteria` drops runs judged under older criteria: apply the same rule to the old project's answers on that question, and tell the operator.
-  - [~] A text asked in two dimensions of the old project is folded twice into one key (answers counted twice); a matched question missing from the successor's version layout loses the old answers with no message. Match by topic and text where the text alone is ambiguous, against the layout the period reads, and report what stays unmatched.
+  - [x] A matched question judged under another rubric is pooled, while within one project `latest_criteria` drops runs judged under older criteria: apply the same rule to the old project's answers on that question, and tell the operator.
+  - [x] A text asked in two dimensions of the old project is folded twice into one key (answers counted twice); a matched question missing from the successor's version layout loses the old answers with no message. Match by topic and text where the text alone is ambiguous, against the layout the period reads, and report what stays unmatched.
   - [x] `replace` defaults to the UTC day, `period` to the local day: use the local day.
   - [x] Italian dates after "dal"/"del": "Dall'8", "Dall'11", "dell'8", "dell'11".
   - [x] A project in `study.json` but not in `sentl.json` raises KeyError in `replace`: exit 2 with the reason.

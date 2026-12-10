@@ -419,30 +419,87 @@ def _layout(versions, runs):
 
 
 def _folds(study):
-    """{replaced key: how its runs are read as its successor's}, for each replacement recorded with `continue`: its
-    questions matched to the successor's measured ones by text (whitespace and case aside), its dimensions by name."""
-    projects = {p["key"]: p for p in study["projects"]}
+    """{replaced key: {by, date}} for each replacement recorded with `continue`: the projects whose runs are read as
+    their successor's. How their questions are matched depends on the period (`_resolved`)."""
+    keys = {p["key"] for p in study["projects"]}
+    return {p["key"]: {"by": p["replaced"]["by"], "date": p["replaced"]["date"]} for p in study["projects"]
+            if (p.get("replaced") or {}).get("series") == "continue" and p["replaced"]["by"] in keys}
+
+
+def _matched(old, new):
+    """How the questions of a replaced project's layout `old` are read as those of its successor's layout `new`, the
+    layouts a period reads: a question is the successor's question worded the same (whitespace and case aside), and,
+    where that text is asked more than once in either, the one under the topic of the same name. A question the
+    topic does not settle stays unmatched (`ambiguous`), as does one the successor was not asked (`unmatched`).
+    Topics are matched by name."""
+    def asked(layout):
+        return [(match_key(d["name"]), q["key"], match_key(q["text"]), q["text"])
+                for d in layout["dimensions"] if not d["archived"] for q in d["questions"]]
+    olds, news = asked(old), asked(new)
+    texts = [Counter(t for _, _, t, _ in side) for side in (olds, news)]
+    pairs = [Counter((n, t) for n, _, t, _ in side) for side in (olds, news)]
+    questions, unmatched, ambiguous = {}, {}, {}
+    for name, key, text, shown in olds:
+        if not texts[1][text]:
+            unmatched[key] = shown
+        elif texts[0][text] == texts[1][text] == 1:
+            questions[key] = next(k for _, k, t, _ in news if t == text)
+        elif pairs[0][(name, text)] == pairs[1][(name, text)] == 1:
+            questions[key] = next(k for n, k, t, _ in news if (n, t) == (name, text))
+        else:
+            ambiguous[key] = shown
+    names = {}
+    for d in (d for d in new["dimensions"] if not d["archived"]):
+        names.setdefault(match_key(d["name"]), d["key"])
+    return {"questions": questions, "unmatched": unmatched, "ambiguous": ambiguous,
+            "dimensions": {d["key"]: names[match_key(d["name"])] for d in old["dimensions"]
+                           if match_key(d["name"]) in names}}
+
+
+def _crossed(runs, versions, layout, matched, written):
+    """{question: {text, runs}}: the matched questions (`_matched`) a replaced project's `runs` answered under other
+    criteria than the successor's in the `layout` the period reads, with the runs concerned. Their answers are left out
+    of the period, as `latest_criteria` leaves out a project's own runs judged under earlier criteria. The criteria are
+    those the versions record, each run's read with `judged_under`; `written`, those of the questions in study.json, for
+    a version that records none."""
+    hashes = {v["version"]: {q["key"]: q.get("criteria_hash") for d in v["dimensions"] for q in d["questions"]}
+              for v in versions}
+    first = versions[0]["version"]
+    now = {q["key"]: q.get("criteria_hash") for d in layout["dimensions"] for q in d["questions"]}
+    texts = {q["key"]: q["text"] for v in versions for d in v["dimensions"] for q in d["questions"]}
     out = {}
-    for p in study["projects"]:
-        found = p.get("replaced")
-        if not found or found["series"] != "continue" or found["by"] not in projects:
-            continue
-        texts, names = {}, {}
-        for d in (d for d in projects[found["by"]]["dimensions"] if not d.get("archived")):
-            names.setdefault(match_key(d["name"]), d["key"])
-            for q in d["questions"]:
-                texts.setdefault(match_key(q["text"]), q["key"])
-        out[p["key"]] = {"by": found["by"], "date": found["date"],
-                         "questions": {q["key"]: texts[match_key(q["text"])] for d in p["dimensions"]
-                                       for q in d["questions"] if match_key(q["text"]) in texts},
-                         "dimensions": {d["key"]: names[match_key(d["name"])] for d in p["dimensions"]
-                                        if match_key(d["name"]) in names}}
+    for run in runs:
+        for old, new in matched["questions"].items():
+            if old in run["plan"]["questions"] and (hashes.get(judged_under(run, old, first), {}).get(old)
+                                                    or written.get(old)) != (now.get(new) or written.get(new)):
+                out.setdefault(old, {"text": texts.get(old, old), "runs": []})["runs"].append(run["run_id"])
     return out
 
 
-def _fold_run(run, renamed, key):
-    """A run of project `key`, replaced, read as its successor's: each question the successor asks worded the same takes
-    the successor's key (`renamed`), the others keep theirs."""
+def _resolved(folds, chosen, versions, study):
+    """`folds` (`_folds`) with each replaced project's questions and topics matched for the period of `chosen`, against
+    the layouts it reads (`_layout`), and the answers to a matched question judged under other criteria (`_crossed`)."""
+    written = {q["key"]: criteria_hash(q.get("rubric"), q.get("instructions"))
+               for p in study["projects"] for d in p["dimensions"] for q in d["questions"]}
+    out = {}
+    for k, f in folds.items():
+        if not versions[k] or not versions[f["by"]]:
+            continue
+        layout = _layout(versions[f["by"]], chosen[f["by"]][0])
+        out[k] = {**f, **_matched(_layout(versions[k], chosen[k][0]), layout)}
+        out[k]["crossed"] = _crossed(chosen[k][0], versions[k], layout, out[k], written)
+    return out
+
+
+def _fold_run(run, renamed, key, crossed=None):
+    """A run of project `key`, replaced, read as its successor's: each question matched to one of the successor's takes
+    the successor's key (`renamed`), the others keep theirs. The questions `crossed` (`_crossed`) lists for the run
+    are left out of it."""
+    gone = {q for q, e in (crossed or {}).items() if run["run_id"] in e["runs"]}
+    if gone:
+        run = {**run, "plan": {**run["plan"], "questions": [q for q in run["plan"]["questions"] if q not in gone]},
+               "responses": [r for r in run["responses"] if r["question"] not in gone]}
+
     def name(q):
         return renamed.get(q, q)
     return {**run, "folded_from": key,
@@ -458,7 +515,8 @@ def _pooled(chosen, key, folds):
     carried = [k for k, f in folds.items() if f["by"] == key]
     if not carried:
         return chosen[key][0]
-    runs = chosen[key][0] + [_fold_run(r, folds[k]["questions"], k) for k in carried for r in chosen[k][0]]
+    runs = chosen[key][0] + [_fold_run(r, folds[k]["questions"], k, folds[k]["crossed"]) for k in carried
+                             for r in chosen[k][0]]
     return sorted(runs, key=lambda r: parse_time(r["started_at"]))
 
 
@@ -487,7 +545,7 @@ def _period(study, date, chosen, reader, versions, folds=None):
     answer expected; a period of runs older than every version takes the first one. `folds`
     (`_folds`): the replaced projects whose runs are read as their successor's; their runs stay
     listed under their own key, and the successor's block holds them."""
-    folds = folds or {}
+    folds = _resolved(folds or {}, chosen, versions, study)
     period = {"schema": "sentl-monitor/period@2", "date": date, "names_counted_in": NAMES_IN, "runs": {}, "excluded": {},
               "versions": {}, "starts": {}, "dropped": {}, "asked": {}, "settings": {}, "projects": {}}
     starts = []
@@ -562,6 +620,7 @@ def _period(study, date, chosen, reader, versions, folds=None):
         if chosen[k][0] and f["by"] in period["projects"]:
             period.setdefault("continued", []).append({
                 "project": k, "by": f["by"], "date": f["date"], "questions": f["questions"], "dimensions": f["dimensions"],
+                "unmatched": f["unmatched"], "ambiguous": f["ambiguous"], "crossed": f["crossed"],
                 "models": {"before": sorted({m for r in chosen[k][0] for m in r["plan"]["models"]}),
                            "after": sorted({m for r in chosen[f["by"]][0] for m in r["plan"]["models"]})}})
     if applied(study, date):
@@ -772,7 +831,8 @@ def build(root, date, models_file=None):
         return out
 
     earlier = {k: _runs_of(prevs[0], k, run_of) if prevs else [] for k in keys}
-    now = {k: [(run, ()) for run in _pooled(chosen, k, folds)] for k in keys}
+    matched = _resolved(folds, chosen, versions, study)
+    now = {k: [(run, ()) for run in _pooled(chosen, k, matched)] for k in keys}
     if halves:
         # No earlier period: the second half is compared with the first, as with one previous period.
         first, second = halves
@@ -800,7 +860,7 @@ def build(root, date, models_file=None):
 
     material = [f"# Material for the period of {date}", ""]
     for proj in study["projects"]:
-        kept = [] if proj["key"] in folds else _pooled(chosen, proj["key"], folds)
+        kept = [] if proj["key"] in folds else _pooled(chosen, proj["key"], matched)
         if kept:
             responses = [{**r, "run": run["run_id"]} for run in kept for r in run["responses"] if r["match"] != "unmatched"]
             material += _material(proj, current["asked"][proj["key"]], current["projects"][proj["key"]],
@@ -829,25 +889,26 @@ def build(root, date, models_file=None):
 
 
 def _carried(period, key):
-    """[(project, its questions renamed)] of the projects whose runs the period reads as `key`'s (`continued`)."""
-    return [(c["project"], c["questions"]) for c in period.get("continued") or () if c["by"] == key]
+    """The `continued` entries of the projects whose runs the period reads as `key`'s."""
+    return [c for c in period.get("continued") or () if c["by"] == key]
 
 
 def _pooled_ids(period, key):
     """The ids of the runs a period reads as project `key`'s: its own, and those of the projects it carries on."""
-    return [i for k in [key, *(k for k, _ in _carried(period, key))] for i in period["runs"].get(k, [])]
+    return [i for k in [key, *(c["project"] for c in _carried(period, key))] for i in period["runs"].get(k, [])]
 
 
 def _runs_of(period, key, run_of):
     """A period's runs of a project, each with the questions it lost in that period, and, read as its own, the runs of
     the projects whose series it carries on, by start time."""
     out = []
-    for k, renamed in [(key, None), *_carried(period, key)]:
+    for k, c in [(key, None), *((c["project"], c) for c in _carried(period, key))]:
         dropped = period.get("dropped", {}).get(k, {})
         for i in period["runs"].get(k, []):
             run, gone = run_of(k, i), tuple(dropped.get(str(i), ()))
-            if renamed is not None:
-                run, gone = _fold_run(run, renamed, k), tuple(renamed.get(q, q) for q in gone)
+            if c is not None:
+                run = _fold_run(run, c["questions"], k, c.get("crossed"))
+                gone = tuple(c["questions"].get(q, q) for q in gone)
             out.append((run, gone))
     if _carried(period, key):
         out.sort(key=lambda pair: parse_time(pair[0]["started_at"]))
@@ -856,24 +917,37 @@ def _runs_of(period, key, run_of):
 
 def _continued(study, periods):
     """What `period` says of each replaced project whose runs the built `periods` read as its successor's."""
-    dates = {}
-    for p in periods:
+    found = {}
+    for p in sorted(periods, key=lambda p: p["date"], reverse=True):
         for c in p.get("continued") or ():
-            dates.setdefault(c["project"], (c, []))[1].append(p["date"])
-    projects = {p["key"]: p for p in study["projects"]}
+            entry = found.setdefault(c["project"], {"c": c, "days": [], "notes": {}})
+            entry["days"].append(p["date"])
+            for note in _notes(c):
+                entry["notes"].setdefault(note, []).append(p["date"])
     lines = []
-    for c, days in dates.values():
-        lines.append(f"The runs of {c['project']} are read as {c['by']}'s in the period(s) of {', '.join(sorted(days))}: "
+    for e in found.values():
+        c = e["c"]
+        lines.append(f"The runs of {c['project']} are read as {c['by']}'s in the period(s) of {', '.join(sorted(e['days']))}: "
                      f"{c['by']} replaced it on {c['date']}, series continue. {len(c['questions'])} question(s) worded "
                      "the same in both are one question each, their answers pooled; the questions only one of them asks "
                      "stay apart.")
-        olds = {q["key"]: q for d in projects[c["project"]]["dimensions"] for q in d["questions"]}
-        news = {q["key"]: q for d in projects[c["by"]]["dimensions"] for q in d["questions"]}
-        lines += [f"«{news[q]['text']}» is rated under another rubric in {c['by']} than in {c['project']}: its answers are "
-                  "pooled all the same (tell the operator)." for o, q in c["questions"].items()
-                  if criteria_hash(olds[o].get("rubric"), olds[o].get("instructions"))
-                  != criteria_hash(news[q].get("rubric"), news[q].get("instructions"))]
+        lines += [note.replace("{days}", ", ".join(sorted(days))) for note, days in e["notes"].items()]
     return lines
+
+
+def _notes(c):
+    """The lines of a period's `continued` entry `c` that depend on the period, with `{days}` for its dates."""
+    old, by = c["project"], c["by"]
+    notes = []
+    if c.get("unmatched"):
+        notes.append(f"In the period(s) of {{days}}, the questions of {old} that {by} does not ask stay rows of their "
+                     f"own, with {old}'s answers only: {', '.join(f'«{t}»' for t in c['unmatched'].values())}.")
+    notes += [f"«{t}» is asked under more than one topic, and the topic names do not tell which question of {by} it is: "
+              f"in the period(s) of {{days}} {old}'s answers to it stay a row of their own (tell the operator)."
+              for t in (c.get("ambiguous") or {}).values()]
+    notes += [f"«{e['text']}» is judged under other criteria in {old} than in {by}: {old}'s answers to it are left out "
+              "of the period(s) of {days} (tell the operator)." for e in (c.get("crossed") or {}).values()]
+    return notes
 
 
 def _require_choice(folder, study, runs, root, date):
