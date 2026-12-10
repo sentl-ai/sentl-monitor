@@ -1662,6 +1662,8 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - [ ] Test: unit — the pages "the answers with only the old figure cite" leave out a page announcing the change (cited by wrong answers and right ones alike), and a whole-site count is never printed among page counts (`softwr.com (11)`).
 - [ ] Test: unit — `check` reads "about-us" in a URL as no use of the word "us", "listing" in a check of a page as no listing request, and a site count without a base does not make the actions slide add "cited by 0 of N".
 - [ ] Test: unit — the sources slide prints a count beside ofx.com-like vendors' own lists when the writer states it with its base ("174 of 233"), which `check` refused.
+- [ ] Test: unit — the method slide's sentence on a replacement lists, from the replacement date on, only the assistants the successor's runs asked after it: a model that answered one run on the replacement day and none after is not said to be asked "from" that date, and the assistants line counts it on the questions it answered (found on the rebuilt deck: "2 or 5", one model listed though it answered one run).
+- [ ] Test: unit — a fact row's "only an old figure" leaves out the answers that report the old figure as former (an answer saying the old CFO has left states part of today's fact), and the pages line under it counts answers citing a page, never citations (`theorg.com (71)` was 71 citations by 46 answers).
 
 **Done when:** every test above passes and the release notes name them.
 
