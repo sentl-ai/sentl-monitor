@@ -15,7 +15,7 @@ calls Sentl.
 | `design` | `brief.md`, `search-demand.json`, a saved `list-ai-models` response | `study.json`, `study-review.md` | the operator's review of the questions, rubrics and credit estimate |
 | `setup` | `study.json`, `sentl.json` | Sentl projects; `sentl.json`, `history/versions/` | the operator's go before a run starts or a schedule is activated |
 | `adopt <project>` | saved `get-project-tool` and `get-run-results-tool` responses (the latest completed run) | `study.json`, `sentl.json`, `history/versions/` | the operator's answers on purpose, audience, theme origins, market, the deck's language and the period, who wrote the criteria, and optionally the foils' domains and the current and outdated terms of facts that carry a figure or a name |
-| `report` | `study.json`, `sentl.json`, saved `list-runs-tool`, `get-run-results-tool` and `get-project-tool` responses | `history/versions/` (a detected edit; an adopted project's `study.json` and `sentl.json` follow it), `history/runs/`, `history/unavailable.json`, `history/periods/`, `history/material/`, then, through `report/DECK.md`, `history/deck/`, `reports/<date>.deck.json`, `reports/<date>.deck.pdf`, `reports/share/` and `history/reports.json`; with `--quick`, through `report/QUICK.md`, `reports/<date>.quick.json` and `.quick.pdf` in place of the deck's | nothing when run unattended |
+| `report` | `study.json`, `sentl.json`, saved `list-runs-tool`, `get-run-results-tool` and `get-project-tool` responses | `history/versions/` (a detected edit; an adopted project's `study.json` and `sentl.json` follow it), `history/runs/`, `history/unavailable.json`, `history/ended.json`, `history/periods/`, `history/material/`, then, through `report/DECK.md`, `history/deck/`, `reports/<date>.deck.json`, `reports/<date>.deck.pdf`, `reports/share/` and `history/reports.json`; with `--quick`, through `report/QUICK.md`, `reports/<date>.quick.json` and `.quick.pdf` in place of the deck's | nothing when run unattended |
 | `snapshot <subject>` | what `brief` and `design` read, saved `list-ai-models`, `get-organization-tool`, `estimate-run-tool`, `list-runs-tool` and `get-run-results-tool` responses | `brief.md`, `study.json` (`kind: snapshot`), `study-review.md`, one snapshot in Sentl per project; `sentl.json`, `history/versions/`, `history/runs/`, `history/periods/`, `history/material/`, then the deck as in `report` | the operator's review of the themes, then of the questions, rubrics and credits, then the go after each snapshot's estimate |
 | `compare` | two snapshot folders of one snapshot each, with their periods | `reports/<date>.compare.md` and `history/compare/<date>.json` in the later folder |
 
@@ -38,6 +38,7 @@ is a new version inside the same folder, so the history stays in one place.
     versions/<project>-<NNN>.json   the configuration in force in Sentl, numbered
     runs/<project>/<run_id>.json.gz one normalized snapshot per ingested run
     unavailable.json                completed runs whose results Sentl could not return, retried at each invocation
+    ended.json                      runs that ended failed or stalled with no results, named by the period they fall in
     periods/<YYYY-MM-DD>.json       metrics of one period and its comparison
     periods/<YYYY-MM-DD>.first.json the halves of a first period with no earlier one (and .second.json)
     material/<YYYY-MM-DD>.md        the figures and every answer of the period, which the deck's writer reads
@@ -89,7 +90,9 @@ Two rules keep them consistent:
   (Assumptions, A1), and after an edit that wording survives only in the recorded versions.
   A run whose results Sentl returns as a server error is recorded in
   `history/unavailable.json`, listed to the operator and requested again at every
-  invocation; it blocks neither a period nor a write.
+  invocation; it blocks neither a period nor a write. A run that ended `failed` or `stalled` holds
+  no results; `ingest` records it once in `history/ended.json`, and the period its start falls in
+  names it.
 
 **Why the script never calls Sentl.** The assistant already holds the MCP connection with
 whatever authentication the operator chose (OAuth or token). A script that called the
@@ -344,13 +347,17 @@ previous version's `seen_at` and the time the difference was found; the edit was
 between the two. `change` is `created`, `reworded`, `new_intent` (with `replaces`, the key it
 retires), `criteria`, `retired`, `renumbered` (with `from` and `to`, the old and new Sentl
 ids), `models` (with `added` and `removed`), `rounds` (with `from` and `to`),
+`schedule` and `active` (each with `from` and `to`, from `schedule_frequency` and `is_active`),
 `dimension_added`, `dimension_archived`, `dimension_renamed` or `dimension_renumbered` (with
 `from` and `to`); a question taken in by `adopt` starts its lineage with `adopted`. A question
 or a dimension keeps its key through its Sentl id. One whose id changed while its text, or its
 name, is that of a question of the same dimension, or of a dimension, whose id is gone is the
 same one renumbered: it keeps that key, so its comparison goes on, and the lineage does not
 record it. A text that differs from the version's only by the normalization of §Matching
-is a transcription, not an edit. Schedule and activation are recorded and not compared.
+is a transcription, not an edit. A change of schedule or activation alone is a `detected` version
+whose questions are the previous version's: it starts no new baseline, and every figure of a period
+is the same across it. `setup payload` does not refuse a saved project that differs only there, since
+it sends the study's own schedule.
 
 ### Run snapshot, `history/runs/<project>/<run_id>.json.gz`
 
@@ -361,16 +368,26 @@ is a transcription, not an edit. Schedule and activation are recorded and not co
   "started_at": "...", "finished_at": "...", "sentl_score": 3.4, "error": null,
   "version": 3, "ingested_at": "...",
   "plan": {"questions": ["health-1"], "models": ["<model id>"], "rounds": 1},
+  "observed": {"models": ["<model id>"], "rounds": 1},
   "expected": 48, "received": 48, "judged": 47,
   "responses": [
     {"response_id": 0, "question": "health-1", "dimension": "health", "model": "<model id>",
      "score": 4, "sentiment": "positive", "answer": "...",
      "sources": [{"url": "...", "title": "...", "domain": "example.org"}],
-     "match": "exact"}
+     "match": "exact", "round": 1, "judge_report": "..."}
   ]
 }
 ```
 
+- `observed` is what the run measured: the distinct model ids that returned an answer, sorted, and
+  the highest `round` Sentl numbered, `null` when no answer carries one. `plan` holds what the
+  version configured; the two differ when a configured model returns nothing or Sentl asks more
+  rounds than configured.
+- `judge_report` is the judge's reason for the score, a text Sentl returns on each judged answer
+  since 2026-10-31. An answer keeps it only when Sentl sends a text; `round` only when Sentl sends
+  one.
+- A run file is written once and never rewritten: files ingested before `observed` and
+  `judge_report` existed lack them, and every reader takes a run without them.
 - `plan` is the questions, models and rounds of the version in force, and `expected` their
   product; `received` and `judged` are counted from the response. `criteria_unknown` lists
   the questions whose rubric the run cannot be placed under (§Matching). `criteria_settled`,
@@ -411,6 +428,18 @@ is a transcription, not an edit. Schedule and activation are recorded and not co
   Sentl returned under `asked`, excluded from every figure, listed to the operator).
 - Runs are compressed because the history grows with every run: a project of 30 questions and
   4 models produces about 120 answers per run.
+
+### Ended runs, `history/ended.json`
+
+```json
+{"schema": "sentl-monitor/ended@1",
+ "runs": [{"run_id": 0, "project": "brand", "status": "stalled", "started_at": "...",
+           "finished_at": "...", "error": "..."}]}
+```
+
+A run that ended `failed` or `stalled`, recorded by `ingest` from its results, once per `run_id`.
+`started_at` is `null` when Sentl gives none, and such a run is placed in no period; `finished_at`
+and `error` are present when Sentl gives them. No run file is written for it.
 
 ### Period metrics, `history/periods/<YYYY-MM-DD>.json`
 
@@ -505,6 +534,16 @@ block in `projects` and its `asked` hold their answers. `replacements` holds the
 shaped the period, `{replaced key: {by, date, series}}`; `deck` refuses a period whose
 `replacements` differ from what `study.json` records for its date, and a later period is not
 compared with this one for the projects whose answer differs now (§Replaced projects).
+
+`health` holds, per project the period reads, what the period lacks: `completed`, the completed
+runs started in the period's window, those under the run floor included; `ended`, the entries of
+`history/ended.json` started in it, without their project; `weeks_without_run`, the ISO weeks
+(`2026-W45`) overlapping the window in which no completed run of the project started; and
+`schedule`, the latest version's. Weeks are listed only on a `daily` or `weekly` schedule, and a
+week counts once it has ended by the end of the report's date, when it starts after the project is
+first known (its first run or version), and when it ends before the date the project was replaced.
+A week still open on the report's date is read by the next period. `period` prints one line per
+project from it for the operator; the deck reads none of it. A snapshot's period has no `health`.
 
 `excluded` lists the runs left out under the run floor, `dropped` the questions a run lost
 because their criteria changed later in the period or are unknown for it (§Comparability,
@@ -789,7 +828,8 @@ already in the study, are worded as the other's, `adopt` asks at once and the op
    in the last `report_every` interval and the K = 4 intervals before it. Runs in
    `history/unavailable.json` are requested again. Runs not final yet, runs ended with no
    results, runs the listing shows under the floor and statuses never seen are listed apart and
-   not fetched (§Responses from Sentl). `runs` without `--saved` prints the tool's arguments for
+   not fetched (§Responses from Sentl); the runs ended with no results that `history/ended.json`
+   does not hold yet end a `Record:` line. `runs` without `--saved` prints the tool's arguments for
    the window; a listing whose `total` exceeds the runs read is refused, and one saved without
    `total` is warned about when its oldest run started after the window's start. Unattended, the
    listings are saved as `inbox/runs-<project id>.json`, later pages as `.p2.json` and on, and
@@ -807,7 +847,8 @@ already in the study, are worded as the other's, `adopt` asks at once and the op
    `--project` is bound to in `sentl.json` is refused with exit 2, naming both ids; a run of a
    snapshot set aside under `snapshots` is refused the same way. Fewer answers than expected count
    against coverage. A run whose results come back as a server error goes to
-   `history/unavailable.json`.
+   `history/unavailable.json`. A run on the `Record:` line is fetched the same way, and `ingest`
+   records it in `history/ended.json` and writes no run file.
 4. `monitor.py period` builds the period: the runs since the previous period, pooled; on the
    first period, the rebuilt periods as well, or the two halves of the period when there is
    no earlier one (see Periods). It computes the cells, the
@@ -1024,14 +1065,15 @@ is refused with exit 2: it is to be saved again.
 |---|---|
 | `get-project-tool` | under `project`: `id`, `name`, `schedule_frequency` (text or null), `rounds` (1 or more), `is_active` (optional), `researcher_model_ids`; `dimensions` with `id`, `name`, `archived` (optional) and `questions`, each `id`, `question`, `label` (optional, text or null), `grading_rubric` (null, or an object whose keys are anchors from `1` to `5`, each a text or null: Sentl does not require every anchor), `additional_instructions` (optional, text or null), `updated_at` (optional, time or null) |
 | `list-runs-tool` | `project_id`, `total` and `next_page` (optional); `runs`, each `id`, `status` (any text), `started_at` (null only on a run that is not completed), `expected` and `judged` (optional, a count or null) |
-| `get-run-results-tool` | under `run`: `id`, `project_id`, `status` (a known status), `started_at`, `reputation_score` (1 to 5, or null); `responses`, each `id`, `model_id`, `dimension`, `question`, `answer` (text or null), `judge_score` (an integer from 1 to 5, or null), `sources` (a list, or null for none), each `url` and `title` (optional, text or null), `grading_rubric` and `additional_instructions` (optional, as on the project: what the answer was judged under). The results of a run not final yet are read for `id` and `status` only |
+| `get-run-results-tool` | under `run`: `id`, `project_id`, `status` (a known status), `started_at`, `reputation_score` (1 to 5, or null); `responses`, each `id`, `model_id`, `dimension`, `question`, `answer` (text or null), `judge_score` (an integer from 1 to 5, or null), `sources` (a list, or null for none), each `url` and `title` (optional, text or null), `grading_rubric` and `additional_instructions` (optional, as on the project: what the answer was judged under), `judge_report` (optional, text or null). The results of a run not final yet are read for `id` and `status` only; those of a run ended with no results, for `id`, `status` and `started_at` (optional, time or null) |
 | `list-ai-models` | under `researcher_models`: each model id with its public `name`, and `credits` (the tariff per call; optional here, required by `review`) |
 
 Times are ISO 8601; a time written without a time zone is read as UTC. The nine statuses are
 `completed` and `completed_with_warnings`, final; `failed` and `stalled`, final with no results to
 fetch; and `queued`, `pending`, `researching`, `running` and `judging`, not final yet (A2). `runs`
 lists each group apart and a status outside them as never seen, and fetches none of them; `ingest`
-exits 3 on an open run, 2 on a run ended with no results and 5 on a status never seen. A run the
+exits 3 on an open run and 5 on a status never seen, and records a run ended with no results in
+`history/ended.json` (exit 0). A run the
 listing shows under the 90% floor by `expected` and `judged` is left out before its results are
 read and listed to the operator; a listing without those fields leaves it to the results. A
 refusal carries `error.code` and a message, which the playbooks tell the operator as they came, and
@@ -1544,7 +1586,7 @@ next report reads:
 | `study.json`, `sentl.json` | the operator's answers and the ids |
 | `search-demand.json`, when the study has one | `validate` checks each question's Google suggestion against it |
 | `history/versions/` | `ingest` matches each run against the version in force when it started; `detect` compares with the latest |
-| `history/reports.json`, `history/unavailable.json`, `history/last-report.json` | the cut after the latest report's last run and the report order; the runs to request again; the last outcome |
+| `history/reports.json`, `history/unavailable.json`, `history/ended.json`, `history/last-report.json` | the cut after the latest report's last run and the report order; the runs to request again; the runs ended with no results, which the next period names; the last outcome |
 | the period files of the latest K = 4 dates among the reports and the rebuilt periods, and the halves of the latest report | the earlier periods `period` compares with and takes the range from |
 | the deck the entry names, `reports/<date>.deck.json` or `.quick.json`, of each entry whose deck passed `check` | the next deck's second edition, which reads only a full deck |
 | the deck of the latest entry when it has not passed `check` (an unattended draft), and `history/material/<date>.md` of its period | fixing the draft after `unpack`: `deck` builds its figures file from the material, which a slim pack cannot build again |
@@ -1642,7 +1684,7 @@ Where the built-in values come from (read 2026-10-29):
 | Sentl answers "An internal server error occurred." | the tool is called once more; then run results are recorded as unavailable, and any other tool stops the route |
 | Run listing whose `total` exceeds the runs read | refused with exit 2, naming the page to read |
 | Run listing saved without `total`, whose oldest run started after the window's start | `runs` warns that the listing may be cut or the project has no earlier run; the operator is told |
-| A run ended `failed` or `stalled` | not fetched, left out of the period, listed to the operator with Sentl's error; unattended, `nothing_new` counts it |
+| A run ended `failed` or `stalled` | not fetched with the completed runs, left out of the period, listed to the operator with Sentl's error; its results are fetched to record it in `history/ended.json`, and the period its start falls in names it with the weeks left without a completed run; unattended, `nothing_new` counts it |
 | Unexpected error in `monitor.py` | exit 6 with a one-line message; `--debug` prints the traceback |
 | Run results returned as a server error | recorded in `history/unavailable.json`, listed to the operator, requested again at every invocation; blocks neither a report nor a write |
 | A pack changed after it was written, holding a link or a path outside the study folder, over the size caps, older than the folder's last report, or of another study's projects; a target that is not an empty folder or a study folder | `unpack` refuses it (exit 2) and writes nothing; the operator is told why |
@@ -1681,7 +1723,7 @@ convenience.
 | G2 | A configuration snapshot per run: researcher models, rounds, and the questions with their text, rubric and instructions as they were when the run started | P1 | reconstructs it from local versions; edits made outside the skill leave a window matched by text |
 | G3 | Pagination, filters (dimension, question, model) or a compact mode without answer text in `get-run-results-tool` | P1 | closed 2026-11-07: pages with `page`, `page_size`, `max_chars` and `content_sha256`, joined by `ingest --pages`, and the filter `question_id` |
 | G4 | Metadata fields: on the project (purpose, research question, market, language, audience) and on dimensions and questions (theme, origins, framing, pair, persona), or one free JSON `metadata` field on each | P1 | keeps them in the study folder only; someone opening the project in Sentl sees none of the reasoning |
-| G5 | The judge's justification for each score | P2 | Sentl returns `judge_report` on each judged answer since 2026-10-31 (seen live); the skill does not read it yet, so the agent reads the answer against the rubric itself and never states the judge's reason |
+| G5 | The judge's justification for each score | P2 | Sentl returns `judge_report` on each judged answer since 2026-10-31 (seen live); `ingest` stores it on the answer, and M51 reads it to list the judge's disagreements to the operator. Until then the agent reads the answer against the rubric itself and never states the judge's reason |
 | G6 | Archive a single question, as dimensions can be archived | P2 | asks the operator to approve a deletion, after ingesting every pending run |
 | G7 | `sentiment` set to `null` when the judge did not score the answer | P2 | closed 2026-11-07: documented; the skill still sets it to `null` itself, which changes nothing |
 | G8 | `list-runs-tool` filters (since a date, status, limit) and paging, or a total or a has-more field | P2 | closed 2026-11-07: `runs` prints `started_after` for the report's window, reads `total` and `next_page`, refuses a listing with runs missing, and warns on a cut listing only when it was saved without `total` |
@@ -1696,6 +1738,9 @@ convenience.
 | G17 | The results of every run readable: `get-run-results-tool` returns a server error on some older runs | P2 | records them as unavailable, requests them again at every invocation, and reports without them |
 | G18 | Errors that say what failed | P2 | closed 2026-11-07 for the read tools: `error.code` is `not_found`, `invalid_argument` or `internal`; a saved error is refused with exit 2, naming the code and the message. The write tools keep the rule of 2026-10-29 |
 | G19 | The run statuses documented, with which are final | P3 | closed 2026-11-07: the nine statuses are read as Sentl documents them, and any other is listed as never seen |
+| G20 | The judge model of each run, in `get-run-results-tool` and in the export | P2 | cannot tell a change of judge from a change in the answers; a period compares scores as if one judge gave them all |
+| G21 | The project's creation time in `get-project-tool` | P2 | dates a project from its first run or recorded version, so `health` may count as without a run a week the project already existed in, when its first runs stalled before the skill recorded it |
+| G22 | The cause of a run that ends `stalled` after the queue timeout | P2 | records the run with Sentl's error, which says only that no worker took it in time; the operator cannot tell a fault on Sentl's side from a setting to change |
 
 ## Assumptions
 

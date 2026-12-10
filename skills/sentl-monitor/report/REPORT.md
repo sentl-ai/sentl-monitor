@@ -65,6 +65,9 @@ python3 <skill>/scripts/monitor.py detect --study "$S" --project K --saved "$S/i
   reworded question, whether it still asks the same thing. Then run the command without
   `--dry-run`, adding `--new-intent <key>` for each question the operator says now asks
   something else. Unattended, run it without `--new-intent`.
+- **Only the schedule or the activation changed** (`schedule weekly → daily`, `paused in Sentl`):
+  run the command without `--dry-run`; there is nothing to ask. Every figure of the period stays
+  as it was, and step 5 checks the weeks without a run against the schedule now in force.
 - Exit 2: the saved file is not complete JSON or belongs to another project; save it again.
 
 Skip a project whose entry in `sentl.json` carries `replaced` with series `exclude` and a date on or
@@ -96,7 +99,8 @@ the later ones as `$S/inbox/runs-P.p2.json` and so on, and pass them all to `--s
 whose `total` exceeds the runs read is refused, naming the page to read.
 
 It prints the runs to fetch, ordered by start time (the listing is newest first with
-exceptions), and ends with a `Fetch:` line holding their ids:
+exceptions), and ends with a `Fetch:` line holding their ids, then, when the window holds runs
+ended with no results that `history/ended.json` does not hold yet, a `Record:` line holding theirs:
 
 - **First period** (no entry in `history/reports.json` dated before `D`): the completed runs
   started in the study's `report_every` interval and the four before it (five weeks or five
@@ -112,15 +116,15 @@ runs recorded as unavailable are listed again. The output also lists the runs no
 (`queued`, `pending`, `researching`, `running`, `judging`), which the next invocation reads, the
 runs ended with no results (`failed`, `stalled`), left out of the period with Sentl's error, the
 runs the listing already shows under the 90% floor, which cost no read, and any status the skill
-has never seen; none of these is fetched. A listing with no `expected` or `judged` leaves the floor
+has never seen; none of these is on the `Fetch:` line. A listing with no `expected` or `judged` leaves the floor
 to the results. A line starting `Warning` says a listing saved without its `total` may stop before
 the window's start. Keep these for step 7.
 
-When the host saves a large tool result to a file, take each run on the `Fetch:` line one at a
-time: when its line says it is already saved in `inbox/` (`adopt` saved it), use that file; else
+Fetch the runs on the `Record:` line as those on the `Fetch:` line. When the host saves a large
+tool result to a file, take each run one at a time: when its line says it is already saved in `inbox/` (`adopt` saved it), use that file; else
 call `get-run-results-tool` and save it to `$S/inbox/run-<run>.json` (copy the host's file when
 the response was large). When it does not (a web conversation), fetch all the runs of the line
-at once: `export-runs-tool` with the project and those run ids, then
+at once: `export-runs-tool` with the project and the run ids of both lines, then
 `monitor.py download --study "$S" --url <download.url> --sha256 <download.sha256>`, or, when the
 host cannot reach the link, the user downloads it and attaches the file, and
 `monitor.py import --study "$S" --sha256 <download.sha256> <file>` writes `inbox/run-<run>.json`
@@ -139,7 +143,9 @@ python3 <skill>/scripts/monitor.py ingest --study "$S" --project K --results "$S
   go on: `monitor.py ingest --study "$S" --project K --unavailable <run> --reason "<the error>"`.
   The next period requests it again.
 - Exit 3: the run is not final yet; it is read at the next invocation.
-- Exit 2 on a `failed` or `stalled` run: it holds no results and stays out of the period.
+- A `failed` or `stalled` run: `ingest` records it in `history/ended.json` with Sentl's error and
+  writes no run file. It stays out of the period, which names it (step 5). Ingesting it again adds
+  nothing.
 - The output lists unmatched responses or a run score that differs: keep it for step 7.
 
 ## 4. Models
@@ -159,8 +165,10 @@ python3 <skill>/scripts/monitor.py period --study "$S" --date D --models "$S/inb
 The output says which runs the period pools, which runs were left out and why, the
 unavailable runs, and on a first period the periods rebuilt from earlier runs or, when there
 is none, either the two halves of the period compared with each other (runs spanning at least
-14 days) or that this is the first measurement. Keep all of it for step 7; none of it goes
-in the deck.
+14 days) or that this is the first measurement. It ends with one `Health of K` line per
+project: its completed runs in the period, the runs ended with no results that started in it,
+and, on a daily or weekly schedule, the ISO weeks with no completed run (a week still open on `D`
+is checked by the next period). Keep all of it for step 7; none of it goes in the deck.
 
 - Exit 2 saying `report_every` is not set: ask the operator whether a period covers a week
   or a month, write it into `study.json`, rerun.
@@ -210,8 +218,8 @@ listing, statuses never seen and a run listing that may be cut (step 3), edits d
 Sentl and how each affects the comparison, the periods rebuilt from earlier runs, the two
 halves compared on a first period and any project with runs in one half only, or that no
 earlier period exists, runs left out or unavailable, unmatched responses, a Sentl run score
-that differs from the one computed, dimensions shown without a figure. None of this goes in
-the deck.
+that differs from the one computed, dimensions shown without a figure, and each project's
+`Health` line (step 5). None of this goes in the deck.
 
 ## Redo the latest period of its date
 

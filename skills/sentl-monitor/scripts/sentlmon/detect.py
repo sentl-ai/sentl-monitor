@@ -5,6 +5,10 @@ from .adopt import _unique, criteria_hash
 from . import schema
 from .common import Refused, Study, norm, now_iso, slug, write_json
 
+# Changes of when a project runs, not of what a run asks or how it is judged: recorded, they start no new baseline
+# (`compare._History.blocked`), and `setup` sends the study's own values.
+SCHEDULING = ("schedule", "active")
+
 
 def _settings(proj):
     return {"models": list(proj.get("researcher_model_ids") or []), "rounds": proj.get("rounds") or 1,
@@ -85,8 +89,8 @@ def _compare(proj, latest, versions, bound, taken_dims, new_intent):
     if set(was_models) != set(models):
         changes.append({"change": "models", "added": [m for m in models if m not in was_models],
                         "removed": [m for m in was_models if m not in models]})
-    if latest["settings"]["rounds"] != settings["rounds"]:
-        changes.append({"change": "rounds", "from": latest["settings"]["rounds"], "to": settings["rounds"]})
+    changes += [{"change": name, "from": latest["settings"].get(name), "to": settings[name]}
+                for name in ("rounds", *SCHEDULING) if latest["settings"].get(name) != settings[name]]
     return settings, dims, changes
 
 
@@ -142,6 +146,12 @@ def _describe(changes, latest, dims):
             lines.append(f"  models added: {', '.join(c['added']) or 'none'}; removed: {', '.join(c['removed']) or 'none'}")
         elif kind == "rounds":
             lines.append(f"  rounds {c['from']} → {c['to']}")
+        elif kind == "schedule":
+            lines.append(f"  schedule {c['from']} → {c['to']}: no new baseline; a period checks the weeks without a "
+                         "run against the schedule now in force")
+        elif kind == "active":
+            lines.append(f"  {'activated' if c['to'] else 'paused'} in Sentl (active {c['from']} → {c['to']}): no new "
+                         "baseline")
         else:
             lines.append(f"  dimension {d}: {kind.removeprefix('dimension_')}")
     return lines

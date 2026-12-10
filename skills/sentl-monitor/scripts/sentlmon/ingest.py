@@ -194,6 +194,29 @@ def _clear_unavailable(folder, key, run_id):
         write_json(path, data)
 
 
+def record_ended(folder, key, run):
+    """Record a run that ended with no results in history/ended.json, once: it holds nothing to ingest, and a period
+    names it among the runs it lacks."""
+    run_id, status = run["id"], run["status"]
+    detail = f" ({run['error']})" if run.get("error") else ""
+    runs = folder.ended()
+    if any(e["run_id"] == run_id for e in runs):
+        return f"Run {run_id} of {key} ended {status} with no results{detail}: already recorded in history/ended.json."
+    entry = {"run_id": run_id, "project": key, "status": status, "started_at": run.get("started_at")}
+    entry.update({k: run[k] for k in ("finished_at", "error") if run.get(k) is not None})
+    write_json(folder.path("history", "ended.json"), {"schema": "sentl-monitor/ended@1", "runs": runs + [entry]})
+    return (f"Run {run_id} of {key} ended {status} with no results{detail}: recorded in history/ended.json and left "
+            "out of the period, which names it (tell the operator).")
+
+
+def observed(responses):
+    """What a run measured, as against what its version configured: the models that returned an answer and the highest
+    round Sentl numbered, null when no answer carries one."""
+    rounds = [r["round"] for r in responses if r.get("round")]
+    return {"models": sorted({r["model"] for r in responses if r["answer"] is not None}),
+            "rounds": max(rounds) if rounds else None}
+
+
 def run_score(responses):
     """Mean of the dimension means of the judged, matched answers: Sentl's definition."""
     by_dim = defaultdict(list)
@@ -233,8 +256,7 @@ def ingest(root, key, results_file):
     _same_project(folder, key, run)
     run_id, status = run["id"], run["status"]
     if status in schema.ENDED:
-        detail = f" ({run['error']})" if run.get("error") else ""
-        raise Refused(f"run {run_id} ended {status} with no results{detail}: nothing to ingest, it stays out of the period")
+        return record_ended(folder, key, run)
     if status not in FINAL:
         raise NotFinal(f"run {run_id} has status {status!r}, not final: it is read again at the next invocation")
 
@@ -285,6 +307,8 @@ def ingest(root, key, results_file):
         }
         if "round" in r:
             entry["round"] = r["round"]
+        if isinstance(r.get("judge_report"), str):
+            entry["judge_report"] = r["judge_report"]
         if not found:
             entry["asked"] = {"dimension": r.get("dimension"), "question": r.get("question")}
             if _deleted(r):
@@ -315,7 +339,8 @@ def ingest(root, key, results_file):
         "trigger": run.get("trigger"), "started_at": run.get("started_at"), "finished_at": run.get("finished_at"),
         "sentl_score": run.get("reputation_score"), "error": run.get("error"),
         "version": version["version"] if version else None, "ingested_at": now_iso(),
-        "plan": plan, "expected": expected, "received": len(responses), "judged": judged,
+        "plan": plan, "observed": observed(responses), "expected": expected, "received": len(responses),
+        "judged": judged,
         "criteria_unknown": unknown, **({"criteria_settled": settled} if settled else {}), "responses": responses,
     }
     write_gz(target, snapshot)

@@ -87,16 +87,18 @@ class StatusesTest(Case):
                 proc = self.ingest({"run": {"id": 9001, "status": status}}, check=3)
                 self.assertIn(status, proc.stdout + proc.stderr)
 
-    def test_the_results_of_a_failed_or_stalled_run_are_refused_as_having_nothing_to_read(self):
-        for status in ENDED:
+    def test_the_results_of_a_failed_or_stalled_run_are_recorded_as_ended_with_nothing_to_read(self):
+        for n, status in enumerate(ENDED):
             with self.subTest(status):
-                proc = self.ingest({"run": {"id": 9001, "status": status, "error": "the queue timed out"}}, check=2)
+                proc = self.ingest({"run": {"id": 9001 + n, "status": status, "error": "the queue timed out"}})
                 said = proc.stdout + proc.stderr
                 self.assertIn(status, said)
                 self.assertIn("no results", said)
                 self.assertIn("the queue timed out", said)
                 self.assertNotIn("next invocation", said)
-        self.assertFalse((self.study / "history" / "runs" / "brand" / "9001.json.gz").exists())
+                self.assertFalse((self.study / "history" / "runs" / "brand" / f"{9001 + n}.json.gz").exists())
+        self.assertEqual([(e["run_id"], e["status"], e["started_at"]) for e in self.read("history/ended.json")["runs"]],
+                         [(9001, "failed", None), (9002, "stalled", None)])
 
     def test_an_unattended_report_says_how_many_runs_ended_with_no_results(self):
         self.save("runs-501.json", listing([(9101, "stalled", "2026-10-28T06:00:00Z")]))

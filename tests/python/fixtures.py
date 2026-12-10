@@ -103,18 +103,20 @@ DEFAULT_ANSWER = ("Avenello è una bevanda all'avena senza lattosio.", 3, "neutr
 
 
 def run(run_id=9001, started="2026-10-01T06:00:00Z", status="completed", score=3.1,
-        overrides=None, rounds=1, extra=None, models=None, texts=None):
+        overrides=None, rounds=1, extra=None, models=None, texts=None, numbered=False, judge_report=None):
     """A get-run-results-tool response. `overrides` maps (key, model) to a
     (answer, score, sentiment, urls) tuple; `extra` appends raw responses.
     `models` picks the models that answer (a model ANSWERS lacks gives
-    DEFAULT_ANSWER); `texts` maps a key to the wording the run asked."""
+    DEFAULT_ANSWER); `texts` maps a key to the wording the run asked.
+    `numbered` gives each answer its `round`; `judge_report` gives each answer
+    that text, or, as a dict, the answers of the (key, model) pairs it maps."""
     if models is None:
         answers = dict(ANSWERS)
     else:
         answers = {(key, m): ANSWERS.get((key, m), DEFAULT_ANSWER) for key in QUESTION_OF for m in models}
     answers.update({k: v for k, v in (overrides or {}).items() if models is None or k[1] in models})
     responses, rid = [], run_id * 100
-    for _ in range(rounds):
+    for n in range(1, rounds + 1):
         for (key, model), (answer, sc, sentiment, urls) in answers.items():
             dim, text = QUESTION_OF[key]
             text = (texts or {}).get(key, text)
@@ -124,6 +126,11 @@ def run(run_id=9001, started="2026-10-01T06:00:00Z", status="completed", score=3
                 "answer": answer, "judge_score": sc, "sentiment": sentiment,
                 "sources": [{"title": u.rsplit("/", 1)[-1], "url": u} for u in urls],
             })
+            if numbered:
+                responses[-1]["round"] = n
+            report = judge_report.get((key, model)) if isinstance(judge_report, dict) else judge_report
+            if report is not None:
+                responses[-1]["judge_report"] = report
     responses.extend(extra or [])
     return {"run": {
         "id": run_id, "project_id": 501, "organization": "example-org", "status": status,

@@ -137,6 +137,12 @@ def _for_report(folder, key, rows, date, through=False, complete=False):
                      f"{start.date()}. Either the project has no run before {first}, or the listing, saved without "
                      f"its total and its paging, stops there and runs before {first} cannot be read: tell the operator.")
     lines.append("Fetch: " + (" ".join(str(r["id"]) for r in fetch) or "none"))
+    # A run ended with no results is fetched only for `ingest` to record it in history/ended.json, once.
+    recorded = {e["run_id"] for e in folder.ended()}
+    to_record = [r for r in rows if r["status"] in schema.ENDED and r["id"] not in recorded
+                 and (not r["started_at"] or inside(r))]
+    if to_record:
+        lines.append("Record: " + " ".join(str(r["id"]) for r in sorted(to_record, key=lambda r: r["id"])))
     left = Counter({f"under the {RUN_FLOOR:.0%} floor": len(under),
                     "ended with no results": sum(1 for r in rows if r["status"] in schema.ENDED and r["started_at"]
                                                  and inside(r))})

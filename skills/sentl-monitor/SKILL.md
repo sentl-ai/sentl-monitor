@@ -138,8 +138,9 @@ Read the playbook of the route invoked and follow it step by step.
   the route with its code and message.
 - **Sentl's run statuses.** `queued`, `pending`, `researching`, `running` and `judging` are open:
   the run is read again at the next invocation. `completed` and `completed_with_warnings` are final
-  with results. `failed` and `stalled` are final with no results: tell the operator and leave them
-  out of the period. Any other status is one the skill has never seen: tell the operator.
+  with results. `failed` and `stalled` are final with no results: `ingest` records them in
+  `history/ended.json`, the period names them, and the operator is told; they stay out of the
+  period's figures. Any other status is one the skill has never seen: tell the operator.
 - **What the operator is told goes in the chat, never in the deck:** runs covered and left
   out, unmatched responses, unavailable runs, a run score that differs from the one computed,
   dimensions shown without a figure, edits detected in Sentl, the periods rebuilt from a

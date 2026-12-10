@@ -6,7 +6,7 @@ Revised 2026-10-24 against Sentl's MCP as its tool descriptions read that day, o
 instruction: M9 (the statuses, ids, filters and error codes Sentl documents today), M10 (a live
 snapshot, promoted), R6 (release 0.2.0), R3e re-ordered with claude.ai first, M11 (`compare`, moved
 out of M8). Order: M9, M13 (added 2026-10-29), M10, R6, R3e, M11 when a second snapshot of one subject exists. M15 and R6 done 2026-10-29 (v0.2.0 released).
-Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52.
+Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10.
 
 **Decisions of 2026-10-16:** MIT licence, public repository at
 github.com/GuidanceStudio/sentl-monitor; a one-off check of a subject is the `snapshot` route
@@ -1692,7 +1692,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 
 **Notes:** tasks 1, 2 and 4 are done by M48, task 3 by M50 (decided 2026-12-10).
 
-## M45: Each run keeps what it measured, and a period says which runs it lacks 🔄
+## M45: Each run keeps what it measured, and a period says which runs it lacks ✅
 
 **Why:** found on 2026-12-10 reading six monitored studies week by week. `ingest` drops `judge_report`, which Sentl returns on every judged answer since 2026-10-31 (`ingest.py:277-285`). Failed and stalled runs are refused and never stored (`ingest.py:235-237`), so a week without data cannot be told from a drop: 31 of 233 runs had stalled. `plan.models` and `plan.rounds` hold the configured values, not what answered.
 
@@ -1704,14 +1704,20 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - `period` writes `health` per project and prints it to the operator.
 
 **Tasks:**
-- [ ] Test: unit — an answer with `judge_report` stores it; one without has no such key; `schema.RUN` accepts both.
-- [ ] Test: unit — `observed.models` lists the models that answered; `observed.rounds` is the highest `round`, null when no answer carries one.
-- [ ] Test: unit — `ingest` of a stalled or failed run records it once in `history/ended.json`, exits 0, and writes no run file.
-- [ ] Test: unit — `detect` records a `schedule_frequency` or `is_active` change, and `compare._History.blocked` ignores it.
-- [ ] Test: unit — `period` writes `health` per project: runs completed, runs ended without results, ISO weeks with no completed run.
-- [ ] `pack` carries `history/ended.json`; `fixtures.run()` takes `round` and `judge_report`.
-- [ ] ARCHITECTURE.md: run@1, gap G5, and three asks for Sentl (the judge model, project creation times, the cause of queue stalls).
-- [ ] REPORT.md, CHANGELOG; full suite green.
+- [x] Test: unit — an answer with `judge_report` stores it; one without has no such key; `schema.RUN` accepts both.
+- [x] Test: unit — `observed.models` lists the models that answered; `observed.rounds` is the highest `round`, null when no answer carries one.
+- [x] Test: unit — `ingest` of a stalled or failed run records it once in `history/ended.json`, exits 0, and writes no run file.
+- [x] Test: unit — `detect` records a `schedule_frequency` or `is_active` change, and `compare._History.blocked` ignores it.
+- [x] Test: unit — `period` writes `health` per project: runs completed, runs ended without results, ISO weeks with no completed run.
+- [x] `pack` carries `history/ended.json`; `fixtures.run()` takes `round` and `judge_report`.
+- [x] ARCHITECTURE.md: run@1, gap G5, and three asks for Sentl (the judge model, project creation times, the cause of queue stalls).
+- [x] REPORT.md, CHANGELOG; full suite green.
+
+**Deviations:**
+- `history/ended.json` is `{"schema": "sentl-monitor/ended@1", "runs": [...]}`, the shape of `unavailable.json`.
+- `runs` prints a `Record:` line with the window's ended runs not recorded yet, so the agent fetches and ingests them.
+- A week counts in `weeks_without_run` only once it has ended by the report's date, starts after the project's first run or version, and ends before its replacement date.
+- `setup payload` ignores a schedule or activation change when it checks for edits made in Sentl: it sends the study's own values.
 
 **Done when:** a period built over a week whose run stalled names that run and that week, and every stored answer keeps its `judge_report`.
 

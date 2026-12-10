@@ -28,7 +28,7 @@ SUFFIX = ".sentl-pack.zip"
 DATE = (1980, 1, 1, 0, 0, 0)
 # The files of a study's state, packed whenever they exist.
 STATE = ("study.json", "sentl.json", "search-demand.json", "history/reports.json", "history/unavailable.json",
-         "history/last-report.json")
+         "history/ended.json", "history/last-report.json")
 PERIOD = re.compile(r"\d{4}-\d{2}-\d{2}(\.(first|second))?\.json")
 DAY_FILE = re.compile(r"\d{4}-\d{2}-\d{2}\.json")
 DECK_FILE = re.compile(r"\d{4}-\d{2}-\d{2}\.(?:deck|quick)\.json")

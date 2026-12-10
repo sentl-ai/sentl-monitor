@@ -150,6 +150,11 @@ class Study:
     def run(self, key, run_id):
         return read_gz(self.path("history", "runs", key, f"{run_id}.json.gz"))
 
+    def ended(self):
+        """history/ended.json: the runs that ended with no results, as `ingest` recorded them."""
+        path = self.path("history", "ended.json")
+        return load_json(path)["runs"] if path.exists() else []
+
     def reports(self):
         """history/reports.json: one entry per report, in date order."""
         path = self.path("history", "reports.json")

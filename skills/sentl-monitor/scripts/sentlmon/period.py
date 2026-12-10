@@ -19,6 +19,8 @@ from .insights import (EPS, TOP_SOURCES, classify, episodes, fact_cell, fact_ter
 
 
 HALVES_DAYS = 14
+# The schedules on which a week with no completed run is a gap.
+WEEKS_CHECKED = ("daily", "weekly")
 # Where a period counted the names in its answers, recorded as its `names_counted_in`: the text, without link addresses
 # (`common.prose`). A period without the record counted them anywhere in the answer, links included.
 NAMES_IN = "prose"
@@ -65,13 +67,17 @@ def previous_cut(last, key, started):
                default=parse_time(last["period"]["to"]))
 
 
+def _within(at, start=None, end=None, after=None):
+    """Whether the time `at` falls in a period's window: from `start`, after `after`, before `end`."""
+    return not ((start and at < start) or (end and at >= end) or (after and at <= after))
+
+
 def select_runs(runs, start=None, end=None, after=None, floor=RUN_FLOOR):
     """The runs started in [start, end) and after `after`, by start time, and those left out
     under the judged floor, with the reason."""
     chosen, excluded = [], []
     for r in sorted(runs, key=lambda r: parse_time(r["started_at"])):
-        at = parse_time(r["started_at"])
-        if (start and at < start) or (end and at >= end) or (after and at <= after):
+        if not _within(parse_time(r["started_at"]), start, end, after):
             continue
         share = r["judged"] / r["expected"] if r["expected"] else 0.0
         if share < floor:
@@ -81,6 +87,45 @@ def select_runs(runs, start=None, end=None, after=None, floor=RUN_FLOOR):
         else:
             chosen.append(r)
     return chosen, excluded
+
+
+def health(runs, ended, versions, window, until=None):
+    """What a project's period lacks. `completed`: its runs started in the `window`, those under the judged floor
+    included. `ended`: the runs that ended with no results (`history/ended.json`) started in it. `weeks_without_run`:
+    on a daily or weekly schedule, the latest version's, the ISO weeks overlapping the window in which no completed run
+    of the project started. A week counts once it has ended by the window's end, or by `until`, the date the project
+    was replaced, and only when it starts after the project is first known: its first run or version."""
+    starts = [parse_time(r["started_at"]) for r in runs]
+    placed = [(e, parse_time(e["started_at"])) for e in ended if e.get("started_at")]
+    schedule = versions[-1]["settings"].get("schedule") if versions else None
+    weeks = []
+    if schedule in WEEKS_CHECKED:
+        first = min(starts + [at for _, at in placed] + [parse_time(versions[0]["recorded_at"])])
+        end = min(window["end"], until) if until else window["end"]
+        ran = {at.astimezone(dt.timezone.utc).isocalendar()[:2] for at in starts}
+        day = (window.get("start") or window["after"]).astimezone(dt.timezone.utc).date()
+        week = dt.datetime.combine(day - dt.timedelta(days=day.weekday()), dt.time(), dt.timezone.utc)
+        while week + dt.timedelta(days=7) <= end:
+            if week >= first and week.isocalendar()[:2] not in ran:
+                weeks.append("{}-W{:02d}".format(*week.isocalendar()[:2]))
+            week += dt.timedelta(days=7)
+    return {"completed": sum(1 for at in starts if _within(at, **window)),
+            "ended": [{k: v for k, v in e.items() if k != "project"} for e, at in placed if _within(at, **window)],
+            "weeks_without_run": weeks, "schedule": schedule}
+
+
+def _health_line(key, h):
+    n, weeks = h["completed"], h["weeks_without_run"]
+    stopped = "; ".join(f"run {e['run_id']}, {e['status']}, started {e['started_at'][:10]}"
+                        + (f": {e['error']}" if e.get("error") else "") for e in h["ended"])
+    parts = [f"{n} completed run{'s' if n != 1 else ''}",
+             f"{len(h['ended'])} ended with no results" + (f" ({stopped})" if stopped else "")]
+    if h["schedule"] in WEEKS_CHECKED:
+        parts.append(f"{len(weeks)} week{'s' if len(weeks) != 1 else ''} with no completed run"
+                     + (f" ({', '.join(weeks)})" if weeks else "") + f" on a {h['schedule']} schedule")
+    else:
+        parts.append(f"weeks without a run not checked on a schedule of {h['schedule'] or 'none'}")
+    return f"Health of {key}: " + ", ".join(parts) + " (tell the operator)."
 
 
 def judged_under(run, question, first):
@@ -722,7 +767,8 @@ def build(root, date, models_file=None):
 
     if snapshot:
         # Every run of every snapshot in the folder is pooled: a snapshot run again by hand adds answers as rounds do.
-        chosen = pick(lambda k: {})
+        windows = {k: {} for k in keys}
+        chosen = pick(windows.get)
         held = {k: len(chosen[k][0]) for k in keys if chosen[k][0]}
         if sum(held.values()) == 1 and len(keys) == 1:
             lines = ["Snapshot: the period is the project's one run, compared with nothing."]
@@ -734,11 +780,13 @@ def build(root, date, models_file=None):
                   for k in keys if k not in held]
     elif reports:
         last = reports[-1]
-        cut = {k: previous_cut(last, k, {r["run_id"]: parse_time(r["started_at"]) for r in runs[k]}) for k in keys}
-        chosen = pick(lambda k: {"end": bounds[0][1], "after": cut[k]})
+        windows = {k: {"end": bounds[0][1], "after": previous_cut(last, k, {r["run_id"]: parse_time(r["started_at"])
+                                                                          for r in runs[k]})} for k in keys}
+        chosen = pick(windows.get)
         lines = [f"The period covers the runs started after the last run of the period of {last['date']}."]
     else:
-        chosen = pick(lambda k: {"start": bounds[0][0], "end": bounds[0][1]})
+        windows = {k: {"start": bounds[0][0], "end": bounds[0][1]} for k in keys}
+        chosen = pick(windows.get)
         lines = [f"First period: it covers the runs started from {bounds[0][0].date()} to {date}."]
     current = _period(study, date, chosen, reader, versions, folds)
     if not current["runs"]:
@@ -746,6 +794,12 @@ def build(root, date, models_file=None):
         raise BelowFloor("no run in the period" + (":\n  " + "\n  ".join(reasons) if reasons else
                                                    ": ingest the completed runs started in it first"))
     lines += _left_out(current, "")
+    if not snapshot:
+        ended = folder.ended()
+        current["health"] = {k: health(runs[k], [e for e in ended if e["project"] == k], versions[k], windows[k],
+                                       parse_time(record(study, k)["date"]) if record(study, k) else None)
+                             for k in keys if not out_of(k, date)}
+        lines += [_health_line(k, h) for k, h in current["health"].items()]
     lines += [f"{k} is left out of the period: {record(study, k)['by']} replaced it on {record(study, k)['date']}, "
               "series exclude; its runs stay in history/." for k in keys if left_out(study, k, date)]
     built = [current]

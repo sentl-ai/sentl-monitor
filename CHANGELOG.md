@@ -3,6 +3,23 @@
 Each release of sentl-monitor, newest first. The version is `metadata.version` in
 `skills/sentl-monitor/SKILL.md`.
 
+## Unreleased
+
+Each run keeps what it measured, and each period says which runs it lacks.
+
+- A run snapshot keeps `observed`: the models that returned an answer and the highest round Sentl numbered. Each judged
+  answer keeps `judge_report`, the judge's reason for its score, when Sentl sends it as a text. Run files ingested
+  before keep their content and are read as before.
+- `ingest` records a `failed` or `stalled` run in `history/ended.json`, with its start, end and Sentl's error, and exits
+  0. It wrote nothing and exited 2 before. A second ingest of the same run adds nothing. `runs` lists the ended runs of
+  the window not recorded yet on a `Record:` line, and `pack` carries the file in both modes.
+- `detect` records a change of schedule or of activation in Sentl with its values before and after. Neither starts a
+  new baseline or changes a figure of the period, and `setup payload` does not refuse a project that differs from its
+  latest version only there.
+- `period` writes `health` per project into the period file and prints a `Health of` line for the operator: the
+  completed runs of the period, the ended runs that started in it, and, on a daily or weekly schedule, the ISO weeks
+  with no completed run. The deck shows none of it.
+
 ## 0.14.0 (2026-12-10)
 
 A study whose projects are replaced by new ones, asking the same questions of newer assistants, no longer counts those

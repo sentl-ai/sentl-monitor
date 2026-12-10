@@ -164,11 +164,15 @@ RUN = _Object({
         # The rubric and instructions the answer was judged under, when Sentl returns them.
         "grading_rubric": (RUBRIC, False),
         "additional_instructions": (TEXT_OR_NULL, False),
+        # Why the judge gave its score, kept on the answer when it is a text.
+        "judge_report": (TEXT_OR_NULL, False),
     }), "a list of responses"), True),
 })
 
-# The results of a run not final yet, or ended with none: only what says so is read.
+# The results of a run not final yet: only what says so is read.
 RUN_OPEN = _Object({"id": (INTEGER, True), "status": (STATUS, True)})
+# The results of a run ended with none: what says so, and when it started, which places it in a period.
+RUN_ENDED = _Object({"id": (INTEGER, True), "status": (STATUS, True), "started_at": (TIME_OR_NULL, False)})
 
 # list-runs-tool, at the top level. A status is any text here: `runs` reports one it has never
 # seen instead of refusing the listing.
@@ -274,11 +278,15 @@ def project(path):
     return _load(path, "get-project-tool", "project", PROJECT)
 
 
+def _run_spec(data):
+    status = data.get("status") if isinstance(data, dict) else None
+    return RUN_OPEN if status in OPEN else RUN_ENDED if status in ENDED else RUN
+
+
 def run_results(path):
-    """A run's results; a run not final yet is read only for its id and status."""
+    """A run's results; a run not final yet, or ended with none, is read only for what says so."""
     data = _read(path, "get-run-results-tool", "run")
-    spec = RUN_OPEN if data.get("status") in OPEN + ENDED else RUN
-    return _load(path, "get-run-results-tool", "run", spec, data=data)
+    return _load(path, "get-run-results-tool", "run", _run_spec(data), data=data)
 
 
 def _started(listing, errors):
@@ -316,6 +324,6 @@ def check_project(data, where):
 
 
 def check_run(data, where):
-    """A run object already read, as an export holds it; a run not final yet is read for its id and status only."""
-    spec = RUN_OPEN if isinstance(data, dict) and data.get("status") in OPEN + ENDED else RUN
-    return _load(where, "get-run-results-tool", "run", spec, data=data)
+    """A run object already read, as an export holds it; a run not final yet, or ended with none, is read for what says
+    so only."""
+    return _load(where, "get-run-results-tool", "run", _run_spec(data), data=data)

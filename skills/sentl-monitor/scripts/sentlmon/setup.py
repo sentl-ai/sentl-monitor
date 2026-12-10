@@ -8,7 +8,7 @@ import json
 from . import demand, design, schema, snapshot
 from .adopt import criteria_hash
 from .common import FINAL, Refused, Study, load_json, match_key, norm, now_iso, parse_time, read_gz, slug, write_json
-from .detect import _compare, _describe
+from .detect import SCHEDULING, _compare, _describe
 
 
 def _project_of(study, key):
@@ -65,6 +65,7 @@ def _unrecorded_edits(folder, key, study, bound, saved):
     entry = _project_of(study, key)
     taken = set(bound["dimensions"]) | {t["id"] for t in study["themes"]} | {d["key"] for d in entry["dimensions"]}
     _, dims, changes = _compare(saved, latest, versions, bound, taken, set())
+    changes = [c for c in changes if c["change"] not in SCHEDULING]
     if changes:
         raise Refused("the project in Sentl differs from the latest recorded version, so saving would overwrite an "
                       "edit made there. Run detect on this saved response, then payload again:\n"
