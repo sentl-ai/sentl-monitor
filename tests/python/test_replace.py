@@ -45,23 +45,23 @@ def zone(spec):
         time.tzset()
 
 
-def successor_project(project_id=602, name="Avenello · Mercato 2026", dims=SUCCESSOR_DIMS):
+def successor_project(project_id=602, name="Avenello · Mercato 2026", dims=SUCCESSOR_DIMS, models=(NEW, GEM)):
     rubric = {"1": "a", "2": "b", "3": "c", "4": "d", "5": "e"}
     return {"project": {
         "id": project_id, "name": name, "organization": "example-org", "schedule_frequency": "weekly", "rounds": 1,
-        "is_active": True, "researcher_model_ids": [NEW, GEM],
+        "is_active": True, "researcher_model_ids": list(models),
         "dimensions": [{"id": did, "name": dname, "archived": False,
                         "questions": [{"id": qid, "label": text[:40], "question": text, "grading_rubric": rubric,
                                        "additional_instructions": ""} for qid, text in questions]}
                        for did, dname, questions in dims]}}
 
 
-def successor_results(run_id, started, project_id=602, texts=(PRICE_Q, CHOICE_RESPACED, TASTE_Q)):
+def successor_results(run_id, started, project_id=602, texts=(PRICE_Q, CHOICE_RESPACED, TASTE_Q), models=(NEW, GEM)):
     """Every question of the successor answered by its two assistants, rated 4."""
     responses = [{"id": run_id * 100 + n, "model_id": model, "question": text, "dimension": DIMENSION[text],
                   "answer": ANSWER[text], "judge_score": 4, "sentiment": "positive",
                   "sources": [{"url": "https://guida.example/avena", "title": "avena"}]}
-                 for n, (text, model) in enumerate(((t, m) for t in texts for m in (NEW, GEM)), 1)]
+                 for n, (text, model) in enumerate(((t, m) for t in texts for m in models), 1)]
     return {"run": {"id": run_id, "project_id": project_id, "organization": "example-org", "status": "completed",
                     "trigger": "scheduled", "reputation_score": None, "error": None, "started_at": started,
                     "finished_at": started, "responses": responses}}
@@ -69,7 +69,9 @@ def successor_results(run_id, started, project_id=602, texts=(PRICE_Q, CHOICE_RE
 
 class ReplaceCase(StudyCase):
     """The market project ran on 5 and 12 October with Acme Chat and Orbit Reason; its successor, adopted next to it,
-    ran on 19 and 26 October with Orbit Reason and Zenith Answer."""
+    ran on 19 and 26 October with Orbit Reason and Zenith Answer (`MODELS`)."""
+
+    MODELS = (NEW, GEM)
 
     def setUp(self):
         super().setUp()
@@ -81,8 +83,10 @@ class ReplaceCase(StudyCase):
             self.ingest_successor(9301 + n, OCT[2 + n])
 
     def adopt_successor(self, key="successor", data=None, check=0):
-        proc = self.cli("adopt", "--study", self.study, "--project", self.save(f"{key}.json", data or successor_project()),
-                        "--run", self.save(f"{key}-run.json", successor_results(9300, "2026-10-18T06:00:00Z")),
+        proc = self.cli("adopt", "--study", self.study, "--project",
+                        self.save(f"{key}.json", data or successor_project(models=self.MODELS)),
+                        "--run", self.save(f"{key}-run.json",
+                                           successor_results(9300, "2026-10-18T06:00:00Z", models=self.MODELS)),
                         "--key", key, check=check, at="2026-10-18T00:00:00Z")
         study = self.read("study.json")
         for theme in study["themes"]:
@@ -92,7 +96,8 @@ class ReplaceCase(StudyCase):
 
     def ingest_successor(self, run_id, started):
         self.cli("ingest", "--study", self.study, "--project", "successor",
-                 "--results", self.save(f"s-{run_id}.json", successor_results(run_id, started)), check=0)
+                 "--results", self.save(f"s-{run_id}.json", successor_results(run_id, started, models=self.MODELS)),
+                 check=0)
 
     def replace(self, series, *extra, check=0, at=None):
         return self.cli("replace", "--study", self.study, "--project", "market", "--by", "successor",
@@ -459,7 +464,7 @@ class ContinueTest(ReplaceCase, unittest.TestCase):
 
     def test_the_method_slide_names_the_assistants_before_and_after_and_the_date(self):
         m = self.model()
-        self.assertEqual(m["changes"], [{"date": CHANGE, "before": BEFORE, "after": AFTER}])
+        self.assertEqual(m["changes"], [{"date": CHANGE, "before": BEFORE, "after": AFTER, "pooled": True}])
         self.assertEqual([r["runs"] for r in m["method"]], [4])
         self.assertIn("<p>Dal 19 ottobre 2026 le domande sono poste a Orbit Reason, Zenith Answer; prima erano poste a "
                       "Acme Chat, Orbit Reason. Le risposte di prima e di dopo sono contate insieme.</p>",
@@ -534,6 +539,19 @@ class ChoiceChangedTest(ReplaceCase, unittest.TestCase):
         self.assertTrue(deck.build_model(folder, study, period, {})["second"]["rows"])
 
 
+class SameAssistantsTest(ReplaceCase, unittest.TestCase):
+    """The successor puts its questions to the assistants the market project put them to."""
+
+    MODELS = (GPT, GEM)
+
+    def test_the_method_slide_says_nothing_of_assistants_that_did_not_change(self):
+        self.replace("continue", "--date", CHANGE)
+        self.build(DATE)
+        m = self.model()
+        self.assertEqual(m["changes"], [])
+        self.assertNotIn("Dal 19 ottobre", deck._method({}, m, deck.DECK["it"], "it"))
+
+
 class ContinueAcrossIntervalsTest(ReplaceCase, unittest.TestCase):
     """The market project ran in September and its successor in October: the first period's rebuilt September holds
     the market project's runs read as the successor's, so October is compared with it."""
@@ -567,6 +585,18 @@ class ContinueAcrossIntervalsTest(ReplaceCase, unittest.TestCase):
         self.assertEqual([f["fact"] for f in price["facts"]], ["Il prezzo al litro è 2,10 € dal 2026"])
         self.assertEqual([r["label"] for r in self.model()["blocks"]["facts"]["questions"]], [PRICE_Q])
         self.assertIn("The runs of market are read as successor's in the period(s) of 2026-09-30:", out)
+
+    def test_the_method_slide_names_the_change_when_only_the_period_compared_with_holds_the_old_runs(self):
+        self.replace("continue", "--date", CHANGE)
+        self.build(DATE)
+        m = self.model()
+        self.assertEqual(m["changes"], [{"date": CHANGE, "before": BEFORE, "after": AFTER, "pooled": False}])
+        self.assertIn("<p>From 19 October 2026 the questions are put to Orbit Reason, Zenith Answer; before, they were put "
+                      "to Acme Chat, Orbit Reason. The earlier figures this report is compared with come from the answers "
+                      "before.</p>", deck._method({}, m, deck.DECK["en"], "en"))
+        self.assertIn("<p>Dal 19 ottobre 2026 le domande sono poste a Orbit Reason, Zenith Answer; prima erano poste a "
+                      "Acme Chat, Orbit Reason. I dati precedenti con cui questo report è confrontato vengono dalle "
+                      "risposte di prima.</p>", deck._method({}, m, deck.DECK["it"], "it"))
 
     def test_with_exclude_the_series_restarts_and_september_keeps_the_market_project(self):
         self.replace("exclude", "--date", CHANGE)

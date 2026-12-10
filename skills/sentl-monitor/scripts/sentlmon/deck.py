@@ -604,6 +604,24 @@ def _change(then, now):
     return ("up" if rate > before else "down") if called(rate, [before], "presence") else None
 
 
+def _changes(folder, study, period):
+    """[{date, before, after, pooled}]: the assistants before and after each change of project whose series goes on,
+    where they differ and this period, or the one it is compared with, holds the replaced project's runs; `pooled` when
+    this period holds them, so its figures count the answers of both."""
+    previous = (period.get("comparison") or {}).get("previous")
+    path = folder.path("history", "periods", f"{previous}.json") if previous else None
+    then = load_json(path) if path and path.is_file() else {}
+    # A period built under another answer to the replacement is not compared for the successor (`changed_since`).
+    broken = changed_since(study, then) if then else {}
+    earlier = {c["project"]: c["models"]["before"] for c in then.get("continued") or () if c["by"] not in broken}
+    out = []
+    for c in period.get("continued") or ():
+        before, after = c["models"]["before"] or earlier.get(c["project"]) or [], c["models"]["after"]
+        if before and after and set(before) != set(after):
+            out.append({"date": c["date"], "before": before, "after": after, "pooled": bool(c["models"]["before"])})
+    return out
+
+
 def _second(folder, study, period, doc):
     """The deck before this one: its date, each block's figure on both dates, its actions. None for a first edition."""
     found = _earlier(folder, period["date"])
@@ -698,10 +716,8 @@ def build_model(folder, study, period, doc=None):
     asked = {d["key"] for _, dims in measured(study, period) for d in dims}
     origins = {o["kind"] for t in study.get("themes") or [] if asked.intersection(theme_dimensions(t))
                for o in t.get("origins") or []}
-    # The assistants before and after a change of project whose series goes on, when the period holds runs of both.
-    changes = [{"date": c["date"], "before": [_assistant(x, names) for x in c["models"]["before"]],
-                "after": [_assistant(x, names) for x in c["models"]["after"]]}
-               for c in period.get("continued") or () if c["models"]["before"] and c["models"]["after"]]
+    changes = [{**c, "before": [_assistant(x, names) for x in c["before"]],
+                "after": [_assistant(x, names) for x in c["after"]]} for c in _changes(folder, study, period)]
     return {"blocks": blocks, "method": method, "subject": subject, "replaced": replaced, "names": names,
             "changes": changes,
             "answers_of": answers_of, "author": reader.author,
@@ -2904,8 +2920,9 @@ def _ran(row, t):
 
 def _changed_assistants(m, t, lang):
     """The sentences saying which assistants the questions are put to before and after a change of project."""
-    return [fill(t["assistants_changed"], lang, date=fmt_date(c["date"], lang), before=", ".join(c["before"]),
-                 after=", ".join(c["after"])) for c in m.get("changes") or ()]
+    return [fill(t["assistants_changed" if c["pooled"] else "assistants_changed_then"], lang,
+                 date=fmt_date(c["date"], lang), before=", ".join(c["before"]), after=", ".join(c["after"]))
+            for c in m.get("changes") or ()]
 
 
 def _method(doc, m, t, lang="en"):

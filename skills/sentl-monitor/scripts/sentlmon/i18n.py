@@ -179,6 +179,8 @@ DECK = {
         "scope_note": "Non tutti gli assistenti ricevono tutte le domande: la tabella dice quali.",
         "assistants_changed": "Dal {date} le domande sono poste a {after}; prima erano poste a {before}. Le risposte di "
                               "prima e di dopo sono contate insieme.",
+        "assistants_changed_then": "Dal {date} le domande sono poste a {after}; prima erano poste a {before}. I dati "
+                                   "precedenti con cui questo report è confrontato vengono dalle risposte di prima.",
         "monitored_title": "Concorrenti monitorati",
         "owned_pages": "Pagine di {subject} più citate (risposte): {pages}.",
         "reviews": "siti di recensioni: {sites}",
@@ -312,6 +314,8 @@ DECK = {
         "scope_note": "Not every assistant gets every question: the table says which.",
         "assistants_changed": "From {date} the questions are put to {after}; before, they were put to {before}. The "
                               "answers from before and after are counted together.",
+        "assistants_changed_then": "From {date} the questions are put to {after}; before, they were put to {before}. The "
+                                   "earlier figures this report is compared with come from the answers before.",
         "monitored_title": "Competitors monitored",
         "owned_pages": "{subject}'s pages cited most (answers): {pages}.",
         "reviews": "review sites: {sites}",
