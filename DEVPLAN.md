@@ -1743,7 +1743,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 **Tasks:**
 - [x] Test: unit — each of the seven cases builds, and `period`'s output matches its expected file.
 - [x] Test: unit — `heldout/run.py` on a fictional study leaves the source folder byte-identical and writes the summary.
-- [ ] Run the held-out set privately at each earlier report's date; add an anonymised task to M47–M52 for each error the current version still makes.
+- [x] Run the held-out set privately at each earlier report's date; add an anonymised task to M47–M52 for each error the current version still makes (2026-12-11: six study folders; the one-run first periods and the halves' calls fall to M47 and M49, two new tasks in M48 and M52).
 - [x] ARCHITECTURE.md (tests), CHANGELOG; full suite green.
 
 **Deviations:**
@@ -1794,6 +1794,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - [ ] Test: unit — the chart has one line per vendor, a marker at a model change, and a gap for an empty bucket.
 - [ ] Test: unit — a deck whose compared bucket has no deck draws the slide of what changed (M44 task 1).
 - [ ] Test: unit — `check` accepts "Sonar: 49 of 49, against 17 of 25 in October" when `record` holds both, and refuses it otherwise (M44 tasks 2, 4).
+- [ ] Test: unit — the method slide states the models and rounds the bucket's runs answered with (`observed`), never the version's `plan` (held-out: a design described from a first run of 3 rounds).
 - [ ] DECK.md, CHANGELOG; full suite green; release.
 
 **Done when:** a study rebuilt under `continue` with no earlier deck gets a deck with a chart and a slide of what changed, with no hand edit.
@@ -1883,6 +1884,7 @@ The judge's reasons (`judge_report`, M45) are stored and unread.
 **Tasks:**
 - [ ] Test: unit — the slides drawn follow `record`: a project with no common cells gets no slide of what changed.
 - [ ] Test: unit — `check` refuses "rose" on a figure `record` labels `cannot tell`, and a causal verb in `explanation`.
+- [ ] Test: unit — no question, assistant or competitor is ranked weakest, strongest or by position from a `provisional` bucket (held-out: four first reports rested on one run per project).
 - [ ] Triage the open M43 items: each done here, moved, or closed with its reason.
 - [ ] DECK.md pruned; CHANGELOG; full suite green; release.
 
