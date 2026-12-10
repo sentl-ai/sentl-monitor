@@ -1664,6 +1664,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - [ ] Test: unit — the sources slide prints a count beside ofx.com-like vendors' own lists when the writer states it with its base ("174 of 233"), which `check` refused.
 - [ ] Test: unit — the method slide's sentence on a replacement lists, from the replacement date on, only the assistants the successor's runs asked after it: a model that answered one run on the replacement day and none after is not said to be asked "from" that date, and the assistants line counts it on the questions it answered (found on the rebuilt deck: "2 or 5", one model listed though it answered one run).
 - [ ] Test: unit — a fact row's "only an old figure" leaves out the answers that report the old figure as former (an answer saying the old CFO has left states part of today's fact), and the pages line under it counts answers citing a page, never citations (`theorg.com (71)` was 71 citations by 46 answers).
+- [ ] Test: unit — `check` reads "1 of its 21 answers" as a count and holds it to the figures, as it does "1 of 21"; and an action whose `why` counts a page draws no line under it with the whole site's count (50 drawn under 32).
 
 **Done when:** every test above passes and the release notes name them.
 
@@ -1675,6 +1676,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - [ ] Test: unit — a deck whose compared period has no deck (a long report, or a period rebuilt from history) draws the slide of what changed from the compared period's figures, as it does after an earlier deck.
 - [ ] Test: unit — `check` accepts a count of the compared period beside its date ("8 of 25 to 17 October") when the figures file holds it, and refuses it otherwise.
 - [ ] Test: unit — under `continue`, the successor's fact on a matched question applies from the replacement date and the old project's fact before it: each period states the figure true at its dates, and `check` no longer refuses two facts on that question. No hand edit of `study.json`.
+- [ ] Test: unit — a slide's read may give one assistant's count in each period ("Sonar: 49 of 49, against 17 of 25 to 17 October") when the figures file holds both: a comparison on the one assistant asked in both periods is the honest one after a change of assistants, and `check` refused it, leaving only percentages.
 - [ ] REPORT.md, DECK.md, CHANGELOG; full suite green; release.
 
 **Done when:** a study rebuilt under `continue` after a long report gets a deck with a slide of what changed, its earlier counts accepted, and no fact removed by hand.
