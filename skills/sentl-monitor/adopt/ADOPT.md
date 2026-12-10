@@ -84,28 +84,32 @@ After a second failure, stop and show the operator the texts listed.
 
 **A project that looks like a replacement.** When the output says the new project looks like a
 replacement of one already in the study (most of its questions are worded as that project's), ask
-the operator whether it replaces that project, for example because the study moved to new
-assistants and the old project was archived. When it does, the operator chooses, and the skill never
-chooses for them:
+the operator which of three answers applies. The skill never answers for them:
 
-- `exclude`: the series restarts on the new project. Every period dated from the replacement on
-  leaves the old project out, its last runs included; its runs and versions stay in `history/`.
-- `continue`: the new project carries on the old one's series. A period holding runs of both
+- `exclude`: the new project replaces the old one, and the series restarts on the new project.
+  Every period dated from the replacement on leaves the old project out, its last runs included; its
+  runs and versions stay in `history/`.
+- `continue`: the new project replaces the old one and carries on its series, for example because
+  the study moved to new assistants and the old project was archived. A period holding runs of both
   counts each question worded the same in both once, with the answers of both pooled, and the deck's
   method slide says which assistants changed and on which date.
+- `apart`: the new project replaces nothing. Both are separate series, as for another audience or
+  market, and each keeps its own rows.
 
-Then run, with the answer and the date the new project took over (today when the operator does not
-know it):
+Then run, with the answer and, for `exclude` and `continue`, the date the new project took over
+(today when the operator does not know it), written YYYY-MM-DD:
 
 ```bash
 python3 <skill>/scripts/monitor.py replace --study "$S" --project <old key> --by <new key> \
-  --series exclude|continue --date YYYY-MM-DD
+  --series exclude|continue|apart --date YYYY-MM-DD
 ```
 
-Projects that run side by side, for another audience or market, need nothing. Until the choice is
-recorded, `period` refuses to pool two projects whose runs hand over from one to the other.
-Running `replace` again changes the choice and says what changed; build the periods it changes
-again with `period`.
+Until an answer is recorded, `period` stops once the old project has stopped while the new one goes
+on: the old project is paused or archived in its latest saved `inbox/project-P.json`, or the new one
+ran on two days or more after the old one's last run, further from it than the old one's usual gap
+between runs. Two projects that ran side by side in a period built earlier never stop it. Running
+`replace` again changes the answer and says what changed; build the periods it changes again with
+`period`.
 
 ## 6. Ask the operator what Sentl does not hold
 

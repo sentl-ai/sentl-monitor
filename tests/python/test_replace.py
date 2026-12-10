@@ -9,7 +9,8 @@ import os
 import time
 import unittest
 
-from fixtures import CHOICE_Q, GEM, GPT, NEW, PRICE_Q, WORK_Q, StudyCase, listing, project, weekly
+from fixtures import (CHOICE_Q, GEM, GPT, NEW, PRICE_Q, WORK_Q, StudyCase, listing, market_project, project, results,
+                      weekly)
 from sentlmon import common, deck, i18n, pack, quick
 from test_insights_period import rows
 
@@ -202,7 +203,8 @@ class AdoptHintTest(ReplaceCase, unittest.TestCase):
         self.assertIn("successor looks like a replacement of market: 2 of its 3 questions are worded as market's", out)
         self.assertIn("exclude", out)
         self.assertIn("continue", out)
-        self.assertIn("replace --study", out)
+        self.assertIn("  apart: successor does not replace market", out)
+        self.assertIn("--series exclude|continue|apart", out)
 
     def test_a_project_with_other_questions_is_not_called_a_replacement(self):
         proc = self.cli("adopt", "--study", self.study, "--project", self.save("brand.json", project()), "--key", "brand",
@@ -224,6 +226,92 @@ class UnrecordedChoiceTest(ReplaceCase, unittest.TestCase):
         self.ingest_market(9103, OCT[3], rows())
         self.build(DATE)
         self.assertEqual(sorted(self.period_file(DATE)["projects"]), ["market", "successor"])
+
+    def test_the_operator_is_offered_three_answers(self):
+        said = self.build(DATE, check=2).stdout + self.build(DATE, check=2).stderr
+        for line in ("  exclude: market leaves", "  continue: successor carries on", "  apart: successor does not replace"):
+            self.assertIn(line, said)
+        self.assertIn("--series exclude|continue|apart", said)
+
+    def test_a_successor_run_started_by_hand_before_the_last_run_of_the_old_project_hides_no_replacement(self):
+        # Started when the successor was created, on 10 October; the market project ran on 12 October for the last time.
+        self.ingest_successor(9300, "2026-10-10T06:00:00Z")
+        said = self.build(DATE, check=2).stderr
+        self.assertIn("successor looks like a replacement of market", said)
+        self.assertIn("market has not run since 2026-10-12 while successor ran on 2 days after it", said)
+
+
+class SeparateSeriesTest(ReplaceCase, unittest.TestCase):
+    """The operator answers that the successor replaces nothing: the two projects are separate series."""
+
+    def test_the_answer_is_recorded_and_period_stops_asking(self):
+        proc = self.replace("apart")
+        self.assertIn("successor does not replace market: both are separate series", proc.stdout)
+        study = self.read("study.json")
+        self.assertEqual(study["projects"][0]["apart"], ["successor"])
+        self.assertNotIn("replaced", study["projects"][0])
+        self.build(DATE)
+        self.assertEqual(sorted(self.period_file(DATE)["projects"]), ["market", "successor"])
+
+    def test_a_later_answer_replaces_the_earlier_one_and_says_so(self):
+        self.replace("continue", "--date", CHANGE)
+        proc = self.replace("apart")
+        self.assertIn("The choice changed from continue to apart", proc.stdout)
+        market = self.read("study.json")["projects"][0]
+        self.assertNotIn("replaced", market)
+        self.assertNotIn("replaced", self.read("sentl.json")["projects"]["market"])
+        proc = self.replace("exclude", "--date", CHANGE)
+        self.assertIn("The choice changed from apart to exclude", proc.stdout)
+        self.assertNotIn("apart", self.read("study.json")["projects"][0])
+
+
+class SideBySideTest(StudyCase, unittest.TestCase):
+    """A project for another audience asks the market project's questions."""
+
+    def setUp(self):
+        super().setUp()
+        self.adopt_market(rows())
+        self.ingest_market(9101, OCT[0], rows())
+        self.ingest_market(9102, OCT[1], rows())
+
+    def trade(self, run_id, started):
+        self.cli("ingest", "--study", self.study, "--project", "trade",
+                 "--results", self.save(f"trade-{run_id}.json", results(run_id, started, rows(), 603)), check=0)
+
+    def test_a_first_run_after_the_others_latest_does_not_stop_the_period(self):
+        # Its first run, on 14 October, follows the market project's latest ingested run, of 12 October.
+        self.adopt_audience("trade", 603, "Avenello · Chi lavora nel settore", 9201, "2026-10-14T06:00:00Z", rows())
+        self.build("2026-10-15")
+        self.assertEqual(sorted(self.period_file("2026-10-15")["projects"]), ["market", "trade"])
+
+    def test_a_project_paused_in_sentl_while_the_other_goes_on_stops_the_period(self):
+        self.adopt_audience("trade", 603, "Avenello · Chi lavora nel settore", 9201, OCT[2], rows())
+        self.build(DATE)
+        paused = market_project()
+        paused["project"]["is_active"] = False
+        self.save("project-601.json", paused)
+        said = self.build(DATE, check=2).stderr
+        self.assertIn("trade looks like a replacement of market", said)
+        self.assertIn("market is paused in Sentl (inbox/project-601.json)", said)
+
+    def test_projects_that_ran_side_by_side_in_an_earlier_period_never_stop_one(self):
+        self.adopt_audience("trade", 603, "Avenello · Chi lavora nel settore", 9201, OCT[0], rows())
+        self.trade(9202, OCT[1])
+        self.publish("2026-10-15")
+        for n, started in enumerate(weekly("2026-10-19", 3)):
+            self.trade(9203 + n, started)
+        archived = market_project()
+        archived["project"]["archived"] = True
+        self.save("project-601.json", archived)
+        self.build("2026-11-15")
+        self.assertEqual(list(self.period_file("2026-11-15")["projects"]), ["trade"])
+
+    def test_without_that_period_the_same_runs_stop_the_period(self):
+        self.adopt_audience("trade", 603, "Avenello · Chi lavora nel settore", 9201, OCT[0], rows())
+        self.trade(9202, OCT[1])
+        for n, started in enumerate(weekly("2026-10-19", 3)):
+            self.trade(9203 + n, started)
+        self.build("2026-11-15", check=2)
 
 
 class ExcludeTest(ReplaceCase, unittest.TestCase):

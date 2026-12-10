@@ -3,6 +3,7 @@ and the material the report is written from."""
 
 import calendar
 import datetime as dt
+import itertools as it
 import re
 from collections import Counter, defaultdict
 
@@ -11,7 +12,7 @@ from .common import (FIGURE_FLOOR, RUN_FLOOR, Refused, Study, domain_of, fmt_dec
                      write_json, write_text)
 from . import schema
 from .adopt import criteria_hash
-from .replace import applied, choice_lines, command, handovers, left_out, record, shared
+from .replace import applied, choice_lines, command, handovers, left_out, record, saved_state, shared
 from .ingest import resettle
 from .compare import K, compare, dimension_entries
 from .insights import (EPS, TOP_SOURCES, classify, episodes, fact_cell, fact_terms, page_of, readings, reset,
@@ -640,7 +641,7 @@ def build(root, date, models_file=None):
     # again with what the inbox holds now.
     runs = {k: [resettle(folder, k, r, versions[k]) for r in folder.runs(k)] for k in keys}
     if not snapshot:
-        _require_choice(study, runs, root)
+        _require_choice(folder, study, runs, root, date)
     folds = _folds(study)
     reports = [] if snapshot else [e for e in folder.reports() if e["date"] < date]
     bounds = None if snapshot else intervals(date, every)
@@ -875,19 +876,25 @@ def _continued(study, periods):
     return lines
 
 
-def _require_choice(study, runs, root):
-    """Refuse a period while two projects look like a replacement and the operator's choice is not recorded: pooled, they
-    would count the same questions twice."""
-    pairs = handovers(study, runs)
+def _require_choice(folder, study, runs, root, date):
+    """Refuse a period while a project looks replaced by another and the operator's answer is not recorded: pooled, they
+    would count the same questions twice. Two projects that ran side by side in a period built before `date` are never
+    asked about."""
+    together = set()
+    for path in folder.path("history", "periods").glob("*.json"):
+        if path.stem < date:
+            together |= {frozenset(pair) for pair in it.combinations(sorted(load_json(path).get("projects") or {}), 2)}
+    pairs = handovers(study, runs, {k: saved_state(folder, k) for k in runs}, together)
     if not pairs:
         return
     projects = {p["key"]: p for p in study["projects"]}
     lines = []
-    for old, new in pairs:
+    for old, new, why in pairs:
         n, of = shared(projects[old], projects[new])
-        lines += [f"{new} looks like a replacement of {old}: {n} of its {of} questions are worded as {old}'s, and every "
-                  f"run of {old} started before the first run of {new}. No choice is recorded, and a period pooling "
-                  "both would count those questions twice. Ask the operator which applies:", *choice_lines(old, new),
+        lines += [f"{new} looks like a replacement of {old}: {n} of its {of} questions are worded as {old}'s, and {old} "
+                  f"{why}. No answer is recorded, and a period pooling both would count those questions twice. Ask the "
+                  "operator which applies:",
+                  *choice_lines(old, new),
                   f"then run `{command(root, old, new)}` with the answer and build the period again."]
     raise Refused("\n".join(lines))
 
