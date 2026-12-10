@@ -12,7 +12,8 @@ from .common import (FIGURE_FLOOR, RUN_FLOOR, Refused, Study, domain_of, fmt_dec
                      studied, write_json, write_text)
 from . import schema
 from .adopt import criteria_hash
-from .replace import applied, choice_lines, command, handovers, left_out, record, saved_state, shared
+from .replace import (applied, changed_since, choice_lines, command, handovers, left_out, record, saved_state, shared,
+                      without)
 from .ingest import resettle
 from .compare import K, compare, dimension_entries
 from .insights import (EPS, TOP_SOURCES, classify, episodes, fact_cell, fact_terms, page_of, readings, reset,
@@ -614,8 +615,10 @@ def _period(study, date, chosen, reader, versions, folds=None):
         for m in models:
             block["by_model"][m]["mean"] = mean([e["by_model"][m]["mean"] for e in block["dimensions"].values()])
         period["projects"][key] = block
+    # Recorded wherever the successor is measured, the replaced project's runs in the period or not: its questions'
+    # fields, facts included, are read with the successor's (`common.measured`).
     for k, f in folds.items():
-        if chosen[k][0] and f["by"] in period["projects"]:
+        if f["by"] in period["projects"]:
             period.setdefault("continued", []).append({
                 "project": k, "by": f["by"], "date": f["date"], "questions": f["questions"], "dimensions": f["dimensions"],
                 "unmatched": f["unmatched"], "ambiguous": f["ambiguous"], "crossed": f["crossed"],
@@ -804,6 +807,12 @@ def build(root, date, models_file=None):
              if (periods_dir / f"{d}.json").exists()]
     # The answers of the previous period are read.
     folder.require_runs(prevs[:1], date)
+    # A period built under another answer to a replacement holds another series for the projects concerned.
+    broken = [changed_since(study, p) for p in prevs]
+    lines += [f"{k} is not compared with the period of {p['date']}: that period was built under another answer for {old} "
+              f"({_answer(was)}; now {_answer(now)}) (tell the operator)."
+              for p, found in zip(prevs, broken) for k, (old, was, now) in sorted(found.items())]
+    prevs = [without(p, found) for p, found in zip(prevs, broken)]
     older = sorted(p["date"] for p in prevs if p.get("names_counted_in") != NAMES_IN)
     if older:
         lines.append(f"The period{'s' if len(older) > 1 else ''} of {', '.join(older)} counted the names in the whole answer, "
@@ -828,7 +837,7 @@ def build(root, date, models_file=None):
                     if (r["question"], r["model"]) == (q, m) and r["match"] != "unmatched" and r["score"] is not None]
         return out
 
-    earlier = {k: _runs_of(prevs[0], k, run_of) if prevs else [] for k in keys}
+    earlier = {k: _runs_of(prevs[0], k, run_of) if prevs and k not in broken[0] else [] for k in keys}
     matched = _resolved(folds, chosen, versions, study)
     now = {k: [(run, ()) for run in _pooled(chosen, k, matched)] for k in keys}
     if halves:
@@ -886,6 +895,11 @@ def build(root, date, models_file=None):
     return "\n".join(head + lines)
 
 
+def _answer(answer):
+    """A replacement's answer, (series, by), as `period` names it."""
+    return f"{answer[0]}, by {answer[1]}" if answer else "no replacement"
+
+
 def _carried(period, key):
     """The `continued` entries of the projects whose runs the period reads as `key`'s."""
     return [c for c in period.get("continued") or () if c["by"] == key]
@@ -917,7 +931,7 @@ def _continued(study, periods):
     """What `period` says of each replaced project whose runs the built `periods` read as its successor's."""
     found = {}
     for p in sorted(periods, key=lambda p: p["date"], reverse=True):
-        for c in p.get("continued") or ():
+        for c in (c for c in p.get("continued") or () if p["runs"].get(c["project"])):
             entry = found.setdefault(c["project"], {"c": c, "days": [], "notes": {}})
             entry["days"].append(p["date"])
             for note in _notes(c):

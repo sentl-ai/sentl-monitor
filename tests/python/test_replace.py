@@ -486,6 +486,54 @@ class ContinueTest(ReplaceCase, unittest.TestCase):
         self.assertIn(f"run period --date {DATE} again", proc.stdout + proc.stderr)
 
 
+class ChoiceChangedTest(ReplaceCase, unittest.TestCase):
+    """October's period is published under one answer and November's built under another: across that break the
+    successor is not compared with October."""
+
+    NOV = "2026-11-30"
+
+    def october(self, series):
+        self.replace(series, "--date", CHANGE)
+        (self.study / "reports").mkdir(exist_ok=True)
+        (self.study / "reports" / f"{DATE}.deck.json").write_text(
+            json.dumps({"schema": deck.SCHEMA, "date": DATE, "actions": []}), encoding="utf-8")
+        self.publish(DATE)
+
+    def november(self, series):
+        self.replace(series, "--date", CHANGE)
+        for n, started in enumerate(weekly("2026-11-02", 4)):
+            self.ingest_successor(9303 + n, started)
+        return self.build(self.NOV).stdout
+
+    def statuses(self):
+        comparison = self.period_file(self.NOV)["comparison"]
+        self.assertEqual(comparison["previous"], DATE)
+        return {e["status"] for e in comparison["dimensions"]["successor"].values()}
+
+    def test_a_period_built_under_continue_is_not_compared_once_the_answer_is_exclude(self):
+        self.october("continue")
+        out = self.november("exclude")
+        self.assertEqual(self.statuses(), {"new"})
+        self.assertIn(f"successor is not compared with the period of {DATE}: that period was built under another answer "
+                      "for market (continue, by successor; now exclude, by successor) (tell the operator).", out)
+
+    def test_a_period_built_under_exclude_is_not_compared_once_the_answer_is_continue(self):
+        self.october("exclude")
+        out = self.november("continue")
+        self.assertEqual(self.statuses(), {"new"})
+        self.assertIn("(exclude, by successor; now continue, by successor)", out)
+        folder, _, study, period, _ = deck.load(self.study, self.NOV)
+        self.assertEqual(deck.build_model(folder, study, period, {})["second"]["rows"], [])
+
+    def test_a_period_built_under_the_same_answer_is_compared(self):
+        self.october("exclude")
+        out = self.november("exclude")
+        self.assertIn("compared", self.statuses())
+        self.assertNotIn("is not compared with the period", out)
+        folder, _, study, period, _ = deck.load(self.study, self.NOV)
+        self.assertTrue(deck.build_model(folder, study, period, {})["second"]["rows"])
+
+
 class ContinueAcrossIntervalsTest(ReplaceCase, unittest.TestCase):
     """The market project ran in September and its successor in October: the first period's rebuilt September holds
     the market project's runs read as the successor's, so October is compared with it."""
@@ -509,6 +557,16 @@ class ContinueAcrossIntervalsTest(ReplaceCase, unittest.TestCase):
         self.assertEqual(comparison["previous"], "2026-09-30")
         self.assertEqual({d: e["status"] for d, e in comparison["dimensions"]["successor"].items()},
                          {"prezzo-2": "compared", "scelta-2": "compared", "gusto": "new"})
+
+    def test_a_period_without_the_old_projects_runs_keeps_its_facts(self):
+        self.replace("continue", "--date", CHANGE)
+        out = self.build(DATE).stdout
+        [dims] = [dims for p, dims in common.measured(self.read("study.json"), self.period_file(DATE))
+                  if p["key"] == "successor"]
+        [price] = [q for d in dims for q in d["questions"] if q["text"] == PRICE_Q]
+        self.assertEqual([f["fact"] for f in price["facts"]], ["Il prezzo al litro è 2,10 € dal 2026"])
+        self.assertEqual([r["label"] for r in self.model()["blocks"]["facts"]["questions"]], [PRICE_Q])
+        self.assertIn("The runs of market are read as successor's in the period(s) of 2026-09-30:", out)
 
     def test_with_exclude_the_series_restarts_and_september_keeps_the_market_project(self):
         self.replace("exclude", "--date", CHANGE)

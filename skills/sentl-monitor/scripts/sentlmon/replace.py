@@ -31,6 +31,27 @@ def applied(study, date):
             and (p["replaced"]["series"] == "continue" or date >= p["replaced"]["date"])}
 
 
+def changed_since(study, period):
+    """{project key: (replaced key, answer then, answer now)} of the projects of a built `period` whose replacement the
+    study now records with another answer for the period's date (`applied`), an answer being (series, by) or None. Built
+    under another answer, the period holds another series for them, so it is not compared with them."""
+    was = {k: (r["series"], r["by"]) for k, r in (period.get("replacements") or {}).items()}
+    now = {k: (r["series"], r["by"]) for k, r in applied(study, period["date"]).items()}
+    out = {}
+    for old in sorted(was.keys() | now.keys()):
+        if was.get(old) != now.get(old):
+            for k in {old, *(a[1] for a in (was.get(old), now.get(old)) if a)}:
+                if k in (period.get("projects") or {}):
+                    out[k] = (old, was.get(old), now.get(old))
+    return out
+
+
+def without(period, keys):
+    """`period` with the blocks of projects `keys` left out, as read by a comparison that leaves them out."""
+    return {**period, "projects": {k: b for k, b in period["projects"].items() if k not in keys},
+            "asked": {k: a for k, a in (period.get("asked") or {}).items() if k not in keys}}
+
+
 def _measured(proj):
     return [q for d in proj["dimensions"] if not d.get("archived") for q in d["questions"]]
 

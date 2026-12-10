@@ -31,7 +31,7 @@ from .i18n import DECK, fill, join
 from .insights import TOP_SOURCES, classify, fact_terms, tight
 from .insights import page_of as cited_page
 from .period import Reader, _answers_to, _authors, _pooled_ids, _runs_of
-from .replace import applied
+from .replace import applied, changed_since, without
 
 SCHEMA = "sentl-monitor/deck@2"
 BLOCKS = ("reach", "description", "facts")
@@ -610,7 +610,9 @@ def _second(folder, study, period, doc):
     if not found:
         return None
     day, earlier = found
-    then, now, sums = _counted(study, load_json(folder.path("history", "periods", f"{day}.json")), earlier), _counted(study, period, doc), {}
+    # A period built under another answer to a replacement holds another series for the projects concerned.
+    before = load_json(folder.path("history", "periods", f"{day}.json"))
+    then, now, sums = _counted(study, without(before, changed_since(study, before)), earlier), _counted(study, period, doc), {}
     for key in now.keys() & then.keys():
         if now[key][1] == then[key][1]:
             group = sums.setdefault((key[0], None if doc.get("same_audience") else now[key][0]), [0, 0, 0, 0])
