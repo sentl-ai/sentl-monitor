@@ -6,6 +6,7 @@ Revised 2026-10-24 against Sentl's MCP as its tool descriptions read that day, o
 instruction: M9 (the statuses, ids, filters and error codes Sentl documents today), M10 (a live
 snapshot, promoted), R6 (release 0.2.0), R3e re-ordered with claude.ai first, M11 (`compare`, moved
 out of M8). Order: M9, M13 (added 2026-10-29), M10, R6, R3e, M11 when a second snapshot of one subject exists. M15 and R6 done 2026-10-29 (v0.2.0 released).
+Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52.
 
 **Decisions of 2026-10-16:** MIT licence, public repository at
 github.com/GuidanceStudio/sentl-monitor; a one-off check of a subject is the `snapshot` route
@@ -25,6 +26,14 @@ route is released before it has run live on the test organization (M10 before R6
 tested in the order Sentl's users have them: claude.ai, ChatGPT, Codex, opencode, then the Claude
 Code plugin install (R3e). `compare` between two snapshot folders is built when a second snapshot
 of one subject exists (M11).
+
+
+**Decisions of 2026-12-10:**
+- Calculations and labels are deterministic code. The agent annotates findings and does not decide whether they exist.
+- A period is a calendar bucket, and one comparison record drives both the chart and the prose.
+- The unit of inference is the run, not the answer.
+- A wrong fact is a finding whatever its trend.
+- A cited page is reported as entering or leaving the cited sources, never as the cause of an answer.
 
 ## Objective
 
@@ -1680,3 +1689,189 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - [ ] REPORT.md, DECK.md, CHANGELOG; full suite green; release.
 
 **Done when:** a study rebuilt under `continue` after a long report gets a deck with a slide of what changed, its earlier counts accepted, and no fact removed by hand.
+
+**Notes:** tasks 1, 2 and 4 are done by M48, task 3 by M50 (decided 2026-12-10).
+
+## M45: Each run keeps what it measured, and a period says which runs it lacks 🔄
+
+**Why:** found on 2026-12-10 reading six monitored studies week by week. `ingest` drops `judge_report`, which Sentl returns on every judged answer since 2026-10-31 (`ingest.py:277-285`). Failed and stalled runs are refused and never stored (`ingest.py:235-237`), so a week without data cannot be told from a drop: 31 of 233 runs had stalled. `plan.models` and `plan.rounds` hold the configured values, not what answered.
+
+**Approach:** question and rubric identity stay per version, as today (`criteria_hash`, `detect._compare`).
+- Each stored answer keeps `judge_report` when Sentl sends it.
+- Each run snapshot gains `observed{models, rounds}`, computed from its answers.
+- `ingest` records a failed or stalled run in `history/ended.json` instead of refusing it.
+- `detect` records a change of `schedule_frequency` or `is_active` without starting a new baseline.
+- `period` writes `health` per project and prints it to the operator.
+
+**Tasks:**
+- [ ] Test: unit — an answer with `judge_report` stores it; one without has no such key; `schema.RUN` accepts both.
+- [ ] Test: unit — `observed.models` lists the models that answered; `observed.rounds` is the highest `round`, null when no answer carries one.
+- [ ] Test: unit — `ingest` of a stalled or failed run records it once in `history/ended.json`, exits 0, and writes no run file.
+- [ ] Test: unit — `detect` records a `schedule_frequency` or `is_active` change, and `compare._History.blocked` ignores it.
+- [ ] Test: unit — `period` writes `health` per project: runs completed, runs ended without results, ISO weeks with no completed run.
+- [ ] `pack` carries `history/ended.json`; `fixtures.run()` takes `round` and `judge_report`.
+- [ ] ARCHITECTURE.md: run@1, gap G5, and three asks for Sentl (the judge model, project creation times, the cause of queue stalls).
+- [ ] REPORT.md, CHANGELOG; full suite green.
+
+**Done when:** a period built over a week whose run stalled names that run and that week, and every stored answer keeps its `judge_report`.
+
+## M46: Golden studies drive a whole series through the routes, each with one known change
+
+**Why:** no test drives weeks of runs through `adopt`, `ingest` and `period` with a change whose right reading is known. The report errors found on 2026-12-10 passed every unit test:
+- a baseline of one run;
+- a change of models read as a change in the answers;
+- a weakest question named from two answers.
+
+**Approach:**
+- `tests/python/goldens.py` builds a fictional study's twelve weekly runs from `fixtures.run()`. Each case injects one change from week 7:
+  - a model replaced;
+  - one question's rubric edited;
+  - a stalled run, in week 5;
+  - a first period of one run;
+  - a fact's outdated term rising;
+  - a namesake's share rising;
+  - a source cited in one week only.
+- `tests/goldens/<case>.json` holds what `period` must write at two dates. A case asserts only what is right today, and M47–M49 add their expectations to the same files.
+- `tests/heldout/run.py --studies <dir> --out <dir>` copies real study folders kept outside the repository, builds their periods at given dates and writes a summary into `--out`.
+
+**Tasks:**
+- [ ] Test: unit — each of the seven cases builds, and `period`'s output matches its expected file.
+- [ ] Test: unit — `heldout/run.py` on a fictional study leaves the source folder byte-identical and writes the summary.
+- [ ] Run the held-out set privately at each earlier report's date; add an anonymised task to M47–M52 for each error the current version still makes.
+- [ ] ARCHITECTURE.md (tests), CHANGELOG; full suite green.
+
+**Done when:** the seven cases pass and the held-out run has listed which earlier report errors the current version still makes.
+
+## M47: A period is a calendar bucket, and one record holds what it is compared with
+
+**Why:** a later report's period runs from the last report's last run to the report date (`period.py:735-738`), so consecutive decks cover spans of different length. The monthly bound is a calendar month only on a month's last day (`period.py:31-35`). The deck computes its own comparison with a 20-point step (`deck._change`, `deck.py:599-602`), apart from `compare.called()`, so the two can disagree.
+
+**Approach:**
+- Buckets are fixed, non-overlapping calendar periods in UTC, set per study in `study.json` (`bucket`: `week`, `month` or `quarter`; default `month`).
+- A bucket still open on the report date is marked partial, with its days.
+- `period` writes `record` per project:
+  - the bucket and the one compared with: by default the previous equal bucket; with `--against quarter|year`, the same bucket a quarter or a year earlier;
+  - the cells common to both, on exact model ids × questions under the same criteria;
+  - the figure per bucket on those cells, with fixed weights.
+- A first report fills the K earlier buckets from history. `_halves` is removed.
+- Until M49, `record` labels a change with `compare.called()`.
+
+**Tasks:**
+- [ ] Test: unit — `period --date 2026-03-10` builds March 1–31 marked partial through the 10th, compared with February.
+- [ ] Test: unit — `record` keeps only exact model ids × questions × criteria in both buckets; with none common it says so and gives no delta.
+- [ ] Test: unit — `--against quarter|year` exits 2 when history does not cover the compared bucket.
+- [ ] Test: unit — golden cases "model replaced" and "rubric edited" expect the record's common cells; `_halves` is gone.
+- [ ] REPORT.md, ARCHITECTURE.md (comparison model), CHANGELOG; full suite green.
+
+**Done when:** two consecutive monthly periods of a golden study cover two whole calendar months, and each holds one `record` per project.
+
+## M48: The deck draws each comparison as a chart from the record
+
+**Why:** the deck has no chart over time, only bars and meters (`deck.py:2290-2385`). Its slide of what changed reads two period files through `_second` (`deck.py:625-642`) and is not drawn when the compared period has no deck (M44).
+
+**Approach:**
+- An inline SVG line chart per project draws one line per vendor (the prefix of the model id, `openai/gpt-5-nano`) over the buckets in history:
+  - a marker where a vendor's model id changes;
+  - a gap for a bucket with no completed run;
+  - the compared bucket marked.
+- The line is descriptive. Deltas come only from `record`.
+- The slide of what changed reads only `record`. `_second`, `_counted` and `deck._change` are removed.
+- `check` accepts a count of the compared bucket, an assistant's included, when `record` holds it.
+
+**Tasks:**
+- [ ] Test: unit — the chart has one line per vendor, a marker at a model change, and a gap for an empty bucket.
+- [ ] Test: unit — a deck whose compared bucket has no deck draws the slide of what changed (M44 task 1).
+- [ ] Test: unit — `check` accepts "Sonar: 49 of 49, against 17 of 25 in October" when `record` holds both, and refuses it otherwise (M44 tasks 2, 4).
+- [ ] DECK.md, CHANGELOG; full suite green; release.
+
+**Done when:** a study rebuilt under `continue` with no earlier deck gets a deck with a chart and a slide of what changed, with no hand edit.
+
+## M49: Changes are labelled from run-level intervals against a margin
+
+**Why:** `compare.called()` (`compare.py:24-31`) ignores sample size: over six weeks with no change in one study, it called 10 of 55 per-question comparisons. The rounds of one run repeat each other (intraclass correlation up to 0.78 in the studies read), so answers are not independent.
+
+**Approach:**
+- The unit is the run. Within run × cell the rounds are averaged, and each run gives one value on the record's common cells.
+- The difference between buckets gets a Welch interval on the run values, with t quantiles from a table in code.
+- A bucket of three runs or fewer is `provisional` and gets no label.
+- A headline figure is labelled against a margin per metric (`study.json` `margins`; defaults 0.3 for a mean and 10 points for a share):
+  - `changed` when the interval lies beyond the margin;
+  - `stable` when it lies within;
+  - `cannot tell` otherwise.
+
+  Effect and interval are always written.
+- Benjamini–Hochberg runs over the headline family of one report.
+- `screen` ranks question × assistant cells by effect and never labels them.
+- `called()`, `K` and `STEPS` are removed.
+
+**Tasks:**
+- [ ] Test: unit — intervals and labels on fixed run values match hand-computed ones, for all three labels.
+- [ ] Test: unit — golden "first period of one run" is `provisional`; the six weeks with no change label nothing `changed`.
+- [ ] Test: unit — `screen` lists cells by effect without a label; BH adjusts only the headline family.
+- [ ] ARCHITECTURE.md (comparison model), DECK.md, CHANGELOG; full suite green.
+
+**Done when:** every golden case gets the label its injected change implies, and no change is called in the weeks without one.
+
+## M50: Facts have dates, and an answer reporting an old figure as former counts as current
+
+**Why:** wrong facts were the most actionable findings of 2026-12-10, and the judge scored several of them 4 or 5. `fact_terms` (`insights.py:19-29`) pools a question's facts with no dates. An answer saying the old holder has left counts as stating only the old figure (M43), and under `continue` two facts on one question are refused (M44).
+
+**Approach:**
+- A fact gains `valid_from`, `valid_to` and `verified_at`, and its own term list for a former state ("has left").
+- Each period states the fact true at its dates. Under `continue`, the successor's fact applies from the replacement date.
+- `monitor.py fact --verified|--conflict` records the agent's check of a fact's source page.
+- A `refresh` step in REPORT.md has the agent re-check each fact. It flags a conflict to the operator and never overwrites a fact, because the subject's own page can be the outdated one.
+
+**Tasks:**
+- [ ] Test: unit — an answer reporting the old figure as former counts as current; the facts slide and pages line follow (M43).
+- [ ] Test: unit — a period before `valid_from` states the earlier fact; under `continue` both facts coexist without `check` refusing (M44 task 3).
+- [ ] Test: unit — `fact --conflict` records the conflict and the date and leaves `current` and `outdated` unchanged.
+- [ ] Golden "fact turning wrong" expects the dated shares; REPORT.md, CHANGELOG; full suite green.
+
+**Done when:** a fact that changed during the history is read against the figure true at each bucket's dates, and no fact is edited by hand.
+
+## M51: Answers about both the subject and a namesake are counted apart, and the judge's disagreements reach the operator
+
+**Why:** `Reader.namesake` (`period.py:212-237`) gives each answer to the subject or to a namesake, so an answer that mixes both is counted as one of them. In the studies read:
+- a namesake's terms were presented as the subject's;
+- in 12 of 35 low-scored answers in one study, the judge called the subject absent while the text named it.
+
+The judge's reasons (`judge_report`, M45) are stored and unread.
+
+**Approach:**
+- An answer with marks of both the subject and a namesake is `mixed`, counted apart, and its sources are listed.
+- `period` writes `judge_disagreements` for the operator, quoting `judge_report`:
+  - a score of 1–2 on an answer where aliases find the subject and the facts are current;
+  - a score of 4–5 on an answer that states only an outdated figure or is `mixed`.
+- Nothing from either reaches the deck.
+
+**Tasks:**
+- [ ] Test: unit — an answer with both subject and namesake marks is `mixed`, and the namesake and subject cells exclude it.
+- [ ] Test: unit — both kinds of disagreement are listed with the judge's report; an agreeing answer is not.
+- [ ] Golden "namesake rising" expects `mixed`; REPORT.md, ARCHITECTURE.md, CHANGELOG; full suite green.
+
+**Done when:** a golden study's mixed answers and judge disagreements are listed to the operator and kept out of the subject's figures.
+
+## M52: The deck is assembled from a fixed catalogue of slides, chosen by the data
+
+**Why:** DECK.md runs to about 540 lines of rules for a fixed form. After M47–M51, the figures, labels and charts come from the code, and the rules that police them by hand can go. The reviews of 2026-12-10 warned against an agent that chooses windows, tests and explanations differently each period.
+
+**Approach:**
+- The code chooses slides from a catalogue by the state of `record`:
+  - a chart per project;
+  - labelled headline figures;
+  - fact rows;
+  - the cells `screen` ranks first.
+- Each finding the writer fills in `deck.json` has three fields: `observed`, `trend`, and `explanation`.
+  - `trend` is copied from a label in `record`.
+  - `explanation` says which sources entered or left, never what caused an answer.
+- `check` refuses a trend word that `record` does not label.
+- The reasoning checks join the existing audit brief. The open M43 items are triaged again, and DECK.md loses every rule the code now enforces.
+
+**Tasks:**
+- [ ] Test: unit — the slides drawn follow `record`: a project with no common cells gets no slide of what changed.
+- [ ] Test: unit — `check` refuses "rose" on a figure `record` labels `cannot tell`, and a causal verb in `explanation`.
+- [ ] Triage the open M43 items: each done here, moved, or closed with its reason.
+- [ ] DECK.md pruned; CHANGELOG; full suite green; release.
+
+**Done when:** a golden study's deck draws every slide from `record`, and DECK.md holds no rule the code enforces.
