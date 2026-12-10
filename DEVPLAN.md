@@ -1618,17 +1618,22 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 
 **Done when:** on a Windows machine with Chrome or Edge installed and none on the PATH, `pdf` writes the PDF and `doctor` names the browser.
 
-## M42: A project that ends leaves the study, and its successor carries the series
+## M42: A project replaced by another: the operator chooses whether the old one leaves the study or its series goes on 🔄
 
-**Why:** found on 2026-12-10 while writing a monthly deck. A study replaced its two projects with two new ones asking the same questions of other assistants; the old ones were archived in Sentl and the new ones adopted next to them. The first period after the change pooled the last runs of the old projects (5 days) with the new ones, so the deck drew every topic twice with no label, the cover counted 50 questions where 25 were asked, and the list of questions repeated. The skill has no way to say that a project has ended: `period` pools every project in `study.json`. The operator removed the two archived projects from `study.json` and `sentl.json` by hand to send the deck.
+**Why:** found on 2026-12-10 while writing a monthly deck. A study replaced its two projects with two new ones asking the same questions of newer assistants; the old ones were archived in Sentl and the new ones adopted next to them. The first period after the change pooled the last runs of the old projects (5 days) with the new ones, so the deck drew every topic twice with no label, the cover counted 50 questions where 25 were asked, and the list of questions repeated. The skill has no way to say that a project was replaced: `period` pools every project in `study.json`. That time the operator chose to leave the old projects out and removed them from `study.json` and `sentl.json` by hand. The operator could as well have kept them: the questions are the same and mostly the assistants changed. The choice is the operator's, every time; the skill never takes it.
+
+**Approach:** a replacement is recorded once, with the operator's choice. `exclude`: the replaced project leaves every period dated after the replacement; its runs and versions stay in `history/`. `continue`: the successor carries on the replaced project's series; questions with the same text are one question, their answers pooled, one row per question and per topic, and the deck's method slide says which assistants changed and from which date. Questions only one of the two asks stay rows of their own.
 
 **Tasks:**
-- [ ] Test: unit — `monitor.py retire --project K [--successor K2]` records the project as ended in `study.json` and `sentl.json` (kept, not deleted, with the date), and `period`, `deck`, `pack` and `pending` leave an ended project out of every period dated after it; its runs and versions stay in `history/`.
-- [ ] Test: unit — `adopt` of a project whose questions match an existing project's (same texts) asks whether it succeeds it, and `retire` runs on the yes.
-- [ ] Test: unit — with `same_audience` true, two projects in one period sharing topic names draw one row per topic, or label each row with what tells them apart; never two unlabelled rows.
-- [ ] REPORT.md and ADOPT.md describe the route; README; CHANGELOG; release. Needs the operator's go.
+- [~] Test: unit — `monitor.py replace --study S --project OLD --by NEW --series exclude|continue` records the replacement and the choice in `study.json` (date, choice; the replaced project is kept, marked, never deleted); `--series` has no default and the command refuses without it; a second call changes the choice and says so.
+- [~] Test: unit — with `exclude`, `period`, `deck`, `pack` and `pending` leave the replaced project out of every period dated after the replacement; the deck's cover, summary, slides and list of questions count only the successor's questions.
+- [~] Test: unit — with `continue`, a period holding runs of both draws one row per question matched by text (whitespace and case aside) and one per topic matched by name, pooling their answers; the list of questions shows each once; the method slide names the assistants before and after and the date; questions in one project only stay separate.
+- [~] Test: unit — `adopt` of a project whose questions match an existing project's (same texts, most of them) prints that it looks like a replacement and that the operator must choose `exclude` or `continue`; ADOPT.md has the assistant ask the operator with both options explained, and run `replace` on the answer. `period` on a study with two projects of matching questions and no recorded choice exits 2 naming the choice; unattended, it stops there.
+- [~] With `same_audience` true, two projects in one period sharing topic names and no replacement recorded draw rows labelled with what tells them apart, never two unlabelled rows.
+- [~] ADOPT.md, REPORT.md, README, ARCHITECTURE.md, CHANGELOG; version 0.14.0; full test suite green.
+- [ ] Release 0.14.0 (tag after the diff is reviewed).
 
-**Done when:** a study whose project was replaced writes a deck of the new project's questions only, with no hand edit.
+**Done when:** a study whose project was replaced writes a deck with each question once, with no hand edit, under either choice, and the choice is always the operator's.
 
 ## M43: Two defects of the same deck
 
