@@ -304,8 +304,10 @@ client acted.
 
 When a study moves to new Sentl projects that ask the same questions of newer assistants, and the
 old projects are archived, you choose what happens to each old project's series. The skill never
-chooses: `adopt` says when a new project looks like a replacement, and `period` stops, once the
-old project has stopped while the new one goes on, until the answer is recorded.
+chooses: when more than half of one project's questions are worded as another's, `adopt` asks at
+once, and `period` stops until the answer for the two is recorded, whatever their runs or their
+state in Sentl. A study adopted before 0.14.0 that holds two such projects, for two audiences say,
+stops once, at its next `period`, until you answer `apart`.
 
 ```bash
 python3 scripts/monitor.py replace --study <folder> --project <old key> --by <new key> \

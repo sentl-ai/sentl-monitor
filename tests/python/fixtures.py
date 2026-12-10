@@ -316,9 +316,11 @@ class StudyCase:
         return self.cli("ingest", "--study", self.study, "--project", "market",
                         "--results", self.save(f"m-{run_id}.json", results(run_id, started, rows)), check=0)
 
-    def adopt_audience(self, key, project_id, name, run_id, started, rows):
+    def adopt_audience(self, key, project_id, name, run_id, started, rows, apart=True):
         """Another project with the market project's questions, asked for another audience: adopted, its themes given an
-        origin, and the run `run_id` ingested. Its price question records no fact."""
+        origin, and the run `run_id` ingested. Its price question records no fact. `apart`: the operator answers what
+        `adopt` asks, that it replaces none of the projects already in the study (`replace --series apart`)."""
+        before = [p["key"] for p in self.read("study.json")["projects"]] if (self.study / "study.json").exists() else []
         data = market_project()
         data["project"].update(id=project_id, name=name)
         self.cli("adopt", "--study", self.study, "--project", self.save(f"{key}.json", data),
@@ -330,6 +332,8 @@ class StudyCase:
         (self.study / "study.json").write_text(json.dumps(study, ensure_ascii=False, indent=2), encoding="utf-8")
         self.cli("ingest", "--study", self.study, "--project", key,
                  "--results", self.save(f"{key}-{run_id}.json", results(run_id, started, rows, project_id)), check=0)
+        for other in before if apart else ():
+            self.cli("replace", "--study", self.study, "--project", other, "--by", key, "--series", "apart", check=0)
 
     def ingest_all(self, runs):
         for data in runs:

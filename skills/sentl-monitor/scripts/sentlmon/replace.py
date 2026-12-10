@@ -1,10 +1,11 @@
 """`replace`: a project replaced by another in Sentl, and the operator's choice for its series. `exclude`: the replaced
 project leaves every period dated from the replacement on. `continue`: the successor carries on its series, and a period
 reads the replaced project's runs as the successor's (ARCHITECTURE.md §Replaced projects). `apart`: the later project
-replaces nothing, and both are separate series. The skill never chooses: `adopt` says when a project looks like a
-replacement, and `period` stops until the answer is recorded."""
+replaces nothing, and both are separate series. The skill never chooses: two projects asking mostly the same questions
+are a pair the operator answers for (`unanswered`), `adopt` asks at once, and `period` stops until the answer is
+recorded, whatever the two projects' runs, dates or state in Sentl."""
 
-from .common import Refused, Study, iso_day, load_mcp, match_key, now_iso, parse_time, today, write_json
+from .common import Refused, Study, iso_day, match_key, now_iso, today, write_json
 
 SERIES = ("exclude", "continue", "apart")
 SERIES_TEXT = {"exclude": "the replaced project leaves every period dated from the replacement on",
@@ -76,6 +77,27 @@ def apart(study, a, b):
     return b in (projects.get(a) or {}).get("apart", ()) or a in (projects.get(b) or {}).get("apart", ())
 
 
+def unanswered(study):
+    """[(earlier, later)]: the pairs of projects, in the order `study.json` lists them, where one asks mostly the
+    other's questions (`looks_replaced`, either way) and no answer is recorded for the two, in either direction: neither
+    is replaced, by the other or by a third project, and they are not `apart`. Their runs, dates and state in Sentl play
+    no part."""
+    projects = [p for p in study.get("projects") or [] if not p.get("replaced")]
+    return [(a["key"], b["key"]) for i, a in enumerate(projects) for b in projects[i + 1:]
+            if (looks_replaced(a, b) or looks_replaced(b, a)) and not apart(study, a["key"], b["key"])]
+
+
+def worded(study, old, new):
+    """How many questions of the pair (`old`, `new`) are worded the same, said of the project that asks mostly the
+    other's."""
+    projects = {p["key"]: p for p in study["projects"]}
+    n, of = shared(projects[old], projects[new])
+    if 2 * n > of:
+        return f"{n} of its {of} questions are worded as {old}'s"
+    n, of = shared(projects[new], projects[old])
+    return f"{n} of {old}'s {of} questions are worded as {new}'s"
+
+
 def command(study_path, old, new):
     return f"monitor.py replace --study {study_path} --project {old} --by {new} --series exclude|continue|apart"
 
@@ -90,91 +112,21 @@ def choice_lines(old, new):
             "and period stops asking about them."]
 
 
+def pair_question(study, old, new, root):
+    """What `adopt` and `period` say of an unanswered pair: the questions worded the same, the three answers and the
+    command. `old` is the project `study.json` lists first; the operator may say the other is the older."""
+    return [f"{new} looks like a replacement of {old}: {worded(study, old, new)}, and no answer is recorded for the "
+            "two. A period pooling both would count those questions twice. Ask the operator which of three answers "
+            "applies:",
+            *choice_lines(old, new),
+            f"Run `{command(root, old, new)}` with the answer, the two keys swapped if {new} is the older project. "
+            "Until it is recorded, `period` stops."]
+
+
 def adopt_hint(study, key, root):
-    """The lines `adopt` prints when project `key` asks mostly the questions of a project already in the study."""
-    entry = next(p for p in study["projects"] if p["key"] == key)
-    lines = []
-    for other in study["projects"]:
-        if other["key"] == key or other.get("replaced") or apart(study, other["key"], key) \
-                or not looks_replaced(other, entry):
-            continue
-        n, of = shared(other, entry)
-        lines += [f"{key} looks like a replacement of {other['key']}: {n} of its {of} questions are worded as "
-                  f"{other['key']}'s. Ask the operator which of three answers applies:",
-                  *choice_lines(other["key"], key),
-                  f"Run `{command(root, other['key'], key)}` with the answer. Until it is recorded, `period` stops "
-                  f"once {other['key']} has stopped while {key} goes on."]
-    return lines
-
-
-def saved_state(folder, key):
-    """"archived in Sentl" or "paused in Sentl", with the file that says so, when the latest get-project-tool response
-    saved for project `key`, inbox/project-<id>.json, records it; None otherwise."""
-    bound = folder.binding["projects"].get(key) or {}
-    name = f"inbox/project-{bound.get('project_id')}.json"
-    if not bound or not folder.path(name).is_file():
-        return None
-    try:
-        proj = load_mcp(folder.path(name), "project")
-    except Refused:
-        return None
-    state = "archived" if proj.get("archived") else "paused" if proj.get("is_active") is False else None
-    return f"{state} in Sentl ({name})" if state else None
-
-
-def _days(starts):
-    return sorted({at.date() for at in starts})
-
-
-def _gap(days):
-    """A project's usual gap between two days it ran on: the lower median; 0 for a project that ran on one day."""
-    gaps = sorted((b - a).days for a, b in zip(days, days[1:]))
-    return gaps[(len(gaps) - 1) // 2] if gaps else 0
-
-
-def stopped(earlier, later, state=None):
-    """Why project `earlier` has stopped while `later` goes on, from their run start times; None when it has not.
-    `state`: `earlier` paused or archived in Sentl (`saved_state`), which says it has stopped once `later` ran after its
-    last run. Otherwise the runs say so: `later` ran on two days or more after `earlier`'s last run, the latest of them
-    further from it than `earlier`'s usual gap between two runs, so `earlier` missed a run of its own."""
-    last = max(earlier)
-    after = _days(at for at in later if at > last)
-    if not after:
-        return None
-    if state:
-        return f"is {state} while {{later}} goes on"
-    if len(after) >= 2 and (after[-1] - last.date()).days > _gap(_days(earlier)):
-        return f"has not run since {last.date()} while {{later}} ran on {len(after)} days after it"
-    return None
-
-
-def side_by_side(period):
-    """The pairs of projects (frozensets) that ran side by side in a built `period`, as its `starts` record them: each
-    on two days or more, and each with a run started before the other's last. A period holding the last runs of one and
-    the first of the other holds a handover, not two series."""
-    starts = {k: sorted(parse_time(at) for at in v) for k, v in (period.get("starts") or {}).items() if v}
-    return {frozenset((a, b)) for a in starts for b in starts if a < b
-            and min(len(_days(starts[a])), len(_days(starts[b]))) >= 2
-            and starts[a][0] < starts[b][-1] and starts[b][0] < starts[a][-1]}
-
-
-def handovers(study, runs, states=None, together=()):
-    """[(earlier, later, why)]: the pairs of projects with no answer recorded where `later` asks mostly `earlier`'s
-    questions and `earlier` has stopped while `later` goes on (`stopped`), as when a project replaces another. `runs`
-    maps each key to its ingested runs; `states` each key to its state saved from Sentl; `together` holds the pairs
-    (frozensets) that ran side by side in a period built earlier, which never stop a period."""
-    starts = {k: [parse_time(r["started_at"]) for r in rs] for k, rs in runs.items()}
-    out = []
-    for a in study["projects"]:
-        for b in study["projects"]:
-            ka, kb = a["key"], b["key"]
-            if a is b or a.get("replaced") or b.get("replaced") or not starts.get(ka) or not starts.get(kb) \
-                    or apart(study, ka, kb) or frozenset((ka, kb)) in together or not looks_replaced(a, b):
-                continue
-            why = stopped(starts[ka], starts[kb], (states or {}).get(ka))
-            if why:
-                out.append((ka, kb, why.format(later=kb)))
-    return out
+    """The lines `adopt` prints for each project of the study that project `key` forms an unanswered pair with."""
+    return [line for old, new in unanswered(study) if key in (old, new)
+            for line in pair_question(study, old, new, root)]
 
 
 def _set_apart(study, a, b, on):

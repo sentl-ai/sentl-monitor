@@ -11,8 +11,7 @@ from .common import (FIGURE_FLOOR, RUN_FLOOR, Refused, Study, domain_of, fmt_dec
                      studied, write_json, write_text)
 from . import schema
 from .adopt import criteria_hash
-from .replace import (applied, changed_since, choice_lines, command, handovers, left_out, record, saved_state, shared,
-                      side_by_side, without)
+from .replace import applied, changed_since, left_out, pair_question, record, unanswered, without
 from .ingest import resettle
 from .compare import K, compare, dimension_entries
 from .insights import (EPS, TOP_SOURCES, classify, episodes, fact_cell, fact_terms, page_of, readings, reset,
@@ -700,7 +699,7 @@ def build(root, date, models_file=None):
     # again with what the inbox holds now.
     runs = {k: [resettle(folder, k, r, versions[k]) for r in folder.runs(k)] for k in keys}
     if not snapshot:
-        _require_choice(folder, study, runs, root, date)
+        _require_choice(study, root)
     folds = _folds(study)
     reports = [] if snapshot else [e for e in folder.reports() if e["date"] < date]
     bounds = None if snapshot else intervals(date, every)
@@ -961,27 +960,13 @@ def _notes(c):
     return notes
 
 
-def _require_choice(folder, study, runs, root, date):
-    """Refuse a period while a project looks replaced by another and the operator's answer is not recorded: pooled, they
-    would count the same questions twice. Two projects that ran side by side in a period built before `date`
-    (`side_by_side`) are never asked about."""
-    together = set()
-    for path in folder.path("history", "periods").glob("*.json"):
-        if path.stem < date:
-            together |= side_by_side(load_json(path))
-    pairs = handovers(study, runs, {k: saved_state(folder, k) for k in runs}, together)
-    if not pairs:
-        return
-    projects = {p["key"]: p for p in study["projects"]}
-    lines = []
-    for old, new, why in pairs:
-        n, of = shared(projects[old], projects[new])
-        lines += [f"{new} looks like a replacement of {old}: {n} of its {of} questions are worded as {old}'s, and {old} "
-                  f"{why}. No answer is recorded, and a period pooling both would count those questions twice. Ask the "
-                  "operator which applies:",
-                  *choice_lines(old, new),
-                  f"then run `{command(root, old, new)}` with the answer and build the period again."]
-    raise Refused("\n".join(lines))
+def _require_choice(study, root):
+    """Refuse a period while two projects ask mostly the same questions and the operator's answer for them is not
+    recorded (`replace.unanswered`): pooled, they would count those questions twice. Their runs, dates and state in Sentl
+    play no part, and a pair with no run in the period is asked about too."""
+    pairs = unanswered(study)
+    if pairs:
+        raise Refused("\n".join(line for old, new in pairs for line in pair_question(study, old, new, root)))
 
 
 def _answers_to(runs, question, models=None, about=None):

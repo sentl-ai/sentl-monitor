@@ -28,12 +28,13 @@ series, or answers that the new project replaces nothing.
   Where the assistants differ, the method slide, and the quick deck's method line, say from which date the questions
   are put to which assistants, and to which before, when this period or the one it is compared with holds the old
   project's runs. The first period's rebuilt periods and halves read the series across the change.
-- `adopt` says when a new project looks like a replacement of one in the study (more than half of its questions worded
-  the same) and gives the three answers. With no answer recorded, `period` stops with exit 2 once the earlier project
-  has stopped while the later goes on: the earlier is paused or archived in its latest saved project, or the later ran
-  on two days or more after the earlier's last run, the latest further from it than the earlier's usual gap between
-  runs. Projects that ran side by side in an earlier period, each on two days or more with their runs overlapping, are
-  never asked about. Unattended, `report` stops there. `deck` refuses a period built before the answer was recorded or
+- Two projects of a study where more than half of one's questions are worded as the other's are a pair the operator
+  answers for. `adopt` asks at once, for every project already in the study that the new one pairs with, and gives the
+  three answers. With no answer recorded for a pair, in either direction, `period` stops with exit 2 naming the pair,
+  the three answers and the command, whatever the two projects' runs, dates or state in Sentl, and also when neither
+  has a run in the period. Unattended, `report` stops there. A study adopted before 0.14.0 that holds such a pair, two
+  projects for different audiences asking the same questions for example, stops once, at its next `period`, until the
+  operator answers (`apart` for separate series). `deck` refuses a period built before the answer was recorded or
   changed. A later period is not compared with an earlier one built under another answer, for the projects that answer
   concerns, and `period` says so.
 - In Italian, the article or preposition before a date on the 8th or the 11th is elided: «dall'8 ottobre», «dell'11

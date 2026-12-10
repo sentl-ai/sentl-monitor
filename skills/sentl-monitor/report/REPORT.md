@@ -164,14 +164,17 @@ in the deck.
 
 - Exit 2 saying `report_every` is not set: ask the operator whether a period covers a week
   or a month, write it into `study.json`, rerun.
-- Exit 2 saying a project looks like a replacement of another: most of the later project's
-  questions are worded as the earlier one's, the earlier has stopped (paused or archived in Sentl,
-  or no run since the later went on running), and no answer is recorded. Ask the operator, with
-  the three answers as ADOPT.md step 5 explains them (`exclude`: the series restarts on the new
-  project, the old one's last runs left out; `continue`: the same questions pooled across the
-  change of assistants, and the deck says which assistants changed and when; `apart`: the new
-  project replaces nothing, both are separate series), run the `replace` command the message gives
-  with the answer, rerun.
+- Exit 2 saying a project looks like a replacement of another: more than half of one project's
+  questions are worded as the other's, and no answer is recorded for the two. Their runs, dates
+  and state in Sentl do not matter, and a pair with no run in the period is asked about too. A
+  study adopted before 0.14.0 that holds such a pair, two projects for different audiences asking
+  the same questions for example, stops here once. Ask the operator, with the three answers as
+  ADOPT.md step 5 explains them (`exclude`: the series restarts on the new project, the old one's
+  last runs left out; `continue`: the same questions pooled across the change of assistants, and
+  the deck says which assistants changed and when; `apart`: the new project replaces nothing,
+  both are separate series), and which of the two is the older; run the `replace` command the
+  message gives with the answer, the keys swapped if the second project named is the older,
+  rerun.
 - The output says when a replaced project is left out of the period (`exclude`) or when its runs
   are read as its successor's (`continue`), with how many questions were matched, the old
   project's questions that stay rows of their own, any text asked under two topics that the topic

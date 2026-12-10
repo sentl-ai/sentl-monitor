@@ -775,9 +775,9 @@ and when, and for the questions whose facts carry a figure or a name (prices, fe
 charge) the current and outdated terms.
 `list-runs-tool`, saved and read by `monitor.py runs`, names the latest completed run by start
 time and the runs available; the first `report` rebuilds the periods before the first one from
-them (see Periods). When the adopted project asks mostly the questions of a project already in the
-study, `adopt` says it looks like a replacement and the operator answers `exclude`, `continue` or
-`apart` (§Replaced projects).
+them (see Periods). When more than half of the questions of the adopted project, or of a project
+already in the study, are worded as the other's, `adopt` asks at once and the operator answers
+`exclude`, `continue` or `apart` (§Replaced projects).
 
 ### `report`
 
@@ -1132,20 +1132,17 @@ continues into (`exclude` of several projects into one successor is allowed).
   counted together, or, when only the compared period holds OLD's runs, that the earlier figures
   come from the answers before.
 
-`adopt` prints that a project looks like a replacement when more than half of its measured
-questions are worded as those of a project already in the study, with the three answers and the
-command. `period` refuses (exit 2) a study holding two such projects with no answer recorded once
-the earlier has stopped while the later goes on, naming the projects, why, and the command
-(`replace.handovers`). The earlier has stopped when its latest saved `inbox/project-P.json` says
-it is paused or archived and the later ran after its last run; without that, when the later ran
-on two days or more after the earlier's last run, the latest of them further from it than the
-earlier's usual gap between two runs (the lower median of the gaps between the days it ran on).
-One run of the later started before the earlier's last, as a run started by hand at creation,
-changes nothing. Two projects that ran side by side in a period built before the date, each on two
-days or more in it and each with a run started before the other's last (`replace.side_by_side`),
-are never asked about, nor are projects whose runs go on overlapping, for another audience or market; with
-`same_audience`, rows of two projects sharing a topic's name or a question's text carry the
-project's name.
+Two projects of the study where more than half of one's measured questions are worded as the
+other's (`replace.looks_replaced`, either way) form a pair the operator answers for. The pair is
+answered once either is recorded as replaced, by the other or by a third project, or the two are
+`apart`, in either direction (`replace.unanswered`). `adopt` prints, for every unanswered pair the
+new project forms, the questions worded the same, the three answers and the command, the project
+already in the study named first. `period` refuses (exit 2) a study holding an unanswered pair,
+with the same lines, whatever the two projects' runs, dates or state in Sentl, and when neither
+has a run in the period; a snapshot skips the check. A study
+adopted before 0.14.0 holding such a pair, two projects for different audiences asking the same
+questions, stops once, until the operator answers `apart`. With `same_audience`, rows of two
+projects sharing a topic's name or a question's text carry the project's name.
 
 The comparison stays per project key. A period built under another answer than the one the study
 records now for its date (`replace.changed_since` reads its `replacements`: `continue` then

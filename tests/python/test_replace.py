@@ -1,9 +1,11 @@
 """A project replaced by another (DEVPLAN M42). `replace` records the operator's choice; with `exclude` the replaced
 project leaves the periods dated from the replacement on, and with `continue` its runs are read as the successor's: a
 question with the same text is one question, a topic with the same name one topic. The skill never takes the choice:
-`adopt` says when a project looks like a replacement, and `period` stops until the choice is recorded."""
+`adopt` asks when a new project asks mostly the questions of one in the study, and `period` stops until the answer
+for the two is recorded."""
 
 import contextlib
+import datetime as dt
 import json
 import os
 import time
@@ -210,6 +212,19 @@ class AdoptHintTest(ReplaceCase, unittest.TestCase):
         self.assertIn("continue", out)
         self.assertIn("  apart: successor does not replace market", out)
         self.assertIn("--series exclude|continue|apart", out)
+        self.assertIn("Until it is recorded, `period` stops.", out)
+
+    def test_a_project_asking_every_question_of_those_in_the_study_and_more_is_asked_about_with_each(self):
+        wide = successor_project(project_id=604, name="Avenello · Tutto", dims=[
+            (51, "Prezzo", [(911, PRICE_Q)]), (52, "Scelta", [(912, CHOICE_Q)]), (53, "Lavoro", [(913, WORK_Q)]),
+            (54, "Gusto", [(914, TASTE_Q)]),
+            (55, "Negozi", [(915, "Dove si compra Avenello?"), (916, "Avenello si trova al supermercato?"),
+                            (917, "Avenello vende online?")])])
+        out = self.cli("adopt", "--study", self.study, "--project", self.save("wide.json", wide), "--key", "wide",
+                       check=0).stdout
+        self.assertIn("wide looks like a replacement of market: 3 of market's 3 questions are worded as wide's", out)
+        self.assertIn("wide looks like a replacement of successor: 3 of successor's 3 questions are worded as wide's",
+                      out)
 
     def test_a_project_with_other_questions_is_not_called_a_replacement(self):
         proc = self.cli("adopt", "--study", self.study, "--project", self.save("brand.json", project()), "--key", "brand",
@@ -227,23 +242,11 @@ class UnrecordedChoiceTest(ReplaceCase, unittest.TestCase):
         self.assertIn("continue", said)
         self.assertFalse((self.study / f"history/periods/{DATE}.json").exists())
 
-    def test_projects_whose_runs_overlap_run_side_by_side_and_need_no_choice(self):
-        self.ingest_market(9103, OCT[3], rows())
-        self.build(DATE)
-        self.assertEqual(sorted(self.period_file(DATE)["projects"]), ["market", "successor"])
-
     def test_the_operator_is_offered_three_answers(self):
         said = self.build(DATE, check=2).stdout + self.build(DATE, check=2).stderr
         for line in ("  exclude: market leaves", "  continue: successor carries on", "  apart: successor does not replace"):
             self.assertIn(line, said)
         self.assertIn("--series exclude|continue|apart", said)
-
-    def test_a_successor_run_started_by_hand_before_the_last_run_of_the_old_project_hides_no_replacement(self):
-        # Started when the successor was created, on 10 October; the market project ran on 12 October for the last time.
-        self.ingest_successor(9300, "2026-10-10T06:00:00Z")
-        said = self.build(DATE, check=2).stderr
-        self.assertIn("successor looks like a replacement of market", said)
-        self.assertIn("market has not run since 2026-10-12 while successor ran on 2 days after it", said)
 
 
 class SeparateSeriesTest(ReplaceCase, unittest.TestCase):
@@ -270,64 +273,152 @@ class SeparateSeriesTest(ReplaceCase, unittest.TestCase):
         self.assertNotIn("apart", self.read("study.json")["projects"][0])
 
 
-class SideBySideTest(StudyCase, unittest.TestCase):
-    """A project for another audience asks the market project's questions."""
+def daily(first, count, hour="06"):
+    """`count` start times one day apart from the date `first`."""
+    day = dt.date.fromisoformat(first)
+    return [f"{day + dt.timedelta(days=n)}T{hour}:00:00Z" for n in range(count)]
 
-    def setUp(self):
-        super().setUp()
-        self.adopt_market(rows())
-        self.ingest_market(9101, OCT[0], rows())
-        self.ingest_market(9102, OCT[1], rows())
+
+class UnansweredPairTest(StudyCase, unittest.TestCase):
+    """A project for another audience, `trade`, asks every question of the market project. With no answer recorded for
+    the two, every period stops with the question, whatever their runs, their dates or their state in Sentl; once the
+    operator answers `apart`, none does. Each scenario runs both ways: `answer` is None or "apart"."""
+
+    answer = None
 
     def trade(self, run_id, started):
         self.cli("ingest", "--study", self.study, "--project", "trade",
                  "--results", self.save(f"trade-{run_id}.json", results(run_id, started, rows(), 603)), check=0)
 
-    def test_a_first_run_after_the_others_latest_does_not_stop_the_period(self):
-        # Its first run, on 14 October, follows the market project's latest ingested run, of 12 October.
-        self.adopt_audience("trade", 603, "Avenello · Chi lavora nel settore", 9201, "2026-10-14T06:00:00Z", rows())
-        self.build("2026-10-15")
-        self.assertEqual(sorted(self.period_file("2026-10-15")["projects"]), ["market", "trade"])
+    def adopt_trade(self, started, name="Avenello · Chi lavora nel settore"):
+        self.adopt_audience("trade", 603, name, 9201, started, rows(), apart=self.answer == "apart")
 
-    def test_a_project_paused_in_sentl_while_the_other_goes_on_stops_the_period(self):
-        self.adopt_audience("trade", 603, "Avenello · Chi lavora nel settore", 9201, OCT[2], rows())
+    def set_state(self, project_id, **fields):
+        """The project's latest get-project-tool response saved in inbox/, as the playbooks save it."""
+        data = market_project()
+        data["project"].update(id=project_id, **fields)
+        self.save(f"project-{project_id}.json", data)
+
+    def asks(self, date):
+        proc = self.build(date, check=2)
+        said = proc.stdout + proc.stderr
+        self.assertIn("trade looks like a replacement of market: 3 of its 3 questions are worded as market's, and no "
+                      "answer is recorded for the two.", said)
+        for line in ("  exclude: market leaves", "  continue: trade carries on market's series",
+                     "  apart: trade does not replace market"):
+            self.assertIn(line, said)
+        self.assertIn("--project market --by trade --series exclude|continue|apart", said)
+        self.assertFalse((self.study / f"history/periods/{date}.json").exists())
+
+    def period(self, date, publish=False):
+        """With no answer the period stops with the question; with `apart` it is built, both projects in it."""
+        if self.answer is None:
+            return self.asks(date)
+        if publish:
+            self.publish(date)
+        else:
+            self.build(date)
+        self.assertEqual(sorted(self.period_file(date)["projects"]), ["market", "trade"])
+
+    def both_ran_all_month_then_archived(self):
+        self.adopt_market(rows())
+        for n, at in enumerate(weekly("2026-10-05", 4, "06")):
+            self.ingest_market(9101 + n, at, rows())
+        times = weekly("2026-10-05", 4, "07")
+        self.adopt_trade(times[0])
+        for n, at in enumerate(times[1:]):
+            self.trade(9202 + n, at)
+        self.set_state(601, archived=True)
+        self.set_state(603, archived=True)
+        self.period("2026-10-31")
+
+    def weekly_reports_side_by_side_then_paused(self):
+        self.adopt_market(rows(), report_every="weekly")
+        market, trade = weekly("2026-10-05", 5, "06"), weekly("2026-10-05", 5, "07")
+        self.adopt_trade(trade[0])
+        self.ingest_market(9101, market[0], rows())
+        for n in range(1, 5):
+            self.ingest_market(9101 + n, market[n], rows())
+            self.trade(9201 + n, trade[n])
+            if n == 4:
+                self.set_state(601, is_active=False)
+                self.set_state(603, is_active=False)
+            self.period((dt.date.fromisoformat(market[n][:10]) + dt.timedelta(days=1)).isoformat())
+
+    def daily_project_beside_a_new_weekly_one(self):
+        self.adopt_market(rows())
+        for n, at in enumerate(daily("2026-10-01", 14)):
+            self.ingest_market(9101 + n, at, rows())
+        self.adopt_trade("2026-10-10T07:00:00Z")
+        self.period("2026-10-15")
+
+    def weekly_project_whose_first_run_was_started_by_hand(self):
+        self.adopt_market(rows())
+        for n, at in enumerate(daily("2026-10-01", 20)):
+            self.ingest_market(9101 + n, at, rows())
+        self.adopt_trade("2026-10-09T07:00:00Z")
+        self.trade(9202, "2026-10-10T07:00:00Z")
+        self.trade(9203, "2026-10-17T07:00:00Z")
+        self.period("2026-10-20")
+
+    def run_started_by_hand_before_the_market_projects_last(self):
+        self.adopt_market(rows())
+        for n, at in enumerate(daily("2026-10-01", 20)):
+            self.ingest_market(9101 + n, at, rows())
+        self.set_state(601)
+        self.adopt_trade("2026-10-10T07:00:00Z", name="Avenello · Mercato 2026")
+        self.trade(9202, "2026-10-21T07:00:00Z")
+        self.period("2026-10-21", publish=True)
+        for n, at in enumerate(daily("2026-10-22", 30, "07")):
+            self.trade(9203 + n, at)
+        self.asks("2026-11-21") if self.answer is None else self.build("2026-11-21")
+
+    def test_two_projects_that_ran_side_by_side_and_were_both_archived_are_asked_about(self):
+        self.both_ran_all_month_then_archived()
+
+    def test_two_weekly_projects_side_by_side_are_asked_about_from_the_first_period(self):
+        self.weekly_reports_side_by_side_then_paused()
+
+    def test_a_project_adopted_first_is_named_as_the_earlier_whatever_its_runs(self):
+        self.daily_project_beside_a_new_weekly_one()
+
+    def test_a_run_started_by_hand_changes_nothing(self):
+        self.weekly_project_whose_first_run_was_started_by_hand()
+
+    def test_a_project_that_stopped_while_the_other_goes_on_is_asked_about(self):
+        self.run_started_by_hand_before_the_market_projects_last()
+
+    def test_with_apart_recorded_none_of_them_stops(self):
+        self.answer = "apart"
+        for scenario in (self.both_ran_all_month_then_archived, self.weekly_reports_side_by_side_then_paused,
+                         self.daily_project_beside_a_new_weekly_one,
+                         self.weekly_project_whose_first_run_was_started_by_hand,
+                         self.run_started_by_hand_before_the_market_projects_last):
+            with self.subTest(scenario=scenario.__name__):
+                self.tearDown()
+                self.setUp()
+                scenario()
+
+    def test_a_pair_with_no_run_in_the_period_is_asked_about(self):
+        self.adopt_market(rows())
+        for n, at in enumerate(weekly("2026-10-05", 4)):
+            self.ingest_market(9101 + n, at, rows())
+        data = market_project()
+        data["project"].update(id=603, name="Avenello · Chi lavora nel settore")
+        self.cli("adopt", "--study", self.study, "--project", self.save("trade.json", data), "--key", "trade", check=0)
+        self.asks("2026-11-30")
+        self.cli("replace", "--study", self.study, "--project", "market", "--by", "trade", "--series", "apart", check=0)
+        self.build("2026-11-30", check=4)
+
+    def test_an_answer_recorded_either_way_round_settles_the_pair(self):
+        self.answer = None
+        self.adopt_market(rows())
+        self.ingest_market(9101, OCT[0], rows())
+        self.adopt_trade(OCT[1])
+        self.asks(DATE)
+        self.cli("replace", "--study", self.study, "--project", "trade", "--by", "market", "--series", "apart", check=0)
         self.build(DATE)
-        paused = market_project()
-        paused["project"]["is_active"] = False
-        self.save("project-601.json", paused)
-        said = self.build(DATE, check=2).stderr
-        self.assertIn("trade looks like a replacement of market", said)
-        self.assertIn("market is paused in Sentl (inbox/project-601.json)", said)
-
-    def test_projects_that_ran_side_by_side_in_an_earlier_period_never_stop_one(self):
-        self.adopt_audience("trade", 603, "Avenello · Chi lavora nel settore", 9201, OCT[0], rows())
-        self.trade(9202, OCT[1])
-        self.publish("2026-10-15")
-        for n, started in enumerate(weekly("2026-10-19", 3)):
-            self.trade(9203 + n, started)
-        archived = market_project()
-        archived["project"]["archived"] = True
-        self.save("project-601.json", archived)
-        self.build("2026-11-15")
-        self.assertEqual(list(self.period_file("2026-11-15")["projects"]), ["trade"])
-
-    def test_a_period_built_before_a_handover_showed_does_not_make_the_projects_side_by_side(self):
-        # Built on 15 October, with trade's one run of 13 October, the day after the market project's last: that period
-        # holds both, yet they never ran side by side.
-        self.adopt_audience("trade", 603, "Avenello · Chi lavora nel settore", 9201, "2026-10-13T06:00:00Z", rows())
-        self.build("2026-10-15")
-        self.assertEqual(sorted(self.period_file("2026-10-15")["projects"]), ["market", "trade"])
-        self.trade(9202, OCT[2])
-        self.trade(9203, OCT[3])
-        self.assertIn("trade looks like a replacement of market", self.build(DATE, check=2).stderr)
-
-    def test_without_that_period_the_same_runs_stop_the_period(self):
-        self.adopt_audience("trade", 603, "Avenello · Chi lavora nel settore", 9201, OCT[0], rows())
-        self.trade(9202, OCT[1])
-        for n, started in enumerate(weekly("2026-10-19", 3)):
-            self.trade(9203 + n, started)
-        self.build("2026-11-15", check=2)
-
+        self.assertEqual(sorted(self.period_file(DATE)["projects"]), ["market", "trade"])
 
 class ExcludeTest(ReplaceCase, unittest.TestCase):
 
