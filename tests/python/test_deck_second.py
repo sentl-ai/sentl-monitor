@@ -138,6 +138,19 @@ class FiguresTest(SecondCase):
         self.assertEqual(self.model()["earlier"], {"date": DATE, "actions": [{"what": WHAT, "then": THEN}]})
 
 
+class NoEarlierActionsTest(SecondCase):
+    """An earlier deck that proposed no action: the deck draws no slide of earlier actions and asks for no `earlier`."""
+
+    def setUp(self):
+        super().setUp()
+        doc = json.loads((self.study / "reports" / f"{DATE}.deck.json").read_text(encoding="utf-8"))
+        doc["actions"] = []
+        (self.study / "reports" / f"{DATE}.deck.json").write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+
+    def test_no_slide_of_earlier_actions_is_drawn(self):
+        self.assertIsNone(self.model()["earlier"])
+
+
 class ChangedFactTest(SecondCase):
 
     answers = rows(price=(CURRENT, CURRENT))
@@ -186,7 +199,7 @@ class CheckTest(SecondCase):
     def test_a_first_edition_cannot_claim_one(self):
         doc = self.filled(earlier={"date": "2026-01-31", "now": []})
         self.save_doc(doc)
-        self.assertIn("no deck comes before", "\n".join(deck.check(self.study, self.path, DATE)))
+        self.assertIn("no deck with actions comes before", "\n".join(deck.check(self.study, self.path, DATE)))
 
     def test_every_earlier_action_needs_its_figure_today(self):
         self.assertIn("1 earlier action", self.problems(self.second(now=[])))

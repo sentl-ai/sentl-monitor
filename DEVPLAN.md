@@ -1940,6 +1940,7 @@ The judge's reasons (`judge_report`, M45) are stored and unread.
 - [x] Test: unit — no question, assistant or competitor is ranked weakest, strongest or by position from a `provisional` bucket (held-out: four first reports rested on one run per project).
 - [x] Triage the open M43 items: each done here, moved, or closed with its reason.
 - [x] DECK.md pruned (583 lines to 361, QUICK.md 135 to 123); CHANGELOG; full suite green.
+- [x] Test: unit — an earlier deck that proposed no action draws no slide of earlier actions (an empty one was drawn on the golden deck).
 - [ ] Release (release pending: the version bump and the tag are the operator's).
 
 **Done when:** a golden study's deck draws every slide from `record`, and DECK.md holds no rule the code enforces.

@@ -708,12 +708,14 @@ def _record_counts(rec, asked):
 
 
 def _earlier_actions(folder, date):
-    """The actions of the deck before this one and the figure each said to read next; None for a first edition."""
+    """The actions of the deck before this one and the figure each said to read next; None for a first edition, and when
+    that deck proposed none, so no empty slide of earlier actions is drawn."""
     found = _earlier(folder, date)
     if not found:
         return None
     day, earlier = found
-    return {"date": day, "actions": [{"what": a["what"], "then": a["read_next"]} for a in earlier.get("actions") or []]}
+    actions = [{"what": a["what"], "then": a["read_next"]} for a in earlier.get("actions") or []]
+    return {"date": day, "actions": actions} if actions else None
 
 
 def build_model(folder, study, period, doc=None):
@@ -1346,7 +1348,7 @@ def _comparison(doc, m):
                         "moves them")
     if not before:
         if earlier:
-            problems.append("`earlier` is filled and no deck comes before this one: remove it")
+            problems.append("`earlier` is filled and no deck with actions comes before this one: remove it")
     elif not earlier:
         problems.append(f"the deck of {before['date']} comes before this one: run deck again and fill `earlier`")
     else:

@@ -53,8 +53,8 @@ Facts have days, and each run is read against the fact that held on the day it s
 - `report` gains step 5, before the period: the agent reads each fact's page, records the check or the conflict, and
   tells the operator of a conflict. Steps 5 to 7 become 6 to 8.
 
-An answer that names the subject beside a namesake is counted for neither, and the scores the answers' text contradicts
-are listed for the operator.
+An answer that names the subject beside a namesake is listed for the operator, with the scores the answers' text
+contradicts.
 
 - In a study recording namesakes, an answer to a question naming the subject is mixed when it names the subject by an
   alias no namesake's label holds and bears a mark of a namesake (its place, product, listing, domain, or an inline
@@ -74,6 +74,7 @@ are listed for the operator.
 
 The code decides the deck's slides, and each finding is written in three fields `check` reads against `record`.
 
+- A deck whose earlier deck proposed no action draws no slide of earlier actions.
 - The slides follow a catalogue the writer cannot change: the opening, one slide of what changed per project whose two
   buckets share a cell, the evidence block by block, the sources, the earlier actions, the suggested actions, the method
   and the questions. A project whose buckets share no cell gets no slide of what changed, and the opening says why;
