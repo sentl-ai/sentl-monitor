@@ -1819,7 +1819,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - A period built under another answer to a replacement is compared on the cells the record rebuilds from its runs, where `_second` drew no row.
 - `deck` moves a title and a read filled under `earlier` to the first project's `changed` entry, so a deck in progress keeps its text.
 
-## M49: Changes are labelled from run-level intervals against a margin
+## M49: Changes are labelled from run-level intervals against a margin 🔄
 
 **Why:** `compare.called()` (`compare.py:24-31`) ignores sample size: over six weeks with no change in one study, it called 10 of 55 per-question comparisons. The rounds of one run repeat each other (intraclass correlation up to 0.78 in the studies read), so answers are not independent.
 
