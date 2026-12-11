@@ -17,24 +17,23 @@ in an assistant's own words. The actions come last, after the evidence they rest
 
 ## What the code does and what you write
 
-The code draws every slide from the period: the cover; slide 2, "In sintesi" ("In short"), with each project's name and
-figure, its rows added up (with several projects, the caption of the favourable answers leaves out the subject, since the
-figure is the project's; the answers naming the subject keep it); one slide per project, a second one when a project has more than six topics; one row per topic
-with its figure; the slide "Azioni suggerite" ("Suggested actions"), which marks each action as work on the subject's own
-pages or a check; and a last slide with the sites the answers cite most and how the answers were read. A topic whose questions name no subject shows the answers naming the subject, x of y, and the competitor named
-most; any other shows the favourable answers, x of y, with a bar of favourable, neutral and unfavourable. You write only
-the text in `reports/D.quick.json`, and you never change a figure the code draws.
+The code draws every slide and figure from the period: the cover; slide 2, "In sintesi" ("In short"), with each
+project's figure; one slide per project (two above six topics), one row per topic; the suggested actions; and a last slide
+with the sites the answers cite most and how the answers were read. A topic whose questions name no subject shows the
+answers naming the subject beside the competitors named; any other shows the favourable answers with a bar of favourable,
+neutral and unfavourable. You write only the text in `reports/D.quick.json`. `check` holds each text to its length, its
+figures and its words, and names what to change.
 
 | Field | What it holds |
 |---|---|
-| `summary.title` | The period's main finding, as a sentence the reader could repeat to their boss. At most 20 words and two figures |
-| `summary.projects.<project>` | What the project's slides add up to, in one sentence of at most 25 words: never the figure the summary draws beside it (`check` refuses it and what it leaves of its total), nor the title of the project's slide again |
-| `slides[].question` | The question the project answers, in the reader's words, ending with "?": "People looking for an oat drink without naming Avenello: which names do they find?". At most 120 characters |
-| `slides[].title` | What the slide's rows say together, in one declarative sentence: where the figures are high and where they are low, and the one thing behind it. At most two figures, 160 characters |
-| `rows[].says` | The fact behind the row's figure, from the answers. One sentence, at most 25 words and 170 characters |
-| `rows[].excerpt` | `text`: one passage of one answer to a question of this topic, copied verbatim, at most 30 words; `question`: that question, as the figures file gives it; `assistant`: the assistant, as the figures file names it |
-| `actions[].what` | One to three actions, in the order the reader should take them. Work on a page of the subject's own site, named by its domain, or a check the reader makes, starting with "Verificare" ("Check") and naming a site the answers cite. At most 20 words |
-| `actions[].why` | The count of a row of this deck the action rests on, as the row draws it (x su y), and what the answers do there. At most 20 words |
+| `summary.title` | The period's main finding, as a sentence the reader could repeat to their boss |
+| `summary.projects.<project>` | What the project's slides add up to, in one sentence: never the figure the summary draws beside it, nor the title of the project's slide again |
+| `slides[].question` | The question the project answers, in the reader's words, ending with "?": "People looking for an oat drink without naming Avenello: which names do they find?" |
+| `slides[].title` | What the slide's rows say together, in one declarative sentence: where the figures are high and where they are low, and the one thing behind it |
+| `rows[].says` | The fact behind the row's figure, from the answers, in one sentence |
+| `rows[].excerpt` | `text`: one passage of one answer to a question of this topic, copied verbatim; `question` and `assistant` as the figures file gives them |
+| `actions[].what` | One to three actions, in the order the reader should take them: work on a page of the subject's own site, named by its domain, or a check the reader makes, starting with "Verificare" ("Check") and naming a site the answers cite |
+| `actions[].why` | The count of a row of this deck the action rests on, as the row draws it (x su y), and what the answers do there |
 
 ## 1. Preflight
 
@@ -68,29 +67,25 @@ whole. Look for what the figure alone hides:
 
 ## 4. Write
 
-**`says`** gives one fact behind the figure, never the figure again (`check` refuses a count its row draws): "The unfavourable answers are about the price of
-the 1-litre carton; on the barista version all 9 answers are favourable." Cite only the figures the figures file holds,
-as they stand: the topic's, a question's, a competitor's count. `check` refuses any other count, and sums of your own. A
-count you read in the answers yourself has no place in the deck: say what the answers do without it. A figure an
-answer states, such as a price, a share or a phone number, goes in «» as the answer writes it: `check` finds it in the
-answers and reads it as their words, not as a count. Write "all 9
-answers" or "none of the 18" only where the figures file gives 9 of 9 or 0 of 18; `check` refuses "all", "none",
-"never" and "always" anywhere else.
+**`says`** gives one fact behind the figure, never the figure again: "The unfavourable answers are about the price of the
+1-litre carton; on the barista version all 9 answers are favourable." Cite only the figures the figures file holds; a
+count you read in the answers yourself has no place in the deck, so say what the answers do without it. A figure an
+answer states, such as a price or a phone number, goes in «» as the answer writes it.
 
-**`excerpt`** shows what `says` claims, in an assistant's words. Choose a passage that makes sense alone; mark a cut
-inside a sentence with […], at the start, at the end or both, and keep whole any condition or comparison its meaning
-rests on. Copy `question` and
-`assistant` from the figures file. When the answers allow it, take the passages of one slide from more than one
-assistant; when one assistant gives the only quotable answers on a topic, use them.
+**A provisional bucket ranks nothing.** When the figures file says a project's bucket holds 3 runs or fewer, its rows list
+the competitors named in the study's order: give each figure in the order of the questions, placing no name, question or
+assistant above another.
+
+**`excerpt`** shows what `says` claims, in an assistant's words: a passage that makes sense alone, with […] where you cut
+inside a sentence, keeping whole any condition or comparison its meaning rests on. Take the passages of one slide from
+more than one assistant when the answers allow it.
 
 **`title`** reads the slide as a whole, as a plain sentence. **`question`** is the one the reader would ask, about their
 own market: it names the subject, or says that the people asking do not name it.
 
-**`summary`**, once the slides are written. The figures file gives each project's figure under "Slide 2: summary". The
-title says the one finding the reader should keep, across projects. Each project's sentence says what its slides add up
-to: where the answers fall short and why, or which names they give instead of the subject. It gives a fact the figure
-does not: a part of it a row draws, a competitor, a topic. On slide 2 the title and the projects' sentences hold at most
-70 words together; the names and figures the code draws are not counted. Over that, `check` names the longest texts.
+**`summary`**, once the slides are written. The title says the one finding the reader should keep, across projects. Each
+project's sentence says what its slides add up to, with a fact the figure does not give: where the answers fall short and
+why, which names they give instead of the subject, a part a row draws.
 
 **`actions`**. The quick deck reads no page, so each action is one the reader can take from what the answers show, without
 asking anyone. Find them in the rows you wrote, in this order:
@@ -103,15 +98,9 @@ asking anyone. Find them in the rows you wrote, in this order:
   the names the answers give; or a check of the site those answers cite most, starting with "Verificare" ("Check"),
   such as whether a list the answers cite names the subject.
 
-Each `why` gives that row's count, as the row draws it: "Fuori dal Veneto 5 risposte su 28 sono sfavorevoli". `check`
-refuses a request to a third party ("chiedere a", "contattare", "segnalare a", "ask", "contact the owners"), work on a
-site the subject does not own unless the action is a check, a check of a site no answer cites, a competitor's site, an
-action naming no site, and a `why` with no count of a row. Requests to third parties belong in the full deck, which
-reads their pages first.
-
-The full deck's rules on words hold here (DECK.md step 5): no word about how the deck was made (ratings, scores, blocks,
-dimensions, the code), no first person, no slogan, nothing the answers do not say, and never the model that rates the
-answers. A competitor is named as the answers name it.
+Each `why` gives that row's count, as the row draws it: "Fuori dal Veneto 5 risposte su 28 sono sfavorevoli". Requests
+to third parties belong in the full deck, which reads their pages first. The full deck's rules on words hold here
+(DECK.md step 5): nothing about how the deck was made, no first person, no slogan, nothing the answers do not say.
 
 ## 5. Check and print
 
@@ -120,8 +109,7 @@ python3 <skill>/scripts/monitor.py check --study "$S" reports/D.quick.json
 python3 <skill>/scripts/monitor.py pdf --study "$S" --date D --quick
 ```
 
-`check` names every text it refuses and why: fix it and run `check` again. A row runs over its slide when its sentence
-and passage together are too long: shorten the passage first. A quick deck that passes is the record of its period in
+Fix each text `check` names and run it again; when a row runs over its slide, shorten the passage first. A quick deck that passes is the record of its period in
 `history/reports.json`, as a full deck is: the next period starts after its runs. `pdf` writes `reports/D.quick.html`
 and `.pdf` and the copy to send in `reports/share/`; on a host without a lasting folder, then `pack` as DECK.md step 9
 says.

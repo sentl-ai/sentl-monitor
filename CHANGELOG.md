@@ -72,6 +72,26 @@ are listed for the operator.
 - REPORT.md has the agent show both to the operator in the chat, who decides whether to edit a rubric or tell Sentl.
   The deck shows neither.
 
+The code decides the deck's slides, and each finding is written in three fields `check` reads against `record`.
+
+- The slides follow a catalogue the writer cannot change: the opening, one slide of what changed per project whose two
+  buckets share a cell, the evidence block by block, the sources, the earlier actions, the suggested actions, the method
+  and the questions. A project whose buckets share no cell gets no slide of what changed, and the opening says why;
+  `check` refuses a `changed.<key>` for it.
+- `changed.<key>` and each evidence slide hold `observed`, `trend` and `explanation` in place of `read`, printed as one
+  paragraph. `check` refuses a trend other than the label of the figure named, a word saying a figure rose or fell
+  unless the trend is changed, a causal word in the explanation, and an explanation naming a site that neither entered
+  nor left the sources. A `deck.json` with `read` still renders and passes; `deck` run again moves it into `observed`.
+- On a bucket of 3 runs or fewer the deck and the quick deck give no position, list the competitors in the study's
+  order, and `check` refuses a word ranking questions, assistants or competitors (weakest, strongest, best, worst, first,
+  last, leads, trails, and the Italian ones) outside a quotation.
+- M43 defects fixed: a model Sentl no longer lists keeps the public name an earlier period recorded; when the projects
+  ask different numbers of assistants, the opening says each asks its own in place of one count; `check` reads "1 of its
+  21" as a count and holds a count of any site or page the sources slide prints; "about-us" is no first person and
+  checking a listing is no request for one; a page counts once per answer, and a bare host is not printed among the
+  pages; a reason counting a page draws no whole-site count under it.
+- `report/DECK.md` drops the rules `check` and the code enforce (583 lines to 361), and `report/QUICK.md` likewise.
+
 ## 0.15.0 (2026-12-11)
 
 Each run keeps what it measured, and each period says which runs it lacks.

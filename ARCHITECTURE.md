@@ -1411,21 +1411,46 @@ operator is told.
 ## The deck
 
 `report/DECK.md` turns one period into one slide deck, the only thing a client reads. The reader is the client's marketing manager: they know the market and the
-competitors, and have never seen the questions, the ratings or the project names. So the slides run (`_order`): cover,
-what this report shows, the summary, the evidence block by block, the sources, the suggested actions, then an appendix of
-the method and the list of questions, each of its pages marked as such (DEVPLAN M38: an executive reading the decks asked
-for a summary after the opening and the actions at the end). The first three must be enough to decide. The second gives
+competitors, and have never seen the questions, the ratings or the project names. The code decides the slides from the
+period and its `record`, and the writer cannot add, drop or reorder one (DEVPLAN M52). They run (`_order`): cover, what this
+report shows, the summary, one slide of what changed per project whose two buckets share a cell (`drawn_changes`), the
+evidence block by block, the sources, the actions proposed the last time, the suggested actions, then an appendix of the
+method and the list of questions, each of its pages marked as such (DEVPLAN M38: an executive reading the decks asked for a
+summary after the opening and the actions at the end). A project whose buckets share no cell gets no slide of what
+changed: the opening says in one sentence that the assistants or the questions differ (`_uncompared`), and `check`
+refuses a `changed.<key>` for it. The first three must be enough to decide. The second gives
 the two or three questions the report answers, in the reader's words, each with real questions; the summary answers them
 in the same order, each group with its figure (`_headlines`: the markets of a project add up, projects of different
 audiences keep a figure each) and the writer's sentence on what lies behind it, then the first action's what and the
 slide of all the actions. Every evidence slide opens with the group it belongs to. Slide 2 alone prints each group's
 question: the slides after it name the group in a few words (`_group`).
 
-**The second edition.** A deck that follows a final deck adds two slides: what changed, after the summary, and the
-earlier actions, just before the suggested actions. The slide of what changed reads each project's `record`: the chart
-of `series`, and a table of the project's headlines, each with both figures and its label (changed, stable, cannot
-tell), or "provisional: 3 runs or fewer". The second slide prints each earlier action, its `read_next` and the writer's `earlier.now`. `check`
-refuses a missing part, a `now` with no figure and a stated cause, since the deck does not know whether the client acted.
+**The second edition.** The slide of what changed reads each project's `record`: the chart of `series`, and a table of
+the project's headlines, each with both figures and its label (changed, stable, cannot tell), or "provisional: 3 runs or
+fewer". A deck that follows a final deck also prints each earlier action, its `read_next` and the writer's `earlier.now`.
+`check` refuses a missing part, a `now` with no figure and a stated cause, since the deck does not know whether the client
+acted.
+
+**Findings.** Each slide of what changed (`changed.<key>`) and each evidence slide holds one finding in three fields,
+which the slide prints as one paragraph (`_read`): `observed`, what the answers do, its figures held to the slide as any
+text; `trend`, the label `record` gives the figure `observed` names, or empty; and `explanation`, empty or which cited
+sites entered or left the sources between the two buckets (`period["cited"]`, from `since.py`). `check`
+(`_finding_problems`) refuses a trend that is not one of `changed`, `stable`, `cannot tell` or `provisional`, a trend
+other than the label of the figure named (matched by the figures the text cites, else any label of the slide's headlines
+or of the topics an evidence slide draws), a word saying a figure rose or fell unless the trend is `changed`, a causal
+word in the explanation (`CAUSAL`, per language), and an explanation naming no site or a site that neither entered nor
+left. The trend is not printed: the table beside it prints the label. A `deck.json` written before M52 holds `read`; it
+renders as `observed` and `check` reads it as M49 did, with a trend word allowed where any headline of the project is
+labelled changed. `deck` run again moves `read` into `observed` with an empty trend and explanation (`migrated`).
+
+**A provisional bucket.** A project whose bucket pools `labels.PROVISIONAL_RUNS` runs or fewer is provisional (a
+snapshot has no bucket and never is): one answer more or less reorders its questions, assistants and competitors. The
+deck then draws no position on the line under the first presence chart and lists the competitors in the study's order
+with their counts (`_counted`), the figures file gives no position and says the bucket is provisional, the check of the
+worst question shown (`_worst_shown`) does not apply, and `check` (`_ranked`, `rank_words`) refuses a ranking word
+(weakest, strongest, best, worst, first, last, leads, trails, and the Italian ones) outside a quotation in the summary,
+the slides of what changed and the evidence slides of that project. The quick deck does the same on its rows and
+summary.
 A snapshot's deck has no second edition: its period pools every run of the snapshot, those an earlier deck read
 included, so a deck built again after more runs replaces the earlier one.
 
@@ -1593,7 +1618,7 @@ tried, and when none prints, `pdf` exits 1, naming the cause and what to install
 test page here.
 
 **Later editions.** `reports/<date>.deck.json` keeps each action with its `read_next` figure, for the next deck to read
-them; they are not printed. The slide of what changed is not written yet (DEVPLAN M18).
+them; they are not printed.
 
 ## The quick deck
 
@@ -1605,8 +1630,8 @@ has more than six topics, one row per topic with answers, and one to three sugge
 the summary's figures (per project, its rows added up: the answers naming the subject and the favourable answers,
 `quick._headlines`; with several projects the favourable answers' caption leaves out the subject, which under a project
 named after a part of it read as the whole subject's figure, while presence keeps "answers naming <subject>", M39 T17),
-each row's figure (answers naming the subject, x of y, beside the competitor named most, for
-questions that name no subject; favourable x of y with the neutral and unfavourable answers otherwise; both when a topic
+each row's figure (answers naming the subject, x of y, beside the competitor named most, or the competitors named in
+the study's order on a provisional bucket, for questions that name no subject; favourable x of y with the neutral and unfavourable answers otherwise; both when a topic
 has both kinds), the actions table and a last slide with the eight sites cited most on each kind of question and how the
 answers were read. The writer fills the summary's title and one sentence per project, each slide's question and title,
 each row's sentence and excerpt, and each action's what and why.

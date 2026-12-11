@@ -6,7 +6,7 @@ Revised 2026-10-24 against Sentl's MCP as its tool descriptions read that day, o
 instruction: M9 (the statuses, ids, filters and error codes Sentl documents today), M10 (a live
 snapshot, promoted), R6 (release 0.2.0), R3e re-ordered with claude.ai first, M11 (`compare`, moved
 out of M8). Order: M9, M13 (added 2026-10-29), M10, R6, R3e, M11 when a second snapshot of one subject exists. M15 and R6 done 2026-10-29 (v0.2.0 released).
-Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data. M47 done 2026-12-11. M48 done 2026-12-11, released as 0.15.0. M49 done 2026-12-11. M50 done 2026-12-11. M51 done 2026-12-11.
+Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data. M47 done 2026-12-11. M48 done 2026-12-11, released as 0.15.0. M49 done 2026-12-11. M50 done 2026-12-11. M51 done 2026-12-11. M52 done 2026-12-11, release pending.
 Rescoped 2026-12-11: aggregation at any granularity, comparisons against any range, change markers, round reliability and an aggregate read tool were asked of Sentl the same day. The skill keeps what one report needs: M47 loses `--against` and partial buckets, and its record carries no label until M49.
 
 **Decisions of 2026-10-16:** MIT licence, public repository at
@@ -1910,7 +1910,7 @@ The judge's reasons (`judge_report`, M45) are stored and unread.
 - `mixed` and `judge_disagreements` entries also carry `response_id`: run, model and question do not single out an answer of a run with rounds.
 - `low_but_present` also leaves out an answer the weighing gives to a namesake: its alias finds a name the subject shares, and a low score on it is right.
 
-## M52: The deck is assembled from a fixed catalogue of slides, chosen by the data 🔄
+## M52: The deck is assembled from a fixed catalogue of slides, chosen by the data ✅
 
 **Why:** DECK.md runs to about 540 lines of rules for a fixed form. After M47–M51, the figures, labels and charts come from the code, and the rules that police them by hand can go. The reviews of 2026-12-10 warned against an agent that chooses windows, tests and explanations differently each period.
 
@@ -1939,6 +1939,13 @@ The judge's reasons (`judge_report`, M45) are stored and unread.
 - [x] Test: unit — a finding's `trend` must be the label of the figure it names; a `deck.json` with `read` instead of the three fields renders and passes `check`.
 - [x] Test: unit — no question, assistant or competitor is ranked weakest, strongest or by position from a `provisional` bucket (held-out: four first reports rested on one run per project).
 - [x] Triage the open M43 items: each done here, moved, or closed with its reason.
-- [ ] DECK.md pruned; CHANGELOG; full suite green; release.
+- [x] DECK.md pruned (583 lines to 361, QUICK.md 135 to 123); CHANGELOG; full suite green.
+- [ ] Release (release pending: the version bump and the tag are the operator's).
 
 **Done when:** a golden study's deck draws every slide from `record`, and DECK.md holds no rule the code enforces.
+
+**Deviations:**
+- The actions proposed the last time (`earlier`) keep their slide just before the suggested actions, where the code drew them.
+- The writer still splits a block over one or more slides by dimensions or questions, within the bounds `check` sets.
+- `trend` is not printed: the table beside the finding prints the label.
+- The quick deck follows the ranking rule of a provisional bucket too.
