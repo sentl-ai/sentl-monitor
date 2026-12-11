@@ -24,8 +24,8 @@ if doctor.python_problem():
     print(doctor.python_problem(), file=sys.stderr)
     sys.exit(2)
 
-from sentlmon import (adopt, deck, demand, design, detect, exportfile, frontmatter, ingest, livepage, pack, pdf,  # noqa: E402
-                      period, quick, replace, runs, schema, setup, snapcompare, snapshot)
+from sentlmon import (adopt, deck, demand, design, detect, exportfile, facts, frontmatter, ingest, livepage, pack,  # noqa: E402
+                      pdf, period, quick, replace, runs, schema, setup, snapcompare, snapshot)
 from sentlmon.common import Refused, Study  # noqa: E402
 
 DEBUG_ENV = "SENTL_MONITOR_DEBUG"
@@ -139,6 +139,16 @@ def _parser():
 
     w = command("page", "print what a page's HTML holds: title, description, tooltips and closed answers included")
     w.add_argument("--url", required=True, help="the page, with or without https://")
+
+    t = command("fact", "record on a question's fact that its source page states it (--verified), or what a page "
+                        "states against it (--conflict); the fact's text, terms and days are never changed")
+    t.add_argument("--study", default=".")
+    t.add_argument("--question", required=True, help="the question's key in study.json")
+    t.add_argument("--verified", metavar="YYYY-MM-DD",
+                   help="the day the source page was read and stated the fact: sets the fact's verified_at")
+    t.add_argument("--conflict", metavar="TEXT", help="what a page states against the fact, appended to its conflicts "
+                                                      "with today's date")
+    t.add_argument("--source", metavar="URL", help="with --conflict: the address of the page that states it")
 
     f = command("pdf", "print the period's deck, which must pass check, as a page and, when a PDF engine is "
                        "installed, as a PDF, with a copy to send in reports/share/")
@@ -275,6 +285,8 @@ def main(argv=None):
             print((quick if args.quick else deck).write(args.study, args.date))
         elif args.command == "page":
             print(livepage.read(args.url))
+        elif args.command == "fact":
+            print(facts.record(args.study, args.question, args.verified, args.conflict, args.source))
         elif args.command == "check" and args.report.endswith(".compare.md"):
             problems = snapcompare.check(args.study, args.report)
             if problems:

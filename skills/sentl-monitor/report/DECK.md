@@ -78,7 +78,7 @@ python3 <skill>/scripts/monitor.py unpack --study "$S" <pack>
 ```
 
 No file in `history/periods/` for the runs of the period: follow `report/REPORT.md`, which builds the period and comes
-back here in its step 6. A period built by an earlier version of the skill: `deck` says so; run `period` again
+back here in its step 7. A period built by an earlier version of the skill: `deck` says so; run `period` again
 with the same date and `--models inbox/models.json`.
 
 ## 2. Place the questions
@@ -271,7 +271,9 @@ a fact records: `check` refuses any other address.
 
 A recorded fact can be old. Answers citing an official register or the subject's own page against it go in the notes to
 the operator, with no action on that fact. When most answers citing the subject's own page carry an old figure, check
-that page before asking anyone else to change theirs.
+that page before asking anyone else to change theirs. The deck reads each fact as `study.json` records it: a fact whose
+page stated something else at `report` step 5 (its `conflicts`) shows on the facts slide in the same words, and the
+conflict goes in the notes to the operator.
 
 Name only third parties cited on the questions of the action's slide, and `check` refuses any other: `material` lists the
 domains question by question. A site you could not open is one to check, and the reader does the checking: "check whether example.com lists
@@ -478,7 +480,7 @@ figure repeated on the first slides, a presence figure with no comparison, a sub
 the study, a project's name, a topic as the subject of a sentence, an excerpt not verbatim, attributed to another question or
 assistant, or cut inside a sentence with no mark, a text longer than its slide holds, a claim of all or nothing the figures
 do not bear out, an address no answer cites, a slide with an action and no excerpt, a term a later record replaces, a count
-on as many answers as a row of its slide that the slide's chart does not draw, a question holding two facts, and a slide
+on as many answers as a row of its slide that the slide's chart does not draw, a question holding two facts on the same days, and a slide
 whose text runs over its page, and a comparison or a position resting on a difference of one answer. Fix the text and run it again until it passes. Never fix a failure by changing a figure
 drawn by the code.
 
@@ -577,5 +579,5 @@ previous one: the next conversation reads it from there.
 In the chat, never in the deck: where the copy to send is, why a result the deck shows has no action, the choices open to doubt, anything in the data that looks
 wrong, what you could not check on the subject's site, what the reader's test and the last audit left open, the results left
 out for resting on too few answers, and the foils `deck` names as having no domains: their sites count among the other
-sites, and with no foil's domains the sources slide draws no column of competitors' pages. When the deck follows `report`, add what `report/REPORT.md` step 7 lists. The operator
+sites, and with no foil's domains the sources slide draws no column of competitors' pages. When the deck follows `report`, add what `report/REPORT.md` step 8 lists. The operator
 sends the deck: never send it yourself.

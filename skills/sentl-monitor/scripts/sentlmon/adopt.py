@@ -3,7 +3,7 @@
 import hashlib
 import json
 
-from . import schema
+from . import facts, schema
 from .i18n import SECTIONS
 from .common import (Refused, Study, load_json, match_key, norm, now_iso, require_language, slug, theme_dimensions,
                      write_json)
@@ -113,6 +113,8 @@ def missing_answers(study):
             for n, fact in enumerate(q.get("facts") or []):
                 missing += [f"questions[{q['key']}].facts[{n}].{kind}" for kind in ("current", "outdated")
                             if kind in fact and not _terms(fact[kind])]
+            missing += [f"questions[{q['key']}].facts[{n}].{field}"
+                        for n, field, _ in facts.problems(q.get("facts"), overlap=False, reading=True)]
     measured = {d["key"] for p in study.get("projects", []) for d in p["dimensions"] if not d.get("archived")}
     for theme in study.get("themes", []):
         if not measured.intersection(theme_dimensions(theme)):

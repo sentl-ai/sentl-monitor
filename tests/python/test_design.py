@@ -79,6 +79,20 @@ REFUSALS = {
                                                "health-1: judge instructions"),
     "instructions that overflow only with their facts": (lambda s: q(s, "price-1").update(instructions=LONG[:470]),
                                                          "price-1: judge instructions"),
+    "a fact valid from a day after its last": (
+        lambda s: q(s, "price-1")["facts"][0].update(valid_from="2026-10-02", valid_to="2026-10-01"),
+        "price-1: facts[0] valid_from 2026-10-02 is after valid_to 2026-10-01"),
+    "a fact day that is not written YYYY-MM-DD": (lambda s: q(s, "price-1")["facts"][0].update(valid_to="end of 2026"),
+                                                  "price-1: facts[0] valid_to 'end of 2026' is not a date"),
+    "two facts of a question holding on the same days": (
+        lambda s: q(s, "price-1")["facts"].append({**PRICE_FACT, "fact": "Avenello Original costs 2.30 USD per litre",
+                                                   "current": ["2.30"], "outdated": ["2.10"], "valid_from": "2026-11-01"}),
+        "price-1: facts[0] and facts[1] hold on the same days"),
+    "former phrases that are not a list": (lambda s: q(s, "price-1")["facts"][0].update(former="no longer"),
+                                           "price-1: facts[0] former must be a list of phrases"),
+    "a conflict without its source": (
+        lambda s: q(s, "price-1")["facts"][0].update(conflicts=[{"date": "2026-12-01", "text": "The page says 2.30"}]),
+        "price-1: facts[0] conflicts"),
     "a dimension with no question": (lambda s: dim(s, "brand", "taste").update(questions=[]), "taste has no question"),
     "a dimension fed by no theme": (lambda s: drop_theme(s, "price"), "no theme feeds dimension price"),
     "a theme with no origin": (lambda s: next(t for t in s["themes"] if t["id"] == "price").update(origins=[]),
@@ -225,6 +239,18 @@ class ValidateTest(DesignCase, unittest.TestCase):
             q(study, "price-1").update(persona="runner")
         self.assertEqual(self.validate(mutated(generic)).returncode, 0)
 
+    def test_two_facts_of_a_question_on_days_that_do_not_overlap_pass(self):
+        def dated(study):
+            first = q(study, "price-1")["facts"][0]
+            first["valid_to"] = "2026-10-31"
+            q(study, "price-1")["facts"].append({**PRICE_FACT, "fact": "Avenello Original costs 2.30 USD per litre",
+                                                 "current": ["2.30"], "outdated": ["2.10"], "valid_from": "2026-11-01",
+                                                 "verified_at": "2026-12-01", "former": ["used to cost"],
+                                                 "conflicts": [{"date": "2026-12-02", "text": "The shop lists 2.20",
+                                                                "source": "https://shop.example/avenello"}]})
+        proc = self.validate(mutated(dated))
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+
     def test_a_question_with_facts_and_no_instructions_passes(self):
         study = clean_study()
         item = q(study, "health-1")
@@ -273,6 +299,14 @@ class ComposeTest(unittest.TestCase):
                 for item in d["questions"]:
                     text = design.compose_instructions(item["instructions"], item.get("facts"))
                     self.assertLessEqual(len(text), 500, item["key"])
+
+    def test_a_dated_fact_tells_the_judge_its_days(self):
+        text = design.compose_instructions("", [{**PRICE_FACT, "valid_from": "2026-11-01", "valid_to": "2027-01-31",
+                                                 "verified_at": "2026-12-01", "former": ["used to cost"]}])
+        self.assertIn("valid from 2026-11-01 to 2027-01-31", text)
+        self.assertNotIn("2026-12-01", text)
+        self.assertNotIn("used to cost", text)
+        self.assertNotIn("valid", design.compose_instructions("", [PRICE_FACT]))
 
     def test_a_question_without_facts_sends_its_instructions_as_written(self):
         self.assertEqual(design.compose_instructions("Judge on grounds.", None), "Judge on grounds.")
@@ -490,6 +524,13 @@ class ReviseTest(DesignCase, unittest.TestCase):
         proc = self.revise(mutated(lambda s: q(s, "price-1")["facts"][0].update(current=["2.20"])))
         self.assertEqual(q(self.read("study.json"), "price-1")["lineage"][-1], {"version": 2, "change": "criteria"})
         self.assertIn("price-1: rubric, judge instructions or facts changed", proc.stdout)
+
+    def test_a_fact_checked_against_its_page_is_no_change_of_criteria(self):
+        proc = self.revise(mutated(lambda s: q(s, "price-1")["facts"][0].update(
+            verified_at="2026-12-01", conflicts=[{"date": "2026-12-02", "text": "The shop lists 2.20",
+                                                  "source": "https://shop.example/avenello"}])))
+        self.assertEqual(len(q(self.read("study.json"), "price-1")["lineage"]), 1)
+        self.assertNotIn("price-1", proc.stdout)
 
     def test_a_reworded_question_whose_rubric_also_changed_records_both(self):
         def change(s):

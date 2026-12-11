@@ -7,8 +7,9 @@ import re
 from collections import Counter
 from urllib.parse import urlparse
 
-from .common import REDIRECT_HOSTS, folded, prose
-from .i18n import MISSING_EVIDENCE, THIRD_PERSON
+from .common import REDIRECT_HOSTS, fold, folded, prose
+from .facts import held
+from .i18n import FORMER, MISSING_EVIDENCE, THIRD_PERSON
 
 TOP_SOURCES = 5
 EPISODE_EARLIER = 5
@@ -16,14 +17,27 @@ EPISODE_RUNS = 3
 EPS = 1e-9
 
 
-def fact_terms(question):
-    """The current and outdated terms of a question's facts, or None when it has none."""
-    terms = {"current": [], "outdated": []}
-    for fact in question.get("facts") or []:
+def fact_terms(question, day=None, lang=None):
+    """The current and outdated terms of the facts a question holds on `day` (every fact when None), with `former`, the
+    phrases that mark an outdated term as past: those of the answers' language `lang` (every language's when it has
+    none) and the facts' own. None when the facts hold no term."""
+    terms, own = {"current": [], "outdated": []}, []
+    for fact in held(question, day):
         for kind in terms:
             values = fact.get(kind) if isinstance(fact.get(kind), list) else []
             terms[kind] += [t for t in values if isinstance(t, str) and t.strip() and t not in terms[kind]]
-    return terms if terms["current"] or terms["outdated"] else None
+        phrases = fact.get("former") if isinstance(fact.get("former"), list) else []
+        own += [p for p in phrases if isinstance(p, str) and p.strip() and p not in own]
+    if not (terms["current"] or terms["outdated"]):
+        return None
+    return {**terms, "former": _former(lang, tuple(own))}
+
+
+@functools.lru_cache(maxsize=None)
+def _former(lang, own):
+    patterns = [p for code in ([lang] if lang in FORMER else list(FORMER)) for p in FORMER[code]]
+    patterns += [r"(?<!\w)" + re.escape(tight(fold(p.strip()))) + r"(?!\w)" for p in own]
+    return re.compile("|".join(f"(?:{p})" for p in patterns))
 
 
 CURRENCY_SPACE = re.compile(r"(?<=\d)\s+(?=[€£$¥])|(?<=[€£$¥])\s+(?=\d)")
@@ -55,20 +69,47 @@ def _term(term):
     return re.compile(r"(?<!\w)(?<!\d[.,])" + re.escape(tight(folded(term))) + r"(?![.,]?\d)(?!\w)")
 
 
+# The sentences of an answer, split as `period` splits them to find a namesake.
+SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
+
+
+@functools.lru_cache(maxsize=None)
+def _sentences(answer):
+    return tuple(tight(folded(s)) for s in SENTENCES.split(answer) if s.strip())
+
+
+def _only_as_past(answer, outdated, former):
+    """Whether every sentence of the answer stating an outdated term marks it as past (`former`)."""
+    found = False
+    for sentence in _sentences(answer):
+        if any(_term(t).search(sentence) for t in outdated):
+            if not former.search(sentence):
+                return False
+            found = True
+    return found
+
+
 def classify(answer, terms):
     """`current_only`, `outdated_only` or `both`, by the terms the answer states (folded like
-    aliases); None when it states neither."""
+    aliases); None when it states neither. An outdated term stated only in sentences that mark it
+    as past (`terms["former"]`: "has left", "l'ex direttore") states the current fact."""
     if answer is None:
         return None
     text = _as_terms(answer)
     current = any(_term(t).search(text) for t in terms["current"])
     outdated = any(_term(t).search(text) for t in terms["outdated"])
+    if outdated and terms.get("former") and _only_as_past(answer, terms["outdated"], terms["former"]):
+        current, outdated = True, False
     return {(True, False): "current_only", (False, True): "outdated_only", (True, True): "both"}.get((current, outdated))
 
 
 def fact_cell(responses, terms):
-    given = [r for r in responses if r["answer"] is not None]
-    kinds = Counter(classify(r["answer"], terms) for r in given)
+    """The answers stating a fact's terms. `terms` may be a function giving each answer's terms, those of the fact that
+    held on the day its run started: an answer with none is not counted."""
+    of = terms if callable(terms) else (lambda r: terms)
+    given = [(r, of(r)) for r in responses if r["answer"] is not None]
+    given = [(r, found) for r, found in given if found]
+    kinds = Counter(classify(r["answer"], found) for r, found in given)
     stating = kinds["current_only"] + kinds["outdated_only"] + kinds["both"]
     return {"given": len(given), "stating": stating, "current_only": kinds["current_only"],
             "outdated_only": kinds["outdated_only"], "both": kinds["both"],
@@ -166,3 +207,4 @@ def reset():
     prose.cache_clear()
     folded.cache_clear()
     _as_terms.cache_clear()
+    _sentences.cache_clear()

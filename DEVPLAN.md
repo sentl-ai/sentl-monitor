@@ -6,7 +6,7 @@ Revised 2026-10-24 against Sentl's MCP as its tool descriptions read that day, o
 instruction: M9 (the statuses, ids, filters and error codes Sentl documents today), M10 (a live
 snapshot, promoted), R6 (release 0.2.0), R3e re-ordered with claude.ai first, M11 (`compare`, moved
 out of M8). Order: M9, M13 (added 2026-10-29), M10, R6, R3e, M11 when a second snapshot of one subject exists. M15 and R6 done 2026-10-29 (v0.2.0 released).
-Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data. M47 done 2026-12-11. M48 done 2026-12-11, released as 0.15.0. M49 done 2026-12-11.
+Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data. M47 done 2026-12-11. M48 done 2026-12-11, released as 0.15.0. M49 done 2026-12-11. M50 done 2026-12-11.
 Rescoped 2026-12-11: aggregation at any granularity, comparisons against any range, change markers, round reliability and an aggregate read tool were asked of Sentl the same day. The skill keeps what one report needs: M47 loses `--against` and partial buckets, and its record carries no label until M49.
 
 **Decisions of 2026-10-16:** MIT licence, public repository at
@@ -1687,7 +1687,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 **Tasks:**
 - [x] Test: unit — a deck whose compared period has no deck (a long report, or a period rebuilt from history) draws the slide of what changed from the compared period's figures, as it does after an earlier deck. Done by M48.
 - [x] Test: unit — `check` accepts a count of the compared period beside its date ("8 of 25 to 17 October") when the figures file holds it, and refuses it otherwise. Done by M48.
-- [ ] Test: unit — under `continue`, the successor's fact on a matched question applies from the replacement date and the old project's fact before it: each period states the figure true at its dates, and `check` no longer refuses two facts on that question. No hand edit of `study.json`.
+- [x] Test: unit — under `continue`, the successor's fact on a matched question applies from the replacement date and the old project's fact before it: each period states the figure true at its dates, and `check` no longer refuses two facts on that question. No hand edit of `study.json`. Done by M50.
 - [x] Test: unit — a slide's read may give one assistant's count in each period ("Sonar: 49 of 49, against 17 of 25 to 17 October") when the figures file holds both: a comparison on the one assistant asked in both periods is the honest one after a change of assistants, and `check` refused it, leaving only percentages. Done by M48.
 - [ ] REPORT.md, DECK.md, CHANGELOG; full suite green; release.
 
@@ -1856,7 +1856,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - Left open: the first report of a followed snapshot whose runs lie in the report's own bucket has no common cell, because the bucket before holds none of them; `comparison` used to compare it with the snapshot's period.
 - The slide's table shows each headline's `before`, `now` and `effect`, which its label is computed from; a row with no headline keeps the pooled `figures`. The footer and the cover name the bucket.
 
-## M50: Facts have dates, and an answer reporting an old figure as former counts as current 🔄
+## M50: Facts have dates, and an answer reporting an old figure as former counts as current ✅
 
 **Why:** wrong facts were the most actionable findings of 2026-12-10, and the judge scored several of them 4 or 5. `fact_terms` (`insights.py:19-29`) pools a question's facts with no dates. An answer saying the old holder has left counts as stating only the old figure (M43), and under `continue` two facts on one question are refused (M44).
 
@@ -1867,12 +1867,17 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - A `refresh` step in REPORT.md has the agent re-check each fact. It flags a conflict to the operator and never overwrites a fact, because the subject's own page can be the outdated one.
 
 **Tasks:**
-- [ ] Test: unit — an answer reporting the old figure as former counts as current; the facts slide and pages line follow (M43).
-- [ ] Test: unit — a period before `valid_from` states the earlier fact; under `continue` both facts coexist without `check` refusing (M44 task 3).
-- [ ] Test: unit — `fact --conflict` records the conflict and the date and leaves `current` and `outdated` unchanged.
-- [ ] Golden "fact turning wrong" expects the dated shares; REPORT.md, CHANGELOG; full suite green.
+- [x] Test: unit — an answer reporting the old figure as former counts as current; the facts slide and pages line follow (M43).
+- [x] Test: unit — a period before `valid_from` states the earlier fact; under `continue` both facts coexist without `check` refusing (M44 task 3).
+- [x] Test: unit — `fact --conflict` records the conflict and the date and leaves `current` and `outdated` unchanged.
+- [x] Golden "fact turning wrong" expects the dated shares; REPORT.md, CHANGELOG; full suite green.
 
 **Done when:** a fact that changed during the history is read against the figure true at each bucket's dates, and no fact is edited by hand.
+
+**Deviations:**
+- Former phrases follow the market's language, the answers' language, not `report_language`, the deck's.
+- The refresh is REPORT.md step 5, before `period`: the route still ends its steps at `period`. Steps 5 to 7 became 6 to 8.
+- The judge's instructions give a dated fact's days, so Sentl's judge reads each fact with the days it holds.
 
 ## M51: Answers about both the subject and a namesake are counted apart, and the judge's disagreements reach the operator
 

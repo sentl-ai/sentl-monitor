@@ -67,7 +67,7 @@ python3 <skill>/scripts/monitor.py detect --study "$S" --project K --saved "$S/i
   something else. Unattended, run it without `--new-intent`.
 - **Only the schedule or the activation changed** (`schedule weekly → daily`, `paused in Sentl`):
   run the command without `--dry-run`; there is nothing to ask. Every figure of the period stays
-  as it was, and step 5 checks the weeks without a run against the schedule now in force.
+  as it was, and step 6 checks the weeks without a run against the schedule now in force.
 - Exit 2: the saved file is not complete JSON or belongs to another project; save it again.
 
 Skip a project whose entry in `sentl.json` carries `replaced` with series `exclude` and a date on or
@@ -75,7 +75,7 @@ before `D`: no period from that date on reads it.
 
 The detected version is in `history/versions/`. For an adopted project, `study.json` and
 `sentl.json` now follow Sentl's project; a new dimension gets a theme without origins, which
-`deck` asks the operator for (step 6). An edit made after the period's last run shows in the
+`deck` asks the operator for (step 7). An edit made after the period's last run shows in the
 next period, not in this one.
 
 ## 3. Read the runs of the period
@@ -110,7 +110,7 @@ complete by the end of `D`: on 10 March, February with monthly buckets.
   started in that bucket and the four buckets before it. The bucket is the period; the four
   before it are rebuilt from their runs, so the period's record can compare it with the bucket before.
 - **Later periods:** the completed runs started in the bucket, after the last run of the
-  previous entry. The entry is the one the deck's `check` writes (step 6); in a
+  previous entry. The entry is the one the deck's `check` writes (step 7); in a
   folder that holds reports written by versions before 0.8.0 (`reports/<date>.md`), their
   entries stay as they are and count the same way.
 - **Bucket already reported:** when the previous entry covers the latest bucket complete by
@@ -125,7 +125,7 @@ runs ended with no results (`failed`, `stalled`), left out of the period with Se
 runs the listing already shows under the 90% floor, which cost no read, and any status the skill
 has never seen; none of these is on the `Fetch:` line. A listing with no `expected` or `judged` leaves the floor
 to the results. A line starting `Warning` says a listing saved without its `total` may stop before
-the window's start. Keep these for step 7.
+the window's start. Keep these for step 8.
 
 Fetch the runs on the `Record:` line as those on the `Fetch:` line. When the host saves a large
 tool result to a file, take each run one at a time: when its line says it is already saved in `inbox/` (`adopt` saved it), use that file; else
@@ -151,16 +151,51 @@ python3 <skill>/scripts/monitor.py ingest --study "$S" --project K --results "$S
   The next period requests it again.
 - Exit 3: the run is not final yet; it is read at the next invocation.
 - A `failed` or `stalled` run: `ingest` records it in `history/ended.json` with Sentl's error and
-  writes no run file. It stays out of the period, which names it (step 5). Ingesting it again adds
+  writes no run file. It stays out of the period, which names it (step 6). Ingesting it again adds
   nothing.
-- The output lists unmatched responses or a run score that differs: keep it for step 7.
+- The output lists unmatched responses or a run score that differs: keep it for step 8.
 
 ## 4. Models
 
 `list-ai-models`, saved to `$S/inbox/models.json`. It gives each researcher model's public
 name; the deck never shows a model id.
 
-## 5. Period
+## 5. Refresh the facts
+
+A question of `study.json` can hold dated facts (`facts`): a statement read on the subject's own page, that page, the
+day it was read, and the terms that mark an answer current or outdated. Check each one against its page before the
+period, so that the facts slide does not rest on a figure the subject has changed since.
+
+For each question with facts, take the fact that holds today (its `valid_from`, when it has one, on or before today,
+and its `valid_to`, when it has one, on or after today) and read its `source`:
+
+```bash
+python3 <skill>/scripts/monitor.py page --url <source>
+```
+
+- The page states the fact's current term: record the check, with today's date.
+
+  ```bash
+  python3 <skill>/scripts/monitor.py fact --study "$S" --question <key> --verified <today>
+  ```
+
+- The page states something else (another price, another person in charge) or no longer states the fact: record what
+  it states, with the page's address, and keep it for step 8.
+
+  ```bash
+  python3 <skill>/scripts/monitor.py fact --study "$S" --question <key> --conflict "<what the page states>" --source <url>
+  ```
+
+- `page` cannot read the page, or finds almost no text: read it with the host's web tool. When that fails too, record
+  nothing and keep the address for step 8.
+
+Never edit a fact: the subject's own page can be the outdated one, and the operator decides which holds. When the
+operator says the fact has changed, end it with a `valid_to` and add the new fact with a `valid_from` the day after:
+each period then reads the fact that held on the day each run started. `fact` writes only `verified_at` and
+`conflicts`, so the period and the deck read the fact as recorded, and a fact with a conflict shows on the facts slide
+unchanged. `fact` exits 2 when the question has no fact, or when no fact or two hold on the day.
+
+## 6. Period
 
 Periods are counted in UTC: the date `D` covers the runs started up to the end of `D` in UTC,
 and the default date is today's local date.
@@ -176,7 +211,7 @@ line per project names the bucket before the period's and how many cells, an exa
 with a question and its criteria, hold answers in both, or says that none does. It ends with
 one `Health of K` line per project: its completed runs in the period, the runs ended with no
 results that started in it, and, on a daily or weekly schedule, the ISO weeks with no completed
-run (a week still open on `D` is checked by the next period). Keep all of it for step 7; none
+run (a week still open on `D` is checked by the next period). Keep all of it for step 8; none
 of it goes in the deck.
 
 - Exit 2 saying `report_every` is not set: ask the operator whether a report is written weekly
@@ -200,17 +235,17 @@ of it goes in the deck.
   project's questions that stay rows of their own, any text asked under two topics that the topic
   does not settle, and any matched question whose old answers are left out because they were
   judged under other criteria. It also says when a project's design changes and cited domains are not set against
-  the period before, because that period was built under another answer. Keep it for step 7.
+  the period before, because that period was built under another answer. Keep it for step 8.
 - Exit 4: no run of the period has 90% of its answers judged, or the period has no run.
   Tell the operator which runs and the share judged, and stop.
 
-## 6. The deck
+## 7. The deck
 
 Go on into `report/DECK.md` with the same `D`, from its step 1, in this invocation. The deck is
 the only document the route writes, and its PDF the only one printed. `deck` exit 2
 listing fields: the operator has not answered them yet; ask (see `adopt` step 6) and rerun.
 `deck` exit 2 saying the period was built before the replacement was chosen or changed: run step
-5 again with the same `D`, then `deck`.
+6 again with the same `D`, then `deck`.
 
 When the deck passes its `check`, `history/reports.json` records the period with the runs it
 read: the next period starts after them, and its design changes and cited domains are set against this one. The route ends with
@@ -219,10 +254,10 @@ comes after them (DECK.md step 9).
 
 Invoked as `report --quick`, go on into `report/QUICK.md` instead, from its step 1: the quick
 deck reads the same figures and its actions open no page. Its `check` records the period as the deck's does,
-and step 7 below tells the operator what QUICK.md step 6 lists. Unattended, add `--unattended` to
+and step 8 below tells the operator what QUICK.md step 6 lists. Unattended, add `--unattended` to
 its `check` as for the deck.
 
-## 7. Tell the operator, in the chat
+## 8. Tell the operator, in the chat
 
 With what DECK.md step 9 lists: the runs the period covers, and anything the scripts flagged:
 runs not final yet, runs ended with no results and their error, runs under the floor in the
@@ -232,12 +267,13 @@ earlier period exists, each project's `Record` line (the headlines labelled chan
 the `Since the period of` line, runs left out or unavailable, unmatched
 responses, a Sentl run score
 that differs from the one computed, dimensions shown without a figure, and each project's
-`Health` line (step 5). None of this goes in the deck.
+`Health` line (step 6), and each fact whose page states something else, with what the page states and its address,
+or whose page could not be read (step 5). None of this goes in the deck.
 
 ## Redo the latest period of its date
 
 When the latest period must be built again for its own date `D` (a new version of the skill, a fact corrected in
-`study.json`, a run ingested since), run step 5 with the same `D`, then `deck` with it:
+`study.json`, a run ingested since), run step 6 with the same `D`, then `deck` with it:
 
 ```bash
 python3 <skill>/scripts/monitor.py period --study "$S" --date D --models "$S/inbox/models.json"
@@ -279,15 +315,17 @@ choice written here or stop.
    holds the period back: `pending` records `nothing_new` until it completes.
    Otherwise go on with step 2.
 2. Step 2 without `--new-intent`: a reworded question keeps its key.
-3. Step 5: exit 4 means no run of the period has 90% of its answers judged, or the period has
+3. Step 5 runs as written: a page that states something else gets `fact --conflict`, and the route goes
+   on. The fact is never edited.
+4. Step 6: exit 4 means no run of the period has 90% of its answers judged, or the period has
    no run. `period` has recorded `below_floor`; stop and write nothing. A run under 90% judged
    is left out of the period, and a dimension under 80% judged shows its answers without a
    figure; the deck writes what the figures file prints.
-4. Steps 5 and 6, exit 2 for a missing answer of the operator (`report_every`, the answer
+5. Steps 6 and 7, exit 2 for a missing answer of the operator (`report_every`, the answer
    for a project that looks like a replacement, `exclude`, `continue` or `apart`, or a field
    `deck` lists): stop. No outcome is recorded, since no invocation can answer it; the output
    names the field.
-5. Step 6 runs DECK.md steps 1 to 6, with `--unattended` added to every `check` of the deck. A
+6. Step 7 runs DECK.md steps 1 to 6, with `--unattended` added to every `check` of the deck. A
    `check` that fails records the deck as a draft: `last-report.json` says `draft` with the
    problems found. `history/reports.json` holds the period as a draft when the date has no entry
    yet; an entry already there keeps its status and takes the runs this period read. Either way
@@ -295,11 +333,11 @@ choice written here or stop.
    `check` that passes makes the entry final and records `written`. The reader's test
    and the audit (DECK.md steps 7 and 8) are left to the operator, who runs them before sending
    the deck.
-6. Step 7 is the invocation's last output, short and plain: the outcome, the deck's copy to send
+7. Step 8 is the invocation's last output, short and plain: the outcome, the deck's copy to send
    (or the path of the deck left as a draft), that the reader's test and the audit are left to
-   the operator, and the items step 7 lists. Sentl's errors that stop a route (exit 5, exit 6, a
+   the operator, and the items step 8 lists, the facts in conflict with their pages among them. Sentl's errors that stop a route (exit 5, exit 6, a
    tool that fails twice) end the invocation with the message; no outcome is recorded.
-7. Never call a Sentl tool that writes. The invocation needs only `list-organizations`,
+8. Never call a Sentl tool that writes. The invocation needs only `list-organizations`,
    `get-project-tool`, `list-runs-tool`, `get-run-results-tool` and `list-ai-models`.
 
 `history/last-report.json` holds `{at, outcome, detail}` for the latest invocation:

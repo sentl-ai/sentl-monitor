@@ -117,8 +117,14 @@ instructions are empty, and `validate` refuses it first. Put the dated facts in 
 instructions: `{"fact", "source", "date", "current", "outdated"}`, where `current` and
 `outdated` are the terms as answers write them (`period` counts the answers that state each).
 A fact is read from a primary source and dated the day it was read; a statement from an AI
-answer is not a fact. `monitor.py` composes Sentl's `additional_instructions` from the
-instructions and the facts.
+answer is not a fact. A fact that holds only for some days carries `valid_from` and `valid_to`
+(`YYYY-MM-DD`): a price that changes on 1 October is two facts, the old one ending on 30
+September and the new one starting on 1 October, and each run is read against the fact of its
+day. `validate` refuses two facts of a question that hold on a common day. `former` lists phrases,
+as answers write them, that mark the old term as past for this fact ("è in pensione"); those of
+the market's language ("has left", "former", "non è più", "fino a marzo 2026") apply to every fact.
+`monitor.py` composes Sentl's `additional_instructions` from the instructions and the facts, with
+the days of a fact that has them.
 
 Copy the subject's places and namesakes from `brief.md` into `subject.places` and
 `subject.namesakes`, and the aliases it marks as former names into `subject.former`. Do not write the namesakes into the rubrics: on a question naming the

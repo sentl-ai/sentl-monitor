@@ -228,6 +228,7 @@ share a label with a source to watch (exit 2).
            "rubric": {"1": "...", "2": "...", "3": "...", "4": "...", "5": "..."},
            "instructions": "...",
            "facts": [{"fact": "...", "source": "https://avenello.example/...", "date": "2026-10-01",
+                      "valid_from": "2026-10-01", "verified_at": "2026-12-11",
                       "current": ["2,10 €"], "outdated": ["1,90 €"]}],
            "lineage": [{"version": 1, "change": "created"}]}
         ]}
@@ -268,7 +269,14 @@ share a label with a source to watch (exit 2).
 - Sentl's `additional_instructions` is composed from `instructions` and the dated `facts`. Sentl refuses an empty one
   (`invalid_argument`, "field is required", seen live on 2026-11-07), so `validate` refuses a question with neither.
 - A fact may carry `current` and `outdated` terms, as answers write them; `period` counts the
-  answers stating each (§Insights). A foil may carry `domains`, the sites it owns; a cited page
+  answers stating each (§Insights).
+- A fact may carry `valid_from` and `valid_to` (UTC days, `YYYY-MM-DD`, both included), the days it holds; a fact with
+  neither holds always. `validate` refuses a `valid_from` after its `valid_to`, and two facts of one question that hold
+  on a common day; `period` refuses a day that is not a date. `former` lists the fact's own phrases that mark an
+  outdated term as past, added to those of the market's language (§Insights). `verified_at` is the day the agent last
+  found the fact stated on its source page, and `conflicts` lists `{date, text, source}`, what a page stated against
+  it. `monitor.py fact` writes these two and nothing else, and neither is part of the criteria: the judge's
+  instructions, `revise` and the figures ignore them. A foil may carry `domains`, the sites it owns; a cited page
   on one of them, or on a subdomain, is the foil's.
 - `subject.places` (optional) lists where the subject is: its towns, regions, sites. `subject.namesakes`
   (optional) lists other organisations sharing the subject's name, each a `label` (unique) and at least one
@@ -499,7 +507,7 @@ Each cell also carries `readings` (the distinct readings among the answers given
 `authors` (answers citing owned, a foil's and third-party pages, each out of `with_sources`,
 and `foil_pages`, the foil pages most cited). A question's scope may carry `facts` (the terms;
 per cell `given`, `stating`, `current_only`, `outdated_only`, `both`, `current_share`, for all
-assistants, `by_model` and per run in `runs`), `group_sources` (per group, `outdated`, `current`,
+assistants, `by_model` and per run in `runs`; `held` when a fact has days: each fact read, its days and its runs), `group_sources` (per group, `outdated`, `current`,
 `low` or `high`, up to five domains, each with `citing`, `answers` and `share` in the group and
 the same under `other` for the opposite group), `presence_runs` (per run `named` of
 `given`, for a question naming no brand), `namesake_answers` (`run_id`, `response_id` and the `namesake`
@@ -852,14 +860,17 @@ already in the study, are worded as the other's, `adopt` asks at once and the op
    against coverage. A run whose results come back as a server error goes to
    `history/unavailable.json`. A run on the `Record:` line is fetched the same way, and `ingest`
    records it in `history/ended.json` and writes no run file.
-4. `monitor.py period` builds the period: the runs of the latest calendar bucket complete by the
+4. The agent reads each fact that holds today on its source page (`monitor.py page`). `monitor.py fact --verified`
+   records the day the page stated it; `fact --conflict --source` records what a page states against it, which the
+   agent tells the operator. Neither changes the fact, its terms or its days.
+5. `monitor.py period` builds the period: the runs of the latest calendar bucket complete by the
    date, pooled; on the first period, the four buckets before it rebuilt as well (see Periods). It
    computes the cells, the record of the bucket against the bucket before with each headline
    labelled (§What counts as a change), the design changes and cited domains since the period
    before, and writes
    `history/periods/<date>.json` and `history/material/<date>.md`. It refuses a study without
    `report_every`, and a date whose latest complete bucket an earlier report covers.
-5. The route goes on into the deck, `report/DECK.md`, with the same date (§The deck): `monitor.py deck`
+6. The route goes on into the deck, `report/DECK.md`, with the same date (§The deck): `monitor.py deck`
    writes the figures file and the text to fill, the agent writes `reports/<date>.deck.json`, and
    `monitor.py check` on it records the period in `history/reports.json` with status `final` and
    `last-report.json` says `written`. Fail, when unattended (`check --unattended`): the period is
@@ -868,8 +879,8 @@ already in the study, are worded as the other's, `adopt` asks at once and the op
    passes makes it `final`. `period` records `below_floor` in
    `last-report.json` when it ends with exit 4. `monitor.py pdf` prints the deck and its copy
    to send. No long report is written.
-6. In the chat, never in the deck: the runs covered, runs left out, unmatched responses,
-   versions detected, facts older than 90 days.
+7. In the chat, never in the deck: the runs covered, runs left out, unmatched responses,
+   versions detected, facts older than 90 days, facts whose page states something else.
 
 ### `compare <folder> <folder>`
 
@@ -1198,7 +1209,9 @@ continues into (`exclude` of several projects into one successor is allowed).
   none), has OLD's answers to it left out, as `latest_criteria` leaves out a project's own runs
   judged under earlier criteria, and `period` tells the operator. A matched question holds the
   facts of both projects (`common.studied`), OLD's first; a fact both record, the same `fact` text,
-  is NEW's record. The period lists the pairing in `continued`. Where the assistants of OLD's runs
+  is NEW's record. When each records a fact the other lacks, OLD's holds up to the day before the replacement date and
+  NEW's from that date, each within its own days, so a run is read against the fact of its own project's time and no
+  fact is removed from `study.json`. The period lists the pairing in `continued`. Where the assistants of OLD's runs
   and NEW's differ and this period, or the one it is compared with, holds OLD's runs, the deck's
   method slide says from which date the questions are put to which assistants and to which before,
   and the quick deck says it in its method line; the sentence ends by saying the answers are
@@ -1293,6 +1306,15 @@ the deck's writer reads.
   "800-123-456", never by a longer number. Answers are counted as stating a current term only, an outdated term only,
   both, or neither; the current share is the answers stating a current term out of those
   stating any.
+- **The fact of a run's day.** Each run is read against the facts of the question that held on the day it started, in
+  UTC (`valid_from`, `valid_to`): in a bucket a fact starts inside, the runs before its `valid_from` are read against
+  the fact before it, so each bucket's share is measured against what was true on its runs' days. The scope's
+  `facts.held` lists each fact read, with its days and its runs, when one has days; the material prints it.
+- **An old term stated as past.** An outdated term stated only in sentences that also hold a phrase marking it as past
+  counts as stating the current fact: "Mark Ross has left the company", "l'ex direttore Mario Rossi", "fino a settembre
+  2026 costava 1,90 €". The phrases are those of the market's language (`i18n.FORMER`; every language's when it has
+  none) and the fact's `former`. A plain past tense ("costava 1,90 €") is not one, since an answer uses it for a
+  figure it still gives. Sentences are split as for namesakes.
 - **Sources behind a fact or a score.** Four groups of a question's answers: those stating
   only an outdated term, those stating a current one, those scored 1–2 and those scored 4–5.
   Each group lists the five domains cited by most of its answers, ties broken by domain name,
@@ -1434,8 +1456,9 @@ the sentence speaks of. A bare name ties a count only through brackets or a page
 What a count of a word in the answers says, and a count written in words, stay with the reader and the audit.
 A count in a slide's text on as many answers as a row its chart draws must be one that chart draws: "all 14" beside a row
 drawn at 8 of 14 was accepted because 14 of 14 was a figure elsewhere in the period. A facts row counts the answers stating
-any fact of its question, so a question holding two facts is refused: the row could be drawn as carried on a claim no
-answer states.
+any fact of its question that held on their runs' days, so a question holding two facts on one of those days is refused:
+the row could be drawn as carried on a claim no answer states. Two facts whose days do not overlap pass, and the row
+names each fact that held on its answers' days.
 It keeps the reader in mind where a rule can: a figure over a chart must be on that chart; a title holds at most two figures;
 the first slides repeat a figure at most twice; a presence figure comes with a competitor, and a subject among the first two
 is not played down; words of the study, project names and a topic as the subject of a sentence are refused; "none" and "all"

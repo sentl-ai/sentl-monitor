@@ -33,7 +33,7 @@ assistant, for example `sentl-monitor adopt Avenello` or `sentl-monitor report`.
 
 The routes run `monitor.py`, the skill's command-line script. Besides the steps of the
 routes, it has `demand` (Google suggestions, search volumes and their summary, for `brief`), `validate`,
-`review` and `revise` (the checks, the review and the question lineage of `design`), `replace` (records that a project replaced another and whether the old one leaves the study or its series goes on, or that the two are separate series, [below](#a-project-replaced-by-another)), `payload` and `bind` (the arguments `setup` sends to Sentl, printed and never sent, and the ids it records from Sentl's response), `resume` and `close` (the step a `snapshot` folder is at, and the record of whether the snapshot was kept, archived or deleted), `pdf` (the deck as a PDF, and the copy to send; `pdf --quick` and `deck --quick` for the quick deck), `page` (what a page the answers cite holds), `doctor` (checks Python and the study folder), `--version`, `runs` (lists the
+`review` and `revise` (the checks, the review and the question lineage of `design`), `replace` (records that a project replaced another and whether the old one leaves the study or its series goes on, or that the two are separate series, [below](#a-project-replaced-by-another)), `payload` and `bind` (the arguments `setup` sends to Sentl, printed and never sent, and the ids it records from Sentl's response), `resume` and `close` (the step a `snapshot` folder is at, and the record of whether the snapshot was kept, archived or deleted), `pdf` (the deck as a PDF, and the copy to send; `pdf --quick` and `deck --quick` for the quick deck), `page` (what a page the answers cite holds), `fact` (records that a fact's page still states it, or what the page states against it), `doctor` (checks Python and the study folder), `--version`, `runs` (lists the
 runs a period needs), `pending` (says whether an unattended `report` has a new run) and `pack` and `unpack`, which carry a study between conversations on a
 host that deletes its files when the conversation ends.
 
@@ -256,7 +256,11 @@ python3 ~/.claude/skills/sentl-monitor/scripts/monitor.py pdf --study avenello-s
 ```
 
 `runs` lists the runs to fetch, `ingest` stores each one, and `period` computes the figures of the
-week and of the week before. `deck` places each question in a block and writes the figures file the
+week and of the week before. Before `period`, the assistant reads the page each fact in `study.json` was taken from:
+`fact --verified` records the day the page still stated it, and `fact --conflict` records what it states instead, which
+the assistant tells you. It never changes a fact; when the figure has changed, you end the old fact with a `valid_to` and
+start the new one with a `valid_from`, and each run is read against the fact of its day.
+`deck` places each question in a block and writes the figures file the
 assistant reads; the assistant writes the text of the slides, from the answers and the figures, in
 `reports/2026-10-14.deck.json`. `check` verifies it: every excerpt is verbatim, every figure is the
 period's, every count beside a site or an assistant is that name's, every text fits its slide, and no

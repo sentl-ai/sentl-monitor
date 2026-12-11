@@ -196,18 +196,27 @@ class Study:
                    {"at": now_iso(), "outcome": outcome, "detail": " ".join(detail.split())})
 
 
-def merged_facts(old, new):
+def merged_facts(old, new, date=None):
     """The facts of question `new` and, before them, those of the question `old` whose series it carries on
-    (`continue`): a fact both record, the same `fact` text, is `new`'s record."""
-    mine = new.get("facts") or []
+    (`continue`) from `date`: a fact both record, the same `fact` text, is `new`'s record. When each records a fact the
+    other lacks, `old`'s holds up to the day before `date` and `new`'s from `date`, each within its own days; a fact
+    left with no day is dropped. Copies: study.json is not changed."""
+    mine, shared = new.get("facts") or [], {match_key(f.get("fact")) for f in old.get("facts") or []}
     texts = {match_key(f.get("fact")) for f in mine}
-    return [f for f in old.get("facts") or [] if match_key(f.get("fact")) not in texts] + mine
+    theirs = [f for f in old.get("facts") or [] if match_key(f.get("fact")) not in texts]
+    if not date or not theirs or all(match_key(f.get("fact")) in shared for f in mine):
+        return theirs + mine
+    before = (dt.date.fromisoformat(date) - dt.timedelta(days=1)).isoformat()
+    ended = [{**f, "valid_to": min(f.get("valid_to") or before, before)} for f in theirs]
+    started = [f if match_key(f.get("fact")) in shared else {**f, "valid_from": max(f.get("valid_from") or date, date)}
+               for f in mine]
+    return [f for f in ended + started if (f.get("valid_from") or "") <= (f.get("valid_to") or "9999-12-31")]
 
 
 def studied(study, key, carried=()):
     """{question key: its fields in study.json} of project `key` and of the projects whose series it carries on,
     `carried` [(project key, {its question key: `key`'s question key})]: a question of `key` matched to one of theirs
-    holds their facts too (`merged_facts`)."""
+    holds their facts too (`merged_facts`, from the day each was replaced)."""
     projects = {p["key"]: p for p in study["projects"]}
 
     def questions(k):
@@ -218,9 +227,10 @@ def studied(study, key, carried=()):
     out.update(own)
     for k, renamed in carried:
         theirs = questions(k)
+        date = ((projects.get(k) or {}).get("replaced") or {}).get("date")
         for o, n in renamed.items():
             if o in theirs and n in own and (theirs[o].get("facts") or own[n].get("facts")):
-                out[n] = {**own[n], "facts": merged_facts(theirs[o], own[n])}
+                out[n] = {**own[n], "facts": merged_facts(theirs[o], own[n], date)}
     return out
 
 

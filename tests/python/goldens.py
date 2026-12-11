@@ -203,14 +203,16 @@ class FactTurningWrong(Case):
         return out
 
     def study(self, study):
+        # The fact holds from the first day of 2026, as it says: every run is read against it.
         price = study["projects"][0]["dimensions"][1]["questions"][0]
-        price["facts"] = [copy.deepcopy(PRICE_FACT)]
+        price["facts"] = [{**copy.deepcopy(PRICE_FACT), "valid_from": "2026-01-01"}]
 
     def paths(self, date):
         # The share of answers stating the current price falls and is labelled changed; the scores do not move. The first
         # period holds four runs, under the five an episode needs before it, so no episode opens at week 7 and none is
-        # listed.
-        return [*super().paths(date), question("prezzo", "prezzo-1", "facts.total"), "record.brand.figures.project.current"]
+        # listed. `facts.held` names the fact each run was read against.
+        return [*super().paths(date), question("prezzo", "prezzo-1", "facts.total"),
+                question("prezzo", "prezzo-1", "facts.held"), "record.brand.figures.project.current"]
 
 
 class NamesakeRising(Case):

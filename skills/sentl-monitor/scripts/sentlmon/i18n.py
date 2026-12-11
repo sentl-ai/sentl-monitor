@@ -544,3 +544,26 @@ THIRD_PERSON = {
     "it": r"\b(?:utenti|utente|clienti|cliente|consumatori|acquirenti|abbonati)\b(?: [\w'-]+){0,3}? "
           r"(?:dicono|dice|hanno detto|segnalano|segnala|lamentano|lamenta|riferiscono|raccontano|non)\b",
 }
+
+
+# Phrases that mark an outdated term as past in the sentence that states it ("Mark Ross has left the company", "l'ex
+# direttore Mario Rossi"), matched on the folded answer: the answer then states the current fact. A fact may add its own
+# (`former`). Plain past tenses ("costava 1,90 €") are left out, since an answer uses them for a price it still gives.
+MONTHS_EN = r"(?:january|february|march|april|may|june|july|august|september|october|november|december)"
+MONTHS_IT = r"(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)"
+FORMER = {
+    "en": [
+        r"\b(?:has|had|have) (?:since |already )?(?:left|stepped down|departed|moved on)\b",
+        r"\bleft (?:the (?:company|firm|business|group|role|post|position|board)|in \d{4})\b",
+        r"\bformer(?:ly)?\b", r"\bex\b", r"\bpreviously\b", r"\bno longer\b", r"\bused to\b", r"\bin the past\b",
+        r"\buntil (?:(?:early|late|mid) )?(?:\d{1,2} )?(?:" + MONTHS_EN + r" )?(?:\d{1,2}, )?\d{4}\b",
+        r"\b(?:was|were|has been|have been|had been) (?:replaced|succeeded)\b", r"\bsucceeded by\b",
+    ],
+    "it": [
+        r"\bnon (?:(?:e|sono|era|erano|ricopre|guida|dirige|lavora|costa|costano) )?piu\b",
+        r"\bin precedenza\b", r"\bprecedentemente\b", r"\bin passato\b", r"\bun tempo\b", r"\bex\b",
+        r"\b(?:ha|hanno|aveva|avevano) lasciato\b", r"\bsi (?:e|sono) dimess[oaie]\b", r"\bsostituit[oaie] da\b",
+        r"\bfino (?:al|a|alla|all') ?(?:\d{1,2}°? )?(?:" + MONTHS_IT + r" )?\d{4}\b",
+        r"\bprima (?:era|erano|costava|costavano|guidava|dirigeva)\b",
+    ],
+}

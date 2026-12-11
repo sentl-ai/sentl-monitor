@@ -14,6 +14,7 @@ from .replace import applied, changed_since, left_out, pair_question, record, un
 from .ingest import resettle
 from . import labels
 from .since import changes as since_changes
+from .facts import READ, held, holds, run_day, unreadable
 from .insights import (EPS, TOP_SOURCES, classify, episodes, fact_cell, fact_terms, page_of, readings, reset,
                        says_missing, top_sources)
 
@@ -466,18 +467,30 @@ def _question_insights(scope, rs, runs, models, study_question, text, reader, la
     """Fact currency, the sources behind a fact or a score, presence by run on a question
     naming no brand, and the answers that found no evidence, added to a question's scope."""
     given = [r for r in rs if r["answer"] is not None]
-    terms = fact_terms(study_question or {})
     by_run = [(run, [r for r in rs if r["run"] == run["run_id"]]) for run in runs]
     by_run = [(run, mine) for run, mine in by_run if mine]
+    # Each run is read against the facts that held on the day it started.
+    question = study_question or {}
+    day = {run["run_id"]: run_day(run) for run, _ in by_run}
+    read = {d: fact_terms(question, d, lang) for d in set(day.values())}
+
+    def terms(r):
+        return read.get(day.get(r["run"]))
     groups = {}
-    if terms:
+    if any(read.values()):
+        facts = [(f, [run["run_id"] for run, _ in by_run if holds(f, day[run["run_id"]])]) for f in held(question)]
+        facts = [(f, ids) for f, ids in facts if ids]
+        shown = fact_terms({"facts": [f for f, _ in facts]})
         scope["facts"] = {
-            "terms": terms, "total": fact_cell(rs, terms),
+            "terms": {k: shown[k] for k in ("current", "outdated")}, "total": fact_cell(rs, terms),
             "by_model": {m: fact_cell([r for r in rs if r["model"] == m], terms) for m in models},
             "runs": [{"run_id": run["run_id"], "date": run["started_at"][:10], "total": fact_cell(mine, terms),
                       "by_model": {m: fact_cell([r for r in mine if r["model"] == m], terms) for m in models}}
                      for run, mine in by_run]}
-        kinds = [(classify(r["answer"], terms), r) for r in given]
+        if any(f.get(k) for f, _ in facts for k in READ):
+            scope["facts"]["held"] = [{"fact": f.get("fact"), **{k: f[k] for k in READ if f.get(k)}, "runs": ids}
+                                      for f, ids in facts]
+        kinds = [(classify(r["answer"], terms(r)), r) for r in given if terms(r)]
         groups["outdated"] = [_domains(r) for k, r in kinds if k == "outdated_only"]
         groups["current"] = [_domains(r) for k, r in kinds if k in ("current_only", "both")]
     groups["low"] = [_domains(r) for r in given if r["score"] is not None and r["score"] <= 2]
@@ -766,7 +779,8 @@ def _cell_rows(runs, asked, criteria, reader, terms):
     """The cell table of a bucket's `runs`: one cell per exact model id, question and criteria (`criteria(run, q)`, the
     hash the answers were judged under), each with one row per run, the rounds of the run pooled: the answers given, the
     answers judged and their mean, the answers naming the subject, those scored 4 or 5, and, on a question with facts
-    (`terms`), the answers stating a term and those stating a current one. Only the questions `asked` count."""
+    holding on the run's day (`terms(q, run)`), the answers stating a term and those stating a current one. Only the
+    questions `asked` count."""
     cells = {}
     for run in runs:
         groups = defaultdict(list)
@@ -779,8 +793,9 @@ def _cell_rows(runs, asked, criteria, reader, terms):
             row = {"run": run["run_id"], "answers": len(given), "judged": len(scores), "mean": mean(scores),
                    "present": sum(reader.position(r["answer"]) is not None for r in given),
                    "favourable": sum(s >= 4 for s in scores)}
-            if terms.get(q):
-                facts = fact_cell(rs, terms[q])
+            found = terms(q, run)
+            if found:
+                facts = fact_cell(rs, found)
                 row.update(stating=facts["stating"], current=facts["current_only"] + facts["both"])
             cells.setdefault((model, q, criteria(run, q)), []).append(row)
     return [{"model": m, "question": q, "criteria": c, "runs": rows}
@@ -792,6 +807,7 @@ def _cells_of(study, period, chosen, versions, folds, reader):
     `_period` reads them: a replaced project's runs under its successor's keys, each answer under the criteria its own
     project judged it with."""
     matched = _resolved(folds, chosen, versions, study)
+    lang = (study.get("market") or {}).get("language")
     written = {q["key"]: criteria_hash(q.get("rubric"), q.get("instructions"))
                for p in study["projects"] for d in p["dimensions"] for q in d["questions"]}
     hashes = {k: {v["version"]: {q["key"]: q.get("criteria_hash") for d in v["dimensions"] for q in d["questions"]}
@@ -808,7 +824,13 @@ def _cells_of(study, period, chosen, versions, folds, reader):
             asked_as = back.get(own, {}).get(q, q)
             first = versions[own][0]["version"] if versions[own] else None
             return hashes[own].get(judged_under(run, q, first), {}).get(asked_as) or written.get(asked_as)
-        terms = {q: fact_terms(fields.get(q) or {}) for q in asked}
+        read = {}
+
+        def terms(q, run, fields=fields, read=read):
+            at = (q, run_day(run))
+            if at not in read:
+                read[at] = fact_terms(fields.get(q) or {}, at[1], lang)
+            return read[at]
         out[key] = _cell_rows(_pooled(chosen, key, matched), asked, criteria, reader, terms)
     return out
 
@@ -959,6 +981,9 @@ def build(root, date, models_file=None):
     folder = Study(root)
     study = folder.study
     require_language(study)
+    wrong = unreadable(study)
+    if wrong:
+        raise Refused("study.json holds facts a period cannot read:\n  " + "\n  ".join(wrong))
     snapshot = study.get("kind") == "snapshot"
     if not snapshot:
         cadence(study)
@@ -1260,18 +1285,20 @@ def _require_choice(study, root):
 
 
 def _answers_to(runs, question, models=None, about=None):
-    """The answers to a question in `runs`; with `about`, a question scope's `namesake_answers`, each answer about a
-    namesake carries its label as `namesake`."""
+    """The answers to a question in `runs`, each with the `day` its run started (`facts.run_day`); with `about`, a
+    question scope's `namesake_answers`, each answer about a namesake carries its label as `namesake`."""
     marked = {(a["run_id"], a["response_id"]): a["namesake"] for a in about or ()}
-    return [{**r, "namesake": marked[run["run_id"], r["response_id"]]} if (run["run_id"], r["response_id"]) in marked else r
-            for run, gone in runs if question not in gone for r in run["responses"]
+    return [{**r, "day": day, **({"namesake": marked[run["run_id"], r["response_id"]]}
+                                 if (run["run_id"], r["response_id"]) in marked else {})}
+            for run, gone in runs if question not in gone for day in [run_day(run)] for r in run["responses"]
             if r["question"] == question and r["match"] != "unmatched" and (models is None or r["model"] in models)]
 
 
 def _add_episodes(study, period, earlier, now, versions):
     """Episodes of each question's mean and of its facts' current share, run by run, on the
     assistants every run of the series has, and leaving out the earlier runs judged under
-    other criteria for the question."""
+    other criteria for the question. Each run's share is read against the facts that held on its day."""
+    lang = (study.get("market") or {}).get("language")
     for proj in study["projects"]:
         key = proj["key"]
         block = period["projects"].get(key)
@@ -1288,7 +1315,7 @@ def _add_episodes(study, period, earlier, now, versions):
             return hashes.get(judged_under(run, q, first), {}).get(q)
         for dim in block["dimensions"].values():
             for q, scope in dim["questions"].items():
-                terms = fact_terms(fields.get(q) or {})
+                question = fields.get(q) or {}
                 now_hash = hashes.get(latest, {}).get(q)
                 # A run of a replaced project carries that project's criteria, which this one's versions do not hold.
                 before = [(run, gone) for run, gone in earlier[key]
@@ -1300,6 +1327,7 @@ def _add_episodes(study, period, earlier, now, versions):
                     out = []
                     for run, gone in runs:
                         rs = [] if q in gone else _answers_to([(run, ())], q, models)
+                        terms = fact_terms(question, run_day(run), lang)
                         share = fact_cell(rs, terms)["current_share"] if terms else None
                         out.append((run["started_at"], (mean([r["score"] for r in rs]), share)))
                     return out
@@ -1383,6 +1411,11 @@ def _fact_line(c):
             f"a current term {_share(c['current_only'] + c['both'], s)}")
 
 
+def _fact_days(entry):
+    start, end = entry.get("valid_from"), entry.get("valid_to")
+    return f"from {start} to {end}" if start and end else f"from {start}" if start else f"to {end}" if end else "always"
+
+
 GROUPS = {"outdated": "answers stating only an outdated term", "current": "answers stating a current term",
           "low": "answers scored 1-2", "high": "answers scored 4-5"}
 OPPOSITE = {"outdated": "current", "current": "outdated", "low": "high", "high": "low"}
@@ -1398,8 +1431,12 @@ def _question_lines(scope, name, lang):
         terms = facts["terms"]
         out += ["", "##### Fact currency", "",
                 "Current terms: " + (", ".join(f"«{t}»" for t in terms["current"]) or "none")
-                + "; outdated terms: " + (", ".join(f"«{t}»" for t in terms["outdated"]) or "none") + ".",
-                f"All assistants: {_fact_line(facts['total'])}"]
+                + "; outdated terms: " + (", ".join(f"«{t}»" for t in terms["outdated"]) or "none") + "."]
+        if facts.get("held"):
+            out.append("Facts read, each on the runs started on its days: " + "; ".join(
+                f"«{h['fact']}» ({_fact_days(h)}) on {len(h['runs'])} run{'s' if len(h['runs']) != 1 else ''}"
+                for h in facts["held"]) + ".")
+        out.append(f"All assistants: {_fact_line(facts['total'])}")
         out += [f"- {name(m)}: {_fact_line(c)}" for m, c in facts["by_model"].items() if c["given"]]
         out.append("By run, all assistants then each:")
 

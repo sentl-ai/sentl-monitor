@@ -10,6 +10,7 @@
       "record.brand.screen.mean.0": {"model": "acme/chat-large", "question": "prezzo-1", "criteria": "criteria-1", "before": 3.0, "now": 3.0, "effect": 0.0, "low": null, "high": null, "runs": {"before": 2, "now": 4}},
       "design_changes": [],
       "projects.brand.dimensions.prezzo.questions.prezzo-1.facts.total": {"given": 8, "stating": 8, "current_only": 8, "outdated_only": 0, "both": 0, "current_share": 1.0},
+      "projects.brand.dimensions.prezzo.questions.prezzo-1.facts.held": [{"fact": "Il prezzo al litro è 2,10 € dal 2026", "valid_from": "2026-01-01", "runs": [9103, 9104, 9105, 9106]}],
       "record.brand.figures.project.current": {"before": 1.0, "now": 1.0, "delta": 0.0, "cells": 2}
     },
     "2026-12-31": {
@@ -20,6 +21,7 @@
       "record.brand.screen.mean.0": {"model": "orbit/reason-pro", "question": "salute-2", "criteria": "criteria-2", "before": 3.0, "now": 3.2, "effect": 0.2, "low": -1.6262767257, "high": 2.0262767257, "runs": {"before": 4, "now": 5}},
       "design_changes": [],
       "projects.brand.dimensions.prezzo.questions.prezzo-1.facts.total": {"given": 10, "stating": 10, "current_only": 5, "outdated_only": 5, "both": 0, "current_share": 0.5},
+      "projects.brand.dimensions.prezzo.questions.prezzo-1.facts.held": [{"fact": "Il prezzo al litro è 2,10 € dal 2026", "valid_from": "2026-01-01", "runs": [9107, 9108, 9109, 9110, 9111]}],
       "record.brand.figures.project.current": {"before": 1.0, "now": 0.5, "delta": -0.5, "cells": 2}
     }
   }

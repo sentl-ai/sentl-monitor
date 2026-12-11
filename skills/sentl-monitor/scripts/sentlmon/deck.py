@@ -28,6 +28,7 @@ from .common import (MONTHS, REDIRECT_HOSTS, Refused, Study, first_mention, fmt_
                      is_owned, load_json, match_key, measured, parse_time, passed_deck, require_language,
                      round_half_up, snapshot_parts, span, theme_dimensions, write_json, write_text)
 from .i18n import DECK, fill, join
+from .facts import held
 from .insights import TOP_SOURCES, classify, fact_terms, tight
 from .insights import page_of as cited_page
 from .period import METRICS, Reader, _answers_to, _authors, _pooled_ids, _runs_of
@@ -421,12 +422,14 @@ def _fact_name(question):
     return "; ".join(parts)
 
 
-def _sites_by_term(question, responses):
-    """The pages cited by the answers carrying the old term, and by those carrying today's. A page, because a site usually
-    feeds both kinds of answer: only a page says where the old term comes from."""
-    terms, sites = fact_terms(question), {"old": Counter(), "new": Counter()}
+def _sites_by_term(question, responses, lang=None):
+    """The pages cited by the answers carrying the old term, and by those carrying today's, each answer read against the
+    facts that held on its run's day. A page, because a site usually feeds both kinds of answer: only a page says where
+    the old term comes from."""
+    sites = {"old": Counter(), "new": Counter()}
     for r in responses:
-        kind = classify(r["answer"], terms)
+        terms = fact_terms(question, r.get("day"), lang)
+        kind = classify(r["answer"], terms) if terms else None
         if kind:
             sites["old" if kind == "outdated_only" else "new"].update(filter(None, map(cited_page, r["sources"])))
     return sites
@@ -448,15 +451,19 @@ def _pages_shown(row):
     return [p for pages in (row.get("telling") or {}).values() for p in pages[:SITES_SHOWN]]
 
 
-def _fact_row(project, dimension, question, scope, responses=()):
+def _fact_row(project, dimension, question, scope, responses=(), lang=None):
+    """A question's row of the facts chart. It names the facts that held on its answers' days, and `claims` is the most
+    facts that held on one of those days."""
     c = scope["facts"]["total"]
     total = scope["total"]
-    last = (question.get("facts") or [{}])[-1]
+    days = sorted({r["day"] for r in responses if r.get("day")})
+    shown = [f for f in held(question) if any(held({"facts": [f]}, d) for d in days)] if days else held(question)
+    last = (shown or [{}])[-1]
     return {"project": project, "dimension": dimension, "key": question["key"], "label": question["text"],
-            "fact": _fact_name(question), "source": last.get("source"), "date": last.get("date"), "given": c["given"],
+            "fact": _fact_name({"facts": shown}), "source": last.get("source"), "date": last.get("date"), "given": c["given"],
             "current": c["current_only"] + c["both"], "both": c["both"], "outdated": c["outdated_only"], "silent": c["given"] - c["stating"],
-            "judged": total["judged"], "bands": _subject_bands(total), "sites": _sites_by_term(question, responses),
-            "claims": len(question.get("facts") or []), "terms": fact_terms(question)}
+            "judged": total["judged"], "bands": _subject_bands(total), "sites": _sites_by_term(question, responses, lang),
+            "claims": max((len(held(question, d)) for d in days), default=len(shown)), "question": question, "lang": lang}
 
 
 def _by_fact(questions, same_audience):
@@ -694,7 +701,7 @@ def build_model(folder, study, period, doc=None):
     names = period.get("names") or {}
     narrative = study.get("narrative") or {}
     blocks = {b: {"rows": [], "questions": [], "placed": [], "responses": []} for b in BLOCKS}
-    answers_of = {}
+    answers_of, lang = {}, (study.get("market") or {}).get("language")
     method, cache, replaced, models, counted, by_block = [], {}, [], [], {}, Counter()
 
     def run_of(key, run_id):
@@ -730,7 +737,8 @@ def build_model(folder, study, period, doc=None):
                 answers_of[q["key"]] = _answers_to(runs, q["key"], about=scope.get("namesake_answers"))
                 blocks[block]["responses"] += [r for r in answers_of[q["key"]] if reach or r["score"] is not None]
                 if facts and (block == "description" or facts["total"]["stating"]):
-                    blocks["facts"]["questions"].append(_fact_row(name, d["name"], q, scope, _answers_to(runs, q["key"])))
+                    blocks["facts"]["questions"].append(_fact_row(name, d["name"], q, scope, _answers_to(runs, q["key"]),
+                                                                  lang))
             for b in ("reach", "description"):
                 if here[b]:
                     blocks[b]["rows"].append(_row(name, d["name"], d["name"], here[b], reader))
@@ -1734,7 +1742,7 @@ def _quotable(study):
     """The texts a «» may hold without being read as figures: questions and fact terms."""
     found = {tight(match_key(q["text"])) for p in study["projects"] for d in p["dimensions"] for q in d["questions"]}
     terms = (fact_terms(q) or {} for p in study["projects"] for d in p["dimensions"] for q in d["questions"])
-    return found | {tight(match_key(t)) for term in terms for ts in term.values() for t in ts}
+    return found | {tight(match_key(t)) for term in terms for kind in ("current", "outdated") for t in term.get(kind, ())}
 
 
 def _allowed_figures(m, period):
@@ -2070,8 +2078,9 @@ def _beside(part, start, end, names):
 def _one_fact(m):
     """A facts row counts the answers stating any fact its question holds: with two, a row drawn as carried can rest on a
     claim no answer states."""
-    return [f"the question «{q['label']}» holds {q['claims']} facts in study.json, and its facts row counts the answers stating "
-            "any of them: keep one fact on the question" for q in m["blocks"]["facts"]["questions"] if q.get("claims", 1) > 1]
+    return [f"the question «{q['label']}» holds {q['claims']} facts in study.json on the same days, and its facts row counts "
+            "the answers stating any of them: keep one fact on the question, or give each a valid_from and a valid_to "
+            "that do not overlap" for q in m["blocks"]["facts"]["questions"] if q.get("claims", 1) > 1]
 
 
 def _drawn_pairs(key, rows):
@@ -2593,9 +2602,9 @@ def _stated(excerpt, m):
     """Which figure the answer an excerpt comes from states: "current", "both", "outdated" or "silent", as the facts
     chart counts it; None for an answer to no facts question. The reader of a facts slide asks that, not how it was rated."""
     pieces, asked = _pieces(excerpt.get("text") or ""), match_key(excerpt.get("question") or "")
-    kinds = Counter(classify(r["answer"], q["terms"]) for q in m["blocks"]["facts"]["questions"]
-                    if q.get("terms") and match_key(q["label"]) == asked
-                    for r in m["answers_of"].get(q["key"]) or [] if r["answer"] and _quoted_in(pieces, [_plain(r["answer"])]))
+    kinds = Counter(classify(r["answer"], terms) for q in m["blocks"]["facts"]["questions"] if match_key(q["label"]) == asked
+                    for r in m["answers_of"].get(q["key"]) or [] if r["answer"] and _quoted_in(pieces, [_plain(r["answer"])])
+                    for terms in [fact_terms(q["question"], r.get("day"), q.get("lang"))] if terms)
     if not kinds:
         return None
     return {"current_only": "current", "both": "both", "outdated_only": "outdated", None: "silent"}[kinds.most_common(1)[0][0]]

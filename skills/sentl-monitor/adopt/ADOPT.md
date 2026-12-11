@@ -143,7 +143,10 @@ the deck as written, so they are written in the deck's language:
   `study.json`, each `{"fact", "source", "date", "current": [...], "outdated": [...]}`, the
   terms written as answers write them ("2,10 €", "1,90 €"). Propose them from the judge
   instructions and ask the operator for last year's value. `period` then counts the answers
-  stating each, and the deck shows how many state today's figure.
+  stating each, and the deck shows how many state today's figure. When the figure changed during
+  the runs already in Sentl, record both facts: the earlier with `valid_to`, the day before the
+  change, and the later with `valid_from`, the day of the change (`YYYY-MM-DD`). Each run is then
+  read against the fact of its day.
 - **Market**: `{"country": ISO 3166 code ("GB" for the United Kingdom), "language": ISO 639
   code}`. **Deck language** (`report_language`): `it` or `en`.
 - **Report schedule** (`report_every`: `weekly` or `monthly`), how often a report is written.

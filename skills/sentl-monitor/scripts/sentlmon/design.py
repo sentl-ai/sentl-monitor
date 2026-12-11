@@ -5,7 +5,7 @@ lineage of a revised study. Nothing here calls Sentl."""
 import copy
 import json
 
-from . import demand, labels, schema
+from . import demand, facts as dated, labels, schema
 from .adopt import AUDIENCES, ORIGIN_KINDS, criteria_hash, namesake_problems, _terms
 from .common import (Refused, Study, fold, first_mention, folded, match_key, public_name, theme_dimensions, write_json,
                      write_text)
@@ -33,15 +33,18 @@ RUNS_PER_PERIOD = {("daily", "week"): 7, ("daily", "month"): 30, ("daily", "quar
 
 
 def compose_instructions(instructions, facts):
-    """The text Sentl receives as additional_instructions: the instructions, then the dated facts
-    with the terms that mark an answer current or outdated. It is never cut; `validate` refuses
+    """The text Sentl receives as additional_instructions: the instructions, then the dated facts, each with the days it
+    holds when it has them, and the terms that mark an answer current or outdated. It is never cut; `validate` refuses
     one over Sentl's limit."""
     parts = [(instructions or "").strip()]
     lines = []
     for f in facts or []:
         line = (f.get("fact") or "").strip().rstrip(".")
+        start, end = f.get("valid_from"), f.get("valid_to")
+        days = (f"valid from {start} to {end}" if start and end else f"valid from {start}" if start
+                else f"valid to {end}" if end else "")
         origin = ", ".join(x for x in (f"source {f['source']}" if f.get("source") else "",
-                                       f"read {f['date']}" if f.get("date") else "") if x)
+                                       f"read {f['date']}" if f.get("date") else "", days) if x)
         line += f" ({origin})." if origin else "."
         for kind in ("current", "outdated"):
             if f.get(kind):
@@ -164,6 +167,7 @@ def _check_question(q, dim, audience, subject_aliases, problems, personas=None):
     for n, f in enumerate(facts):
         if not isinstance(f, dict) or not _text(f.get("fact")) or not all(_terms(f.get(k, [])) for k in ("current", "outdated")):
             problems.append(f"{qid}: facts[{n}] needs a fact text, and current and outdated as lists of terms")
+    problems += [f"{qid}: {message}" for _, _, message in dated.problems(facts if isinstance(facts, list) else [])]
     if not isinstance(q.get("instructions", ""), str):
         problems.append(f"{qid}: instructions must be a text")
     elif all(isinstance(f, dict) for f in facts):
@@ -576,8 +580,13 @@ def review(root, models_file, monthly=None, available=None):
 
 # --- revision -----------------------------------------------------------------
 
+# What `fact` records of a fact's check against its page: no change of the criteria the answers are judged under.
+CHECKS = ("verified_at", "conflicts")
+
+
 def _criteria(q, study):
-    return (criteria_hash(compose_rubric(q, study), q.get("instructions")), json.dumps(q.get("facts") or [], sort_keys=True))
+    facts = [{k: v for k, v in f.items() if k not in CHECKS} if isinstance(f, dict) else f for f in q.get("facts") or []]
+    return (criteria_hash(compose_rubric(q, study), q.get("instructions")), json.dumps(facts, sort_keys=True))
 
 
 def _index(study):

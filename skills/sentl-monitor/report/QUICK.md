@@ -39,7 +39,7 @@ the text in `reports/D.quick.json`, and you never change a figure the code draws
 ## 1. Preflight
 
 As DECK.md step 1: `doctor`, and on a host without a lasting folder `unpack` first. No period for the runs: follow
-`report/REPORT.md`, which builds it and comes back here in its step 6.
+`report/REPORT.md`, which builds it and comes back here in its step 7.
 
 ## 2. Write the file to fill
 

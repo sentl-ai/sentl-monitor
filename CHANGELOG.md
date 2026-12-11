@@ -34,6 +34,25 @@ Each headline of a period is labelled changed, stable or cannot tell, from the r
 - A project whose replacement was answered otherwise since the period before was built has its design changes and cited
   domains left out, and `period` says so; its record reads that bucket again from its runs.
 
+Facts have days, and each run is read against the fact that held on the day it started.
+
+- A fact in `study.json` takes `valid_from` and `valid_to` (`YYYY-MM-DD`, UTC, both included); a fact with neither holds
+  always. `validate` refuses a `valid_from` after its `valid_to`, and two facts of one question that hold on a common
+  day; `period` refuses a day that is not a date. The judge's instructions give a dated fact's days.
+- `period` reads each run against the facts that held on its day, so a bucket a fact starts in counts its earlier runs
+  against the fact before it. A question's `facts` gains `held`, each fact read with its days and runs, when a fact has
+  days; the material prints it.
+- An outdated term stated only in sentences that mark it as past ("has left", "former", "until March 2026", "l'ex",
+  "non è più", "fino a settembre 2026") counts as the current fact. The phrases are those of the market's language,
+  and a fact may add its own in `former`.
+- Under `continue`, when each project records a fact the other lacks, the old project's fact holds up to the day before
+  the replacement and the successor's from it. The deck no longer refuses the two facts, and no fact is removed by hand.
+- `monitor.py fact --question <key> --verified YYYY-MM-DD` records the day a fact's page stated it (`verified_at`), and
+  `fact --conflict "<text>" --source <url>` appends what a page states against it to `conflicts`. Neither changes the
+  fact, its terms or its days, and neither changes the criteria or the deck.
+- `report` gains step 5, before the period: the agent reads each fact's page, records the check or the conflict, and
+  tells the operator of a conflict. Steps 5 to 7 become 6 to 8.
+
 ## 0.15.0 (2026-12-11)
 
 Each run keeps what it measured, and each period says which runs it lacks.
