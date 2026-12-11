@@ -1910,7 +1910,7 @@ The judge's reasons (`judge_report`, M45) are stored and unread.
 - `mixed` and `judge_disagreements` entries also carry `response_id`: run, model and question do not single out an answer of a run with rounds.
 - `low_but_present` also leaves out an answer the weighing gives to a namesake: its alias finds a name the subject shares, and a low score on it is right.
 
-## M52: The deck is assembled from a fixed catalogue of slides, chosen by the data
+## M52: The deck is assembled from a fixed catalogue of slides, chosen by the data 🔄
 
 **Why:** DECK.md runs to about 540 lines of rules for a fixed form. After M47–M51, the figures, labels and charts come from the code, and the rules that police them by hand can go. The reviews of 2026-12-10 warned against an agent that chooses windows, tests and explanations differently each period.
 
