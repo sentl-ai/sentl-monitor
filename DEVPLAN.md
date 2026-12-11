@@ -1757,7 +1757,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 
 **Done when:** the seven cases pass and the held-out run has listed which earlier report errors the current version still makes.
 
-## M47: A period is a calendar bucket, and one record holds what it is compared with ✅
+## M47: A period is a calendar bucket, and one record holds what it is compared with 🔄
 
 **Why:** a later report's period runs from the last report's last run to the report date (`period.py:735-738`), so consecutive decks cover spans of different length. The monthly bound is a calendar month only on a month's last day (`period.py:31-35`). The deck computes its own comparison with a 20-point step (`deck._change`, `deck.py:599-602`), apart from `compare.called()`, so the two can disagree.
 
@@ -1778,6 +1778,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - [x] Test: unit — a slim pack of a later report holds the bucket before, and `record` is rebuilt from it with no run file of that bucket.
 - [x] Test: unit — golden cases "model replaced" and "rubric edited" expect the record's common cells; `_halves` is gone.
 - [x] REPORT.md (a weekly schedule with monthly buckets builds nothing until a month completes), ARCHITECTURE.md (comparison model, period file, pack), CHANGELOG; full suite green.
+- [~] Test: unit — a bucket that holds a run not final yet is not built: `pending` stops with the count of those runs, and `runs` says the period waits for them. Once the bucket is reported, nothing reads its runs again, so a run still open at the start of the next bucket would otherwise be lost.
 
 **Done when:** two consecutive monthly periods of a golden study cover two whole calendar months, and each holds one `record` per project.
 
