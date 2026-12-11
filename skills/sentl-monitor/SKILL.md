@@ -10,7 +10,7 @@ compatibility: >-
   ChatGPT need code execution; there a study travels between conversations as a pack file the
   user keeps, and reports on those hosts read Sentl's run export. Makes no model calls and stores no token.
 metadata:
-  version: "0.15.0"
+  version: "0.16.0"
   homepage: https://github.com/sentl-ai/sentl-monitor
 ---
 

@@ -3,7 +3,7 @@
 Each release of sentl-monitor, newest first. The version is `metadata.version` in
 `skills/sentl-monitor/SKILL.md`.
 
-## Unreleased
+## 0.16.0 (2026-12-11)
 
 Each headline of a period is labelled changed, stable or cannot tell, from the runs of both buckets.
 
