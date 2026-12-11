@@ -58,6 +58,40 @@ class CountTest(unittest.TestCase):
                 self.assertEqual(check._figures(text, lang, (set(), set(), {(1, 21)})), [])
 
 
+class FactTotalsTest(unittest.TestCase):
+    """The facts slide may cite a count over all its rows ("122 of 273"), as DECK.md asks."""
+
+    def row(self, label, current, both, outdated, silent):
+        given = current + outdated + silent
+        return {"project": "P", "dimension": "D", "dimensions": ["D"], "label": label, "given": given, "current": current,
+                "both": both, "outdated": outdated, "silent": silent, "judged": given, "asked": 1,
+                "bands": {"1-2": 0, "3": 0, "4-5": 0}, "sites": {"old": Counter(), "new": Counter()}}
+
+    def pairs(self):
+        a, b = self.row("A", 10, 2, 4, 1), self.row("B", 15, 3, 5, 2)
+        # The questions hold the rows' answers again: only the rows are added up.
+        block = {"rows": [a, b], "questions": [a, b], "figures": [], "placed": [], "responses": [],
+                 "sources": {"owned": 0, "foil": 0, "third": 0, "answers": 0, "domains": [], "third_domains": [],
+                             "foil_domains": []}}
+        m = {"changed": [], "blocks": {"reach": {"rows": []}, "description": {"rows": []}, "facts": block}}
+        period_ = {"projects": {}, "record": {}}
+        return deck._allowed_figures(m, period_)[2]
+
+    def test_the_sum_of_both_of_the_sum_of_current_is_allowed(self):
+        self.assertIn((5, 25), self.pairs())
+
+    def test_the_sums_of_outdated_and_of_silent_of_given_are_allowed(self):
+        self.assertIn((9, 37), self.pairs())
+        self.assertIn((3, 37), self.pairs())
+
+    def test_a_count_no_row_and_no_total_holds_is_not_allowed(self):
+        self.assertNotIn((6, 25), self.pairs())
+
+    def test_a_count_of_one_row_is_still_allowed(self):
+        self.assertIn((2, 10), self.pairs())
+        self.assertIn((3, 15), self.pairs())
+
+
 class SourcesTest(DeckCase, unittest.TestCase):
 
     def test_a_site_s_whole_count_is_not_printed_among_pages(self):

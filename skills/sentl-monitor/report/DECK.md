@@ -241,7 +241,7 @@ contrast built for effect: delete any sentence that loses no information when re
 carries the topic, a question's the question. Write "x of y", and "none of the 18 answers" or "all 9 answers" at 0 or y.
 A figure per assistant only when the difference between assistants is the finding. Answers stating today's figure can get
 the rest wrong: never call them correct. The old-figure count holds the answers with an old figure alone: write "only the
-old £21", and say how many of today's stand beside an old one. A price or term from `facts` goes in «».
+old £21", and say how many of today's stand beside an old one, per question or for the whole slide ("122 of 273"). A price or term from `facts` goes in «».
 
 **Excerpts.** A slide saying the answers are favourable shows a favourable answer, and across the deck the excerpts show
 what holds as well as what does not: five against the subject beside a favourable headline read as bias. Draw the question

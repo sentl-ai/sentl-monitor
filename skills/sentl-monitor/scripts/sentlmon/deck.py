@@ -2023,6 +2023,12 @@ def _allowed_figures(m, period):
                 _ratio(row["former"], row["named"], percents, pairs)
                 for _, n in row["former_pages"]:
                     _ratio(n, row["former"], percents, pairs)
+        if key == "facts":
+            # The slide's total over its facts. `questions` holds the rows' answers again, so only the rows are added up.
+            total = {k: sum(r[k] for r in block["rows"]) for k in ("given", "current", "both", "outdated", "silent")}
+            _ratio(total["both"], total["current"], percents, pairs)
+            _ratio(total["outdated"], total["given"], percents, pairs)
+            _ratio(total["silent"], total["given"], percents, pairs)
         s = block["sources"]
         for n in (s["owned"], s["foil"], s["third"],
                   *(d["answers"] for ds in (s["domains"], s["third_domains"], s["foil_domains"]) for d in ds),
