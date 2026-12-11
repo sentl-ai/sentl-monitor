@@ -1879,7 +1879,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - The refresh is REPORT.md step 5, before `period`: the route still ends its steps at `period`. Steps 5 to 7 became 6 to 8.
 - The judge's instructions give a dated fact's days, so Sentl's judge reads each fact with the days it holds.
 
-## M51: Answers about both the subject and a namesake are counted apart, and the judge's disagreements reach the operator
+## M51: Answers about both the subject and a namesake are counted apart, and the judge's disagreements reach the operator 🔄
 
 **Why:** `Reader.namesake` (`period.py:212-237`) gives each answer to the subject or to a namesake, so an answer that mixes both is counted as one of them. In the studies read:
 - a namesake's terms were presented as the subject's;
