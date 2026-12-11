@@ -842,9 +842,9 @@ def _cell_rows(runs, asked, criteria, reader, terms, on_subject=frozenset()):
     hash the answers were judged under), each with one row per run, the rounds of the run pooled: the answers given, the
     answers judged and their mean, the answers naming the subject, those scored 4 or 5, and, on a question with facts
     holding on the run's day (`terms(q, run)`), the answers stating a term and those stating a current one. Only the
-    questions `asked` count. In a study recording namesakes, a mixed answer to a question naming the subject
-    (`on_subject`) counts among the answers given, judged and stating a term, and never as naming the subject, scored 4
-    or 5 or stating a current term; each row counts its `mixed` answers."""
+    questions `asked` count. Every answer counts as the weighing assigns it, a mixed answer to a question naming the
+    subject (`on_subject`) included, as in the period's own cells; in a study recording namesakes each row also counts
+    its `mixed` answers, which no figure reads."""
     cells = {}
     for run in runs:
         groups = defaultdict(list)
@@ -854,17 +854,16 @@ def _cell_rows(runs, asked, criteria, reader, terms, on_subject=frozenset()):
         for (model, q), rs in groups.items():
             given = [r for r in rs if r["answer"] is not None]
             scores = [r["score"] for r in rs if r["score"] is not None]
-            kept = [r for r in rs if not (q in on_subject and reader.mixed(r["answer"], r["sources"]))]
+            apart = sum(q in on_subject and bool(reader.mixed(r["answer"], r["sources"])) for r in rs)
             row = {"run": run["run_id"], "answers": len(given), "judged": len(scores), "mean": mean(scores),
-                   "present": sum(reader.position(r["answer"]) is not None for r in kept if r["answer"] is not None),
-                   "favourable": sum(r["score"] >= 4 for r in kept if r["score"] is not None)}
+                   "present": sum(reader.position(r["answer"]) is not None for r in rs if r["answer"] is not None),
+                   "favourable": sum(r["score"] >= 4 for r in rs if r["score"] is not None)}
             if reader.namesakes:
-                row["mixed"] = len(rs) - len(kept)
+                row["mixed"] = apart
             found = terms(q, run)
             if found:
                 facts = fact_cell(rs, found)
-                own = fact_cell(kept, found) if len(kept) < len(rs) else facts
-                row.update(stating=facts["stating"], current=own["current_only"] + own["both"])
+                row.update(stating=facts["stating"], current=facts["current_only"] + facts["both"])
             cells.setdefault((model, q, criteria(run, q)), []).append(row)
     return [{"model": m, "question": q, "criteria": c, "runs": rows}
             for (m, q, c), rows in sorted(cells.items(), key=lambda kv: (kv[0][1], kv[0][0], kv[0][2] or ""))]
@@ -997,21 +996,34 @@ def _series(study, key, files, now, size, table, first):
     return entries
 
 
-def before_cells(study, files, bounds, size, from_runs):
-    """({project key: cell table}, date of the period file it was read from) of the bucket `bounds`: the cell table an
-    earlier period file of that bucket holds in its record (`files`, latest first), else `from_runs(bounds)`, which reads
-    the bucket's runs in history/runs, and None. A project whose replacement was answered otherwise since that file was
-    built is read from its runs."""
+def before_cells(study, files, bounds, size, from_runs, held):
+    """({project key: cell table}, {project key: {"period": date of the earlier period file of that bucket, None when
+    there is none, "read": "runs" or "period file"}}) of the bucket `bounds`. A project's table is rebuilt by
+    `from_runs(bounds)`, which reads the bucket's runs in history/runs under today's rules, whenever `held(key, run_id)`
+    finds every run the earlier period file of that bucket lists for it (`files`, latest first), and when no file holds
+    the bucket or the project's replacement was answered otherwise since that file was built. Only when some of those
+    runs are missing, as after a slim pack, is the table read from the file's record, counted under the rules of the
+    version that wrote it."""
     start = bucket_entry(bounds, size)["start"]
     found = next((f for f in files if "record" in f and (f.get("bucket") or {}).get("start") == start
                   and f["bucket"]["size"] == size), None)
     if found is None:
-        return from_runs(bounds), None
+        return from_runs(bounds), {}
     stale = set(changed_since(study, found))
-    cells = {k: r["bucket"]["cells"] for k, r in found["record"].items() if k not in stale}
-    if stale:
-        cells.update({k: c for k, c in from_runs(bounds).items() if k in stale})
-    return cells, found["date"]
+    listed = found.get("runs") or {}
+    file_read = {k for k in found["record"] if k not in stale and not all(held(k, i) for i in listed.get(k, ()))}
+    cells = {k: found["record"][k]["bucket"]["cells"] for k in file_read}
+    if len(cells) < len(found["record"]):
+        again = from_runs(bounds)
+        cells.update({k: again.get(k, []) for k in found["record"] if k not in cells})
+    return cells, {k: {"period": found["date"], "read": "period file" if k in file_read else "runs"}
+                   for k in found["record"]}
+
+
+def before_lines(sources):
+    """The operator lines for the projects whose bucket before was read from a period file."""
+    return [f"Bucket before of {k} read from the period file of {s['period']}: its counts follow the version that wrote it."
+            for k, s in sorted(sources.items()) if s["read"] == "period file"]
 
 
 def _mixed_in(cells):
@@ -1027,7 +1039,7 @@ def _record_line(key, rec):
     def name(entry):
         return bucket_name((parse_time(entry["start"]), parse_time(entry["end"])), entry["size"])
     before = rec["before"]
-    source = f"the period of {before['period']}" if before["period"] else "the runs in history/runs"
+    source = f"the period of {before['period']}" if before.get("read") == "period file" else "the runs in history/runs"
     head = f"Record of {key}: the {name(rec['bucket'])}, against the {name(before)} read from {source}."
     if not rec["common"]:
         return f"{head} {rec['statement']}"
@@ -1168,7 +1180,8 @@ def build(root, date, models_file=None):
                          "ingested.")
 
     if not snapshot:
-        tables = {b[0]: (_cells_of(study, p, ch, versions, folds, reader), p["date"]) for b, p, ch in measured}
+        tables = {b[0]: (_cells_of(study, p, ch, versions, folds, reader),
+                         {k: {"period": p["date"], "read": "runs"} for k in p["projects"]}) for b, p, ch in measured}
         earlier_files = [load_json(periods_dir / f"{d}.json") for d in sorted(
             {e["date"] for e in reports} | {p.stem for p in periods_dir.glob("*.json")
                                             if p.stem < date and load_json(p).get("rebuilt")}, reverse=True)
@@ -1181,15 +1194,18 @@ def build(root, date, models_file=None):
 
         def table(bounds_before):
             if bounds_before[0] not in tables:
-                tables[bounds_before[0]] = before_cells(study, earlier_files, bounds_before, size, from_runs)
+                tables[bounds_before[0]] = before_cells(study, earlier_files, bounds_before, size, from_runs,
+                                                        folder.holds_run)
             return tables[bounds_before[0]]
 
         given = labels.margins(study)
         for b, one, _ in measured:
             before = (_midnight(_shift(b[0].date(), size, -1)), b[0])
-            cells, source = table(before)
+            cells, sources = table(before)
             one["bucket"] = bucket_entry(b, size)
-            one["record"] = {k: _record(one["bucket"], {**bucket_entry(before, size), "period": source},
+            if one is current:
+                lines += before_lines({k: d for k, d in sources.items() if k in one["projects"]})
+            one["record"] = {k: _record(one["bucket"], {**bucket_entry(before, size), **sources.get(k, {"period": None, "read": "runs"})},
                                         tables[b[0]][0][k], cells.get(k, []), one["asked"][k])
                              for k in one["projects"]}
             labels.label_records(one["record"], one["asked"], given)

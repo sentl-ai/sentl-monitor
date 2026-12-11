@@ -59,10 +59,9 @@ are listed for the operator.
 - In a study recording namesakes, an answer to a question naming the subject is mixed when it names the subject by an
   alias no namesake's label holds and bears a mark of a namesake (its place, product, listing, domain, or an inline
   citation of its page). It is about no namesake, so the namesake figures and `namesake_answers` leave it out.
-- The record's cells keep a mixed answer among the answers given, judged and stating a term, and never count it as
-  naming the subject, scored 4 or 5 or stating the current term; each row counts its `mixed` answers. The period's own
-  cells, which the deck draws, still count it in their presence, bands and facts, so the deck draws it among the
-  subject's answers.
+- A mixed answer counts as the weighing assigns it, the subject's, in the record's cells as in the period's own cells,
+  so a deck never shows two presence figures for one bucket; the namesake figures leave it out. Each record row counts
+  its `mixed` answers, which no figure reads.
 - The period file gains `mixed` per project: the count of the period's bucket, the count of the bucket before from the
   record (null when that bucket was counted before this release), and each mixed answer's run, answer id, model,
   question, score and cited addresses. `period` prints `Mixed answers of K: n`.
@@ -105,8 +104,11 @@ A period is a whole calendar bucket, and each project's record compares it with 
   hash) and per run, the cells common to both buckets, and the project, dimension and question figures on those cells
   with fixed weights. With no common cell the record says so and gives no delta. `period` prints a `Record of` line
   per project. `comparison` is kept as it was; the deck still reads it.
-- The bucket before is read from the earlier period file's cells, else from the runs in `history/runs/`. A slim pack
-  keeps the period file of the bucket before, so the next record needs no run file of that bucket.
+- The bucket before is counted from the runs in `history/runs/` under the rules of the running version whenever every
+  run the earlier period file lists for the project is there; only when some are missing is it read from that file's
+  cells, and `period` prints `Bucket before of K read from the period file of D: its counts follow the version that
+  wrote it.` A slim pack keeps the period file of the bucket before, so the next record needs no run file of that
+  bucket. `before` of the record gains `read`: `runs` or `period file`.
 - A later period starts at its bucket's start, or after the last run of the previous period when that run falls
   inside the bucket, as after a period built by 0.14.0 or earlier or after a followed snapshot. A run that started in a
   bucket an earlier report covers is read by no later period; `runs` no longer fetches it.

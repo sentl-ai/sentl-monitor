@@ -1879,7 +1879,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - The refresh is REPORT.md step 5, before `period`: the route still ends its steps at `period`. Steps 5 to 7 became 6 to 8.
 - The judge's instructions give a dated fact's days, so Sentl's judge reads each fact with the days it holds.
 
-## M51: Answers about both the subject and a namesake are counted apart, and the judge's disagreements reach the operator 🔄
+## M51: Answers about both the subject and a namesake are counted apart, and the judge's disagreements reach the operator ✅
 
 **Why:** `Reader.namesake` (`period.py:212-237`) gives each answer to the subject or to a namesake, so an answer that mixes both is counted as one of them. In the studies read:
 - a namesake's terms were presented as the subject's;
@@ -1899,14 +1899,13 @@ The judge's reasons (`judge_report`, M45) are stored and unread.
 - [x] Test: unit — both kinds of disagreement are listed with the judge's report; an agreeing answer is not.
 - [x] Golden "namesake rising" expects `mixed`; REPORT.md, ARCHITECTURE.md, CHANGELOG; full suite green.
 
-- [~] Test: unit — a mixed answer counts in every figure as the weighing assigns it, the same in the record's cells and in the period's own cells, so one deck never shows two presence figures for one bucket; `mixed` still lists it with its count for the operator, and `high_but_wrong` still lists a mixed answer scored 4–5. This reverses the exclusion from the record alone (first Deviation below).
-- [~] Test: unit — the bucket before is rebuilt from `history/runs` whenever its runs are there, and read from the earlier period file's cells only when they are not; in that case `period` prints that the bucket before was counted by the version that wrote its period file. A record never sets counts made under two sets of rules side by side unannounced (second Deviation below).
+- [x] Test: unit — a mixed answer counts in every figure as the weighing assigns it, the same in the record's cells and in the period's own cells, so one deck never shows two presence figures for one bucket; `mixed` still lists it with its count for the operator, and `high_but_wrong` still lists a mixed answer scored 4–5. This reverses the exclusion from the record alone (first Deviation below).
+- [x] Test: unit — the bucket before is rebuilt from `history/runs` whenever its runs are there, and read from the earlier period file's cells only when they are not; in that case `period` prints that the bucket before was counted by the version that wrote its period file. A record never sets counts made under two sets of rules side by side unannounced (second Deviation below).
 
-**Done when:** a golden study's mixed answers and judge disagreements are listed to the operator and kept out of the subject's figures.
+**Done when:** a golden study's mixed answers and judge disagreements are listed to the operator, and a mixed answer counts in every figure as the weighing assigns it.
 
 **Deviations:**
-- Only the record's cells and the namesake figures leave a mixed answer out. The period's own cells, facts and episodes, which the deck draws as parts adding up to their totals, still count it as the subject's, since leaving it out there needs a rule for parts that no longer add up. The deck thus draws a mixed answer the weighing gave a namesake among the subject's answers.
-- A record whose bucket before was read from a period file of 0.15.0 or earlier sets counts that include mixed answers against counts that leave them out; `mixed.before` is null then, and no line tells the operator.
+- The first two deviations (a mixed answer left out of the record's cells alone; a bucket before read from a period file counted under older rules) were fixed by the last two tasks above.
 - "namesake-rising" gains the distinctive alias "Avenello Bevande": its only alias is held by the namesake's label, so no answer could be mixed without one. "fact-turning-wrong" lists its disagreements too.
 - `mixed` and `judge_disagreements` entries also carry `response_id`: run, model and question do not single out an answer of a run with rounds.
 - `low_but_present` also leaves out an answer the weighing gives to a namesake: its alias finds a name the subject shares, and a low score on it is right.

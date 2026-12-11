@@ -160,12 +160,16 @@ class Study:
         path = self.path("history", "reports.json")
         return load_json(path) if path.exists() else []
 
+    def holds_run(self, key, run_id):
+        """True when history/runs holds the file of run `run_id` of project `key`."""
+        return self.path("history", "runs", key, f"{run_id}.json.gz").is_file()
+
     def require_runs(self, periods, date):
         """Refuse when `periods` list runs that history/runs does not hold. A study folder never
         deletes a run; one unpacked from a pack written without --full holds the runs the next
         period reads, and not those of the periods before the latest one."""
         lacking = sorted({(key, run_id) for period in periods for key, ids in (period.get("runs") or {}).items()
-                          for run_id in ids if not self.path("history", "runs", key, f"{run_id}.json.gz").is_file()},
+                          for run_id in ids if not self.holds_run(key, run_id)},
                          key=str)
         if lacking:
             shown = ", ".join(f"run {i} of {k}" for k, i in lacking[:5]) + (", ..." if len(lacking) > 5 else "")

@@ -1,4 +1,4 @@
-"""DEVPLAN M51: an answer bearing marks of both the subject and a namesake is `mixed`, counted for neither, and the answers
+"""DEVPLAN M51: an answer bearing marks of both the subject and a namesake is `mixed`, counted as the weighing assigns it, and the answers
 whose score their text contradicts are listed for the operator with the judge's report."""
 
 import copy
@@ -100,17 +100,23 @@ class MixedPeriodTest(MixedCase, unittest.TestCase):
         self.assertEqual(work["by_model"][GPT]["namesakes"]["given"], 0)
         self.assertEqual(work["namesake_answers"], [{"run_id": 9102, "response_id": 910206, "namesake": "Avenello Arredi"}])
 
-    def test_a_record_cell_keeps_a_mixed_answer_among_its_answers_and_never_counts_it_present_favourable_or_current(self):
+    def test_a_record_cell_counts_a_mixed_answer_as_the_weighing_assigns_it_to_the_subject(self):
         work = {r["run"]: r for r in self.rows_of(GPT, WORK_Q)}
-        self.assertEqual({k: work[9101][k] for k in ("answers", "present", "favourable", "mixed")},
-                         {"answers": 1, "present": 1, "favourable": 1, "mixed": 0})
-        self.assertEqual({k: work[9102][k] for k in ("answers", "judged", "mean", "present", "favourable", "mixed")},
-                         {"answers": 1, "judged": 1, "mean": 5.0, "present": 0, "favourable": 0, "mixed": 1})
+        self.assertEqual({k: work[9102][k] for k in ("answers", "judged", "mean", "present", "favourable")},
+                         {"answers": 1, "judged": 1, "mean": 5.0, "present": 1, "favourable": 1})
         price = {r["run"]: r for r in self.rows_of(GPT, PRICE_Q)}
-        self.assertEqual({k: price[9102][k] for k in ("answers", "stating", "current", "mixed")},
-                         {"answers": 1, "stating": 1, "current": 0, "mixed": 1})
-        other = {r["run"]: r for r in self.rows_of(GEM, PRICE_Q)}
-        self.assertEqual((other[9102]["stating"], other[9102]["current"], other[9102]["present"]), (1, 1, 1))
+        self.assertEqual({k: price[9102][k] for k in ("answers", "stating", "current")},
+                         {"answers": 1, "stating": 1, "current": 1})
+        self.assertEqual((work[9101]["mixed"], work[9102]["mixed"]), (0, 1))
+
+    def test_the_record_s_project_presence_equals_the_presence_the_period_s_own_cells_give(self):
+        period = self.period_file(DATE)
+        cells = period["record"]["market"]["bucket"]["cells"]
+        rows = [r for c in cells for r in c["runs"]]
+        own = [q["total"]["presence"] for d in period["projects"]["market"]["dimensions"].values()
+               for q in d["questions"].values()]
+        self.assertEqual((sum(r["present"] for r in rows), sum(r["answers"] for r in rows)),
+                         (sum(o["named"] for o in own), sum(o["given"] for o in own)))
 
     def test_the_period_lists_each_mixed_answer_with_its_sources_and_tells_the_operator(self):
         self.assertEqual(self.period_file(DATE)["mixed"]["market"], {"count": 2, "before": 1, "answers": [
@@ -129,7 +135,6 @@ class MixedPeriodTest(MixedCase, unittest.TestCase):
         out = self.build(DATE).stdout
         period = self.period_file(DATE)
         self.assertNotIn("mixed", period)
-        self.assertNotIn("mixed", self.rows_of(GPT, WORK_Q)[0])
         self.assertNotIn("Mixed answers", out)
 
 

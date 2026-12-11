@@ -169,7 +169,7 @@ class RecordTest(BucketCase, unittest.TestCase):
                          {"before": 3.0, "now": 4.0, "delta": 1.0, "cells": 1})
         self.assertNotIn("statement", record)
         self.assertIn("Record of market: the month 2026-02, 2026-02-01 to 2026-02-28, against the month 2026-01, "
-                      "2026-01-01 to 2026-01-31 read from the period of 2026-01-31. 2 cell(s) hold answers in both.", said)
+                      "2026-01-01 to 2026-01-31 read from the runs in history/runs. 2 cell(s) hold answers in both.", said)
 
     def test_with_no_common_cell_the_record_says_so_and_gives_no_delta(self):
         """On 31 January Zenith Answer alone replaces both assistants."""
@@ -217,7 +217,9 @@ class SlimPackRecordTest(PackCase, unittest.TestCase):
         (restored / "inbox").mkdir()
         third_report(self)
         record = self.period_file("2026-12-31")["record"]["brand"]
+        # The pack holds November's runs, so its cells are counted again from them, with the same result.
         self.assertEqual((record["before"]["start"], record["before"]["period"]), ("2026-11-01T00:00:00Z", "2026-11-30"))
+        self.assertEqual(record["before"]["read"], "runs")
         self.assertEqual(record["before"]["cells"], november["record"]["brand"]["bucket"]["cells"])
 
     def test_the_bucket_before_is_rebuilt_from_its_period_file_with_no_run_file_of_that_bucket(self):
@@ -233,9 +235,68 @@ class SlimPackRecordTest(PackCase, unittest.TestCase):
         def from_runs(bounds):
             raise AssertionError("the bucket before was read from history/runs")
         bounds = period.buckets("2026-12-31", "month")[1]
-        cells, source = period.before_cells(Study(restored).study, [november], bounds, "month", from_runs)
-        self.assertEqual(source, "2026-11-30")
+        folder = Study(restored)
+        cells, sources = period.before_cells(folder.study, [november], bounds, "month", from_runs, folder.holds_run)
+        self.assertEqual(sources, {"brand": {"period": "2026-11-30", "read": "period file"}})
         self.assertEqual(cells, {"brand": november["record"]["brand"]["bucket"]["cells"]})
+
+
+class BucketBeforeRulesTest(PackCase, unittest.TestCase):
+    """The bucket before is counted under today's rules from its runs when they are all there, and read from its
+    period file, with the operator told, only when some are missing (DEVPLAN M51)."""
+
+    def tamper(self):
+        """The period file of November with a cell table an older version could have written."""
+        path = self.study / "history/periods/2026-11-30.json"
+        november = load_json(path)
+        for cell in november["record"]["brand"]["bucket"]["cells"]:
+            for row in cell["runs"]:
+                row["present"] = 0
+        path.write_text(json.dumps(november), encoding="utf-8")
+        return november["record"]["brand"]["bucket"]["cells"]
+
+    def december(self):
+        from test_three_reports import december_runs, edited, NEW_TEXT
+        self.detect(edited(text=NEW_TEXT, rubric="Prezzo corretto, con la fonte del listino", add_model=NEW),
+                    "2026-12-31T12:00:00Z")
+        self.ingest_all(december_runs())
+        return self.build("2026-12-31").stdout
+
+    def test_the_bucket_before_is_counted_again_from_its_runs_when_they_are_all_there(self):
+        first_two_reports(self)
+        old = self.tamper()
+        out = self.december()
+        before = self.period_file("2026-12-31")["record"]["brand"]["before"]
+        self.assertEqual((before["period"], before["read"]), ("2026-11-30", "runs"))
+        self.assertNotEqual(before["cells"], old)
+        self.assertGreater(sum(r["present"] for c in before["cells"] for r in c["runs"]), 0)
+        self.assertNotIn("Bucket before of", out)
+
+    def test_a_missing_run_makes_the_bucket_before_read_from_its_period_file_and_the_operator_is_told(self):
+        first_two_reports(self)
+        old = self.tamper()
+        folder = Study(self.study)
+        november = load_json(self.study / "history/periods/2026-11-30.json")
+        (self.study / f"history/runs/brand/{november['runs']['brand'][0]}.json.gz").unlink()
+        bounds = period.buckets("2026-12-31", "month")[1]
+
+        def from_runs(_):
+            raise AssertionError("the bucket before was read from history/runs")
+        cells, sources = period.before_cells(folder.study, [november], bounds, "month", from_runs, folder.holds_run)
+        self.assertEqual((cells, sources), ({"brand": old}, {"brand": {"period": "2026-11-30", "read": "period file"}}))
+        self.assertEqual(period.before_lines(sources), [
+            "Bucket before of brand read from the period file of 2026-11-30: its counts follow the version that wrote "
+            "it."])
+
+    def test_a_bucket_before_whose_runs_are_all_there_is_read_from_them_and_tells_nothing(self):
+        first_two_reports(self)
+        folder = Study(self.study)
+        november = self.tamper() and load_json(self.study / "history/periods/2026-11-30.json")
+        bounds = period.buckets("2026-12-31", "month")[1]
+        cells, sources = period.before_cells(folder.study, [november], bounds, "month", lambda _: {"brand": ["runs"]},
+                                             folder.holds_run)
+        self.assertEqual((cells, sources), ({"brand": ["runs"]}, {"brand": {"period": "2026-11-30", "read": "runs"}}))
+        self.assertEqual(period.before_lines(sources), [])
 
 
 class GoldenRecordTest(unittest.TestCase):

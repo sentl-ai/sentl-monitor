@@ -208,9 +208,12 @@ The output names the bucket the period covers, says which runs the period pools,
 were left out and why, the unavailable runs, and on a first period the periods rebuilt from
 earlier runs or that no earlier run exists, so this is the first measurement. One `Record of K`
 line per project names the bucket before the period's and how many cells, an exact assistant
-with a question and its criteria, hold answers in both, or says that none does. In a study
+with a question and its criteria, hold answers in both, or says that none does. The bucket before is counted from its
+runs; when some of its runs are missing, as after a slim pack, one `Bucket before of K read from the period file of D:
+its counts follow the version that wrote it.` line per project says it was read from that period file instead, and
+its counts may follow older rules than the period's: tell the operator. In a study
 recording namesakes, one `Mixed answers of K` line per project counts the answers that name the
-subject by its distinctive name beside a namesake's marks: the record counts them for neither,
+subject by its distinctive name beside a namesake's marks; every figure counts them as the subject's,
 and `mixed` in `history/periods/D.json` lists each with its run, assistant, question, score and
 cited addresses. One `Judge disagreements of K` line per project counts the answers whose score
 their text contradicts, listed under `judge_disagreements` in the same file: a score of 1 or 2 on

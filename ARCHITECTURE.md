@@ -580,8 +580,8 @@ prints and its `check` needs to tell a name from a figure. When `study.json` rec
 carries `namesakes` (the answers about a namesake: `given`, `judged`, their `bands` and the judged ones per `labels`),
 and the period carries the `namesakes` it read; the cell's own figures still count those answers. A mixed answer
 (§Namesakes) is about no namesake, so `namesakes` and `namesake_answers` leave it out, and the cell's own figures count
-it as the subject's. The period then carries `mixed` per project: `count`, the mixed answers of its bucket; `before`,
-those the record's bucket before counts (null when its rows carry no `mixed`; absent from a snapshot's period); and
+it as the subject's, as the record's cells do. The period then carries `mixed` per project: `count`, the mixed answers of its bucket; `before`,
+those the record's bucket before holds (null when its rows carry no `mixed`, as in a period file of 0.15.0 or earlier read for the bucket before; absent from a snapshot's period); and
 `answers`, each with its `run_id`, `response_id`, `model`, `question`, `score` and the addresses of its `sources`.
 `period` prints one `Mixed answers of K` line per project for the operator.
 
@@ -1161,17 +1161,21 @@ before, on the cells both hold.
   run, its rounds pooled, with the `answers` given, the answers `judged` and their `mean`, the
   answers naming the subject (`present`) and those scored 4 or 5 (`favourable`), and, on a
   question with fact terms, the answers `stating` a term and those stating a current one
-  (`current`, alone or beside an outdated one). In a study recording namesakes, a mixed answer
-  (§Namesakes) counts in `answers`, `judged`, `mean` and `stating`, and never in `present`,
-  `favourable` or `current`, so a share is not raised by dropping it; each row counts its
-  `mixed` answers. A row of a period file written by 0.15.0 or earlier has no `mixed` and counts a
-  mixed answer as any other.
-- `before` also holds `period`, the date of the period file its cells were read from, or null when
-  they were read from the bucket's runs in `history/runs/`. A period built in the same invocation
-  is read first, then an earlier period file of that bucket with a `record`, then the runs. A slim
-  pack holds the latest report's period file, so the next report reads its bucket before without
-  that bucket's runs. A project whose replacement was answered otherwise since that file was built
-  is read from its runs.
+  (`current`, alone or beside an outdated one). A mixed answer (§Namesakes) counts in every one of
+  them as the weighing assigns it, the subject's, exactly as in the period's own cells, so the
+  record and the deck's bars give one presence for a bucket. In a study recording namesakes each
+  row also counts its `mixed` answers, which no figure reads: the period's `mixed.before` is
+  their sum.
+- `before` also holds `period`, the date of the earlier period file of that bucket (null when
+  there is none), and `read`: `runs` when its cells were counted from the bucket's runs in
+  `history/runs/` under the rules of the version running, or `period file` when they were read
+  from that file's `record`. A project's bucket before is counted from its runs whenever every run
+  the earlier period file lists for it is in `history/runs/`; a period built in the same
+  invocation is used as built. Only when some of those runs are missing, as after a slim pack that
+  kept the period file but not the runs, are the file's cells read, counted under the rules of the
+  version that wrote it (dated facts, `former` phrases and mixed answers came later), and
+  `period` prints one `Bucket before of K read from the period file of D` line per project. A project
+  whose replacement was answered otherwise since that file was built is counted from its runs.
 - `common` lists the cells both tables hold.
 - `figures` gives each bucket's figure on the common cells with fixed weights, at `project`
   level, per key under `dimensions` and per key under `questions`: the mean over the cells of
@@ -1386,10 +1390,9 @@ subject only, and the questions naming no subject (reach) are left as they are.
 
 Before that weighing, an answer is mixed (`Reader.mixed`) when its text names the subject by an alias no namesake's
 label holds and bears at least one mark of a namesake, each read as above: an answer whose only subject marks are its
-places or its site is weighed as before. A mixed answer is about no namesake. The record's cells keep it in the answers
-given and judged and never count it as naming the subject, favourable or stating the current fact (§The record); the
-namesake figures leave it out; the period's own cells, which the deck draws as parts adding up to their totals, count it
-as the subject's. `period` lists each mixed answer for the operator, and the deck shows none of it.
+places or its site is weighed as before. A mixed answer is about no namesake. The namesake figures leave it out; every
+other figure, the record's cells and the period's own cells alike, counts it as the weighing assigns it, the subject's,
+so one bucket has one presence. `period` lists each mixed answer for the operator, and the deck shows none of it.
 
 ### Coverage
 
