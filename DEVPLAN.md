@@ -1819,7 +1819,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - A period built under another answer to a replacement is compared on the cells the record rebuilds from its runs, where `_second` drew no row.
 - `deck` moves a title and a read filled under `earlier` to the first project's `changed` entry, so a deck in progress keeps its text.
 
-## M49: Changes are labelled from run-level intervals against a margin ✅
+## M49: Changes are labelled from run-level intervals against a margin 🔄
 
 **Why:** `compare.called()` (`compare.py:24-31`) ignores sample size: over six weeks with no change in one study, it called 10 of 55 per-question comparisons. The rounds of one run repeat each other (intraclass correlation up to 0.78 in the studies read), so answers are not independent.
 
@@ -1842,6 +1842,10 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - [x] Test: unit — golden "first period of one run" is `provisional`; the six weeks with no change label nothing `changed`.
 - [x] Test: unit — `screen` lists cells by effect without a label; BH adjusts only the headline family.
 - [x] ARCHITECTURE.md (comparison model), DECK.md, CHANGELOG; full suite green.
+
+- [~] Test: unit — each row of the slide of what changed shows the headline's own `before`, `now` and `effect`, the run-value figures its label is computed from, so a figure and its label never disagree; the pooled record figures stay in `record` for the chart's reader.
+- [~] Test: unit — the basis sentence reads "only the answers asked and judged the same way in both months: 3 of 3 questions, from 2 of 2 assistants", in both languages.
+- [~] Test: unit — the footer of a monthly deck names the bucket ("December 2026"), not the span from the first run to the bucket's end.
 
 **Done when:** every golden case gets the label its injected change implies, and no change is called in the weeks without one.
 
