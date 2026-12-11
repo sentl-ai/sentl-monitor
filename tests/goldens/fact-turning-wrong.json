@@ -11,7 +11,8 @@
       "design_changes": [],
       "projects.brand.dimensions.prezzo.questions.prezzo-1.facts.total": {"given": 8, "stating": 8, "current_only": 8, "outdated_only": 0, "both": 0, "current_share": 1.0},
       "projects.brand.dimensions.prezzo.questions.prezzo-1.facts.held": [{"fact": "Il prezzo al litro è 2,10 € dal 2026", "valid_from": "2026-01-01", "runs": [9103, 9104, 9105, 9106]}],
-      "record.brand.figures.project.current": {"before": 1.0, "now": 1.0, "delta": 0.0, "cells": 2}
+      "record.brand.figures.project.current": {"before": 1.0, "now": 1.0, "delta": 0.0, "cells": 2},
+      "judge_disagreements.brand": [{"run_id": 9103, "response_id": 910302, "model": "orbit/reason-pro", "question": "salute-1", "score": 2, "kind": "low_but_present", "judge_report": null}, {"run_id": 9103, "response_id": 910306, "model": "orbit/reason-pro", "question": "prezzo-1", "score": 2, "kind": "low_but_present", "judge_report": null}, {"run_id": 9104, "response_id": 910402, "model": "orbit/reason-pro", "question": "salute-1", "score": 2, "kind": "low_but_present", "judge_report": null}, {"run_id": 9104, "response_id": 910406, "model": "orbit/reason-pro", "question": "prezzo-1", "score": 2, "kind": "low_but_present", "judge_report": null}, {"run_id": 9105, "response_id": 910502, "model": "orbit/reason-pro", "question": "salute-1", "score": 2, "kind": "low_but_present", "judge_report": null}, {"run_id": 9105, "response_id": 910506, "model": "orbit/reason-pro", "question": "prezzo-1", "score": 2, "kind": "low_but_present", "judge_report": null}, {"run_id": 9106, "response_id": 910602, "model": "orbit/reason-pro", "question": "salute-1", "score": 2, "kind": "low_but_present", "judge_report": null}, {"run_id": 9106, "response_id": 910606, "model": "orbit/reason-pro", "question": "prezzo-1", "score": 2, "kind": "low_but_present", "judge_report": null}]
     },
     "2026-12-31": {
       "bucket": {"size": "month", "start": "2026-12-01T00:00:00Z", "end": "2027-01-01T00:00:00Z"},
@@ -22,7 +23,8 @@
       "design_changes": [],
       "projects.brand.dimensions.prezzo.questions.prezzo-1.facts.total": {"given": 10, "stating": 10, "current_only": 5, "outdated_only": 5, "both": 0, "current_share": 0.5},
       "projects.brand.dimensions.prezzo.questions.prezzo-1.facts.held": [{"fact": "Il prezzo al litro è 2,10 € dal 2026", "valid_from": "2026-01-01", "runs": [9107, 9108, 9109, 9110, 9111]}],
-      "record.brand.figures.project.current": {"before": 1.0, "now": 0.5, "delta": -0.5, "cells": 2}
+      "record.brand.figures.project.current": {"before": 1.0, "now": 0.5, "delta": -0.5, "cells": 2},
+      "judge_disagreements.brand": [{"run_id": 9107, "response_id": 910702, "model": "orbit/reason-pro", "question": "salute-1", "score": 2, "kind": "low_but_present", "judge_report": null}, {"run_id": 9108, "response_id": 910802, "model": "orbit/reason-pro", "question": "salute-1", "score": 2, "kind": "low_but_present", "judge_report": null}, {"run_id": 9109, "response_id": 910902, "model": "orbit/reason-pro", "question": "salute-1", "score": 2, "kind": "low_but_present", "judge_report": null}, {"run_id": 9110, "response_id": 911002, "model": "orbit/reason-pro", "question": "salute-1", "score": 2, "kind": "low_but_present", "judge_report": null}, {"run_id": 9111, "response_id": 911102, "model": "orbit/reason-pro", "question": "salute-1", "score": 2, "kind": "low_but_present", "judge_report": null}]
     }
   }
 }

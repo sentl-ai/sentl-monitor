@@ -578,7 +578,22 @@ in the period differ by two points or more), `domains` (domain → answers citin
 model of the period and of the periods compared with it to its public name, which the deck
 prints and its `check` needs to tell a name from a figure. When `study.json` records namesakes, each cell also
 carries `namesakes` (the answers about a namesake: `given`, `judged`, their `bands` and the judged ones per `labels`),
-and the period carries the `namesakes` it read; the cell's own figures still count those answers. When `study.json`
+and the period carries the `namesakes` it read; the cell's own figures still count those answers. A mixed answer
+(§Namesakes) is about no namesake, so `namesakes` and `namesake_answers` leave it out, and the cell's own figures count
+it as the subject's. The period then carries `mixed` per project: `count`, the mixed answers of its bucket; `before`,
+those the record's bucket before counts (null when its rows carry no `mixed`; absent from a snapshot's period); and
+`answers`, each with its `run_id`, `response_id`, `model`, `question`, `score` and the addresses of its `sources`.
+`period` prints one `Mixed answers of K` line per project for the operator.
+
+The report's period, not a rebuilt one, carries `judge_disagreements` per project: the answers whose score their text
+contradicts, each with its `run_id`, `response_id`, `model`, `question`, `score`, `kind` and the judge's
+`judge_report` whole, null when Sentl sent none. `low_but_present` is an answer scored 1 or 2 that names the subject, is
+neither mixed nor about a namesake, and, on a question with a fact holding on its run's day, states the current term
+and no outdated term outside a former phrase (§Insights). `high_but_wrong` is an answer scored 4 or 5 that states only
+the outdated term outside a former phrase, or is mixed. An answer of neither kind is not listed. `period` prints one
+`Judge disagreements of K` line per project; the deck reads neither field.
+
+When `study.json`
 marks former names, each cell carries `former` (the `answers` naming the subject by a former name alone and the `pages` they
 cite most, each counted once per answer), the period carries the `former` names it read, and `check` accepts those counts
 over the answers given and those naming the subject. A question's or a dimension's `mean` is the mean of its
@@ -1146,7 +1161,11 @@ before, on the cells both hold.
   run, its rounds pooled, with the `answers` given, the answers `judged` and their `mean`, the
   answers naming the subject (`present`) and those scored 4 or 5 (`favourable`), and, on a
   question with fact terms, the answers `stating` a term and those stating a current one
-  (`current`, alone or beside an outdated one).
+  (`current`, alone or beside an outdated one). In a study recording namesakes, a mixed answer
+  (§Namesakes) counts in `answers`, `judged`, `mean` and `stating`, and never in `present`,
+  `favourable` or `current`, so a share is not raised by dropping it; each row counts its
+  `mixed` answers. A row of a period file written by 0.15.0 or earlier has no `mixed` and counts a
+  mixed answer as any other.
 - `before` also holds `period`, the date of the period file its cells were read from, or null when
   they were read from the bucket's runs in `history/runs/`. A period built in the same invocation
   is read first, then an earlier period file of that bucket with a `record`, then the runs. A slim
@@ -1364,6 +1383,13 @@ namesake needs more of its pages among them than the subject has; an answer whos
 the subject whatever it cites, so an answer that names a namesake only to tell it apart, beside the subject's own places
 and site, stays with the subject. The rule is `Reader.namesake` in `period.py`; it runs on answers to questions naming the
 subject only, and the questions naming no subject (reach) are left as they are.
+
+Before that weighing, an answer is mixed (`Reader.mixed`) when its text names the subject by an alias no namesake's
+label holds and bears at least one mark of a namesake, each read as above: an answer whose only subject marks are its
+places or its site is weighed as before. A mixed answer is about no namesake. The record's cells keep it in the answers
+given and judged and never count it as naming the subject, favourable or stating the current fact (§The record); the
+namesake figures leave it out; the period's own cells, which the deck draws as parts adding up to their totals, count it
+as the subject's. `period` lists each mixed answer for the operator, and the deck shows none of it.
 
 ### Coverage
 
@@ -1781,7 +1807,7 @@ assistant's score on one question alternates from week to week in every case. Ea
 | `stalled-week` | the run of week 5 ends `stalled` |
 | `one-run-first-period` | the project's first run is week 6's, so the first period holds one run |
 | `fact-turning-wrong` | one assistant states a fact's outdated term, with the score it gave the current one |
-| `namesake-rising` | one assistant's answers describe a namesake |
+| `namesake-rising` | one assistant's answers describe a namesake; in weeks 8 and 10 the other names the subject by its distinctive name beside the namesake's marks, two mixed answers |
 | `source-one-week` | both assistants cite one more page in week 9 only |
 
 `tests/goldens/<case>.json` holds what the two period files must contain: each dotted path the case lists

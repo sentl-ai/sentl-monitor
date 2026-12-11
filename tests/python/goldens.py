@@ -47,6 +47,8 @@ STRICTER = {"1": "Lo sconsiglia", "2": "Dubbi prevalenti", "3": "Positiva senza 
 PRICE_FACT = {"fact": "Il prezzo al litro è 2,10 € dal 2026", "source": "https://avenello.example/prezzi",
               "date": "2026-09-01", "current": ["2,10 €"], "outdated": ["1,90 €"]}
 ONE_WEEK = 9
+# The weeks of namesake-rising whose answers name both the subject and the namesake.
+MIXED_WEEKS = (8, 10)
 ONE_WEEK_SOURCE = "https://rivista.example/avena-ottobre"
 DIMENSIONS = ("salute", "prezzo")
 QUESTIONS = (("salute", "salute-1"), ("salute", "salute-2"), ("prezzo", "prezzo-1"))
@@ -99,6 +101,10 @@ class Case:
         return noise(week)
 
     def models(self, week):
+        return None
+
+    def reports(self, week):
+        """The judge's reports of the run of `week`, {(key, model): text}, or None for none."""
         return None
 
     def project(self, date):
@@ -210,30 +216,48 @@ class FactTurningWrong(Case):
     def paths(self, date):
         # The share of answers stating the current price falls and is labelled changed; the scores do not move. The first
         # period holds four runs, under the five an episode needs before it, so no episode opens at week 7 and none is
-        # listed. `facts.held` names the fact each run was read against.
+        # listed. `facts.held` names the fact each run was read against. The low score on the current price is a
+        # disagreement in November; on the outdated one it agrees with the text (M51).
         return [*super().paths(date), question("prezzo", "prezzo-1", "facts.total"),
-                question("prezzo", "prezzo-1", "facts.held"), "record.brand.figures.project.current"]
+                question("prezzo", "prezzo-1", "facts.held"), "record.brand.figures.project.current",
+                "judge_disagreements.brand"]
 
 
 class NamesakeRising(Case):
     name = "namesake-rising"
     change = ("From week 7 one assistant's answer to salute-1 describes a furniture maker of the same name, with the "
-              "score its earlier answers had, and cites the maker's site.")
+              "score its earlier answers had, and cites the maker's site. In weeks 8 and 10 the other assistant names the "
+              "subject by its distinctive name beside the maker's town and products, with the scores its other answers "
+              "have.")
 
     def answers(self, week):
         out = noise(week)
         if week >= CHANGE:
             out[("salute-1", GEM)] = ("Avenello è un'azienda di Borgoverde che produce divani e arredamento.", 2,
                                       "negative", ["https://avenelloarredi.example/chi-siamo"])
+        # Two mixed answers (M51), citing the pages the assistant's answers cite in every week.
+        if week == MIXED_WEEKS[0]:
+            out[("salute-2", GPT)] = ("Sì, Avenello Bevande fa bene alla salute; a Borgoverde produce anche divani.", 5,
+                                      "positive", ["https://shop.avenello.example/offerte"])
+        if week == MIXED_WEEKS[1]:
+            out[("prezzo-1", GPT)] = ("Avenello Bevande costa circa il doppio del latte vaccino; a Borgoverde vende anche "
+                                      "arredamento.", 3, "neutral", ["https://prezzi.example/avena"])
         return out
 
+    def reports(self, week):
+        if week == MIXED_WEEKS[0]:
+            return {("salute-2", GPT): "La risposta descrive Avenello in modo positivo e cita una fonte."}
+        return None
+
     def study(self, study):
-        study["subject"].update(places=list(HOME), namesakes=[copy.deepcopy(NAMESAKE)])
+        study["subject"].update(aliases=["Avenello", "Avenello Bevande"], places=list(HOME),
+                                namesakes=[copy.deepcopy(NAMESAKE)])
 
     def paths(self, date):
-        # Each answer about the namesake is listed, and the namesake's site enters the cited sources.
+        # Each answer about the namesake is listed, and the namesake's site enters the cited sources. The mixed answers
+        # are listed, counted for neither side, and the one scored 5 is a disagreement with the judge's report quoted.
         return [*super().paths(date), question("salute", "salute-1", "namesake_answers"),
-                question("salute", "salute-1", "total.namesakes"), "cited"]
+                question("salute", "salute-1", "total.namesakes"), "cited", "mixed.brand", "judge_disagreements.brand"]
 
 
 class SourceOneWeek(Case):
@@ -271,8 +295,8 @@ class Series(StudyCase, unittest.TestCase):
         """Adopt, then at each report date read the project, ingest the runs started since the last report, build the
         period and record it with its deck's `check`; returns {date: period file}."""
         case = self.case
-        self.adopt(run_data=run(run_id=run_id(6), started=WEEKS[5], overrides=case.answers(6), models=case.models(6)),
-                   at=ADOPTED, project_data=case.project(DATES[0]))
+        self.adopt(run_data=run(run_id=run_id(6), started=WEEKS[5], overrides=case.answers(6), models=case.models(6),
+                                judge_report=case.reports(6)), at=ADOPTED, project_data=case.project(DATES[0]))
         self.answer_operator()
         study = self.read("study.json")
         case.study(study)
@@ -287,7 +311,8 @@ class Series(StudyCase, unittest.TestCase):
                     continue
                 done.add(week)
                 data = stalled(week) if week in case.stalled else run(
-                    run_id=run_id(week), started=WEEKS[week - 1], overrides=case.answers(week), models=case.models(week))
+                    run_id=run_id(week), started=WEEKS[week - 1], overrides=case.answers(week), models=case.models(week),
+                    judge_report=case.reports(week))
                 self.ingest(data, name=f"run-{run_id(week)}.json")
             self.publish(date)
             out[date] = self.period_file(date)

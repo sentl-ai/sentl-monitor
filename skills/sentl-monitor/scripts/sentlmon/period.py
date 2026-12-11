@@ -328,6 +328,28 @@ class Reader:
         names = set(self._aliases_in(self._text(answer)))
         return bool(names) and names <= set(self.former)
 
+    def _sides(self, answer, sources):
+        """The marks of each side in an answer's text and the addresses the text cites (§Namesakes): the subject's weight,
+        how many of its marks are distinctive aliases, and [(weight, namesake)] for each namesake."""
+        text, cited = folded(prose(answer)), _cited_inline(answer, sources)
+        aliases = self._alias_marks(text)
+        own = (_found(text, self.places) + aliases + _found(text, self.owned, domain=True)
+               + sum(is_owned(domain_of(u), self.owned) for u in cited))
+        weights = []
+        for n in self.namesakes:
+            terms = [*(n.get("places") or []), *(n.get("products") or []), *(n.get("listings") or [])]
+            weights.append((_found(text, terms) + _found(text, n.get("domains") or [], domain=True)
+                            + sum(_of_namesake(u, domain_of(u), n) for u in cited), n))
+        return own, aliases, weights
+
+    def mixed(self, answer, sources):
+        """True when an answer names the subject by an alias no namesake's label holds and bears a mark of a namesake,
+        each read as `namesake` reads it (DEVPLAN M51). A mixed answer is counted for neither side."""
+        if not self.namesakes or not answer:
+            return False
+        _, aliases, weights = self._sides(answer, sources)
+        return bool(aliases) and max(w for w, _ in weights) > 0
+
     def namesake(self, answer, sources):
         """The label of the namesake an answer to a question on the subject describes, or None when it is about the
         subject (ARCHITECTURE.md, §Namesakes). Each side weighs its marks in the answer's text and in the addresses the
@@ -337,14 +359,7 @@ class Reader:
         namesake stays with the subject, whatever it cites."""
         if not self.namesakes or not answer:
             return None
-        text, cited = folded(prose(answer)), _cited_inline(answer, sources)
-        own = (_found(text, self.places) + self._alias_marks(text) + _found(text, self.owned, domain=True)
-               + sum(is_owned(domain_of(u), self.owned) for u in cited))
-        weights = []
-        for n in self.namesakes:
-            terms = [*(n.get("places") or []), *(n.get("products") or []), *(n.get("listings") or [])]
-            weights.append((_found(text, terms) + _found(text, n.get("domains") or [], domain=True)
-                            + sum(_of_namesake(u, domain_of(u), n) for u in cited), n))
+        own, _, weights = self._sides(answer, sources)
         best = max(w for w, _ in weights)
         if not best or best < own:
             return None
@@ -668,13 +683,55 @@ def _merged(layout, earlier, fold):
     return {**layout, "dimensions": dims}
 
 
-def _period(study, date, chosen, reader, versions, folds=None):
+def on_subject_of(dimensions, reader):
+    """The keys of the questions whose text names the subject: only their answers can describe a namesake."""
+    return {q["key"] for d in dimensions for q in d["questions"] if reader.position(q["text"])}
+
+
+def _about(response, reader):
+    """An answer to a question on the subject with what it is about: `mixed` when it bears marks of both the subject and
+    a namesake, about no namesake then; else the `namesake` it describes, None for the subject."""
+    if reader.mixed(response["answer"], response["sources"]):
+        return {**response, "namesake": None, "mixed": True}
+    return {**response, "namesake": reader.namesake(response["answer"], response["sources"])}
+
+
+LOW, HIGH = (1, 2), (4, 5)
+
+
+def _disagreements(responses, runs, fields, reader, lang):
+    """The answers whose score their text contradicts, for the operator (DEVPLAN M51). `low_but_present`: scored 1 or 2,
+    naming the subject, neither mixed nor about a namesake, and, on a question with a fact holding on its run's day,
+    stating the current term and no outdated one outside a former phrase. `high_but_wrong`: scored 4 or 5, and stating
+    only the outdated term outside a former phrase, or mixed. Each quotes the judge's report, null when Sentl sent
+    none."""
+    day = {run["run_id"]: run_day(run) for run in runs}
+    out = []
+    for r in responses:
+        if r["score"] is None or r["answer"] is None:
+            continue
+        terms = fact_terms(fields.get(r["question"]) or {}, day.get(r["run"]), lang)
+        stated = classify(r["answer"], terms) if terms else None
+        if (r["score"] in LOW and not r.get("mixed") and not r.get("namesake")
+                and reader.position(r["answer"]) is not None and (terms is None or stated == "current_only")):
+            kind = "low_but_present"
+        elif r["score"] in HIGH and (r.get("mixed") or stated == "outdated_only"):
+            kind = "high_but_wrong"
+        else:
+            continue
+        out.append({"run_id": r["run"], "response_id": r["response_id"], "model": r["model"], "question": r["question"],
+                    "score": r["score"], "kind": kind, "judge_report": r.get("judge_report")})
+    return out
+
+
+def _period(study, date, chosen, reader, versions, folds=None, report=False):
     """A period's body from `chosen`: {project key: (runs, runs left out, questions dropped)}.
     Its dimensions and questions are those of its runs' latest version, named and worded as
     then (an edit made after its last run belongs to the next period), less any with no
     answer expected; a period of runs older than every version takes the first one. `folds`
     (`_folds`): the replaced projects whose runs are read as their successor's; their runs stay
-    listed under their own key, and the successor's block holds them."""
+    listed under their own key, and the successor's block holds them. With `report`, the period is the report's and lists
+    the judge's disagreements."""
     folds = _resolved(folds or {}, chosen, versions, study)
     period = {"schema": "sentl-monitor/period@2", "date": date, "names_counted_in": NAMES_IN, "runs": {}, "excluded": {},
               "versions": {}, "starts": {}, "dropped": {}, "asked": {}, "settings": {}, "projects": {}}
@@ -708,9 +765,14 @@ def _period(study, date, chosen, reader, versions, folds=None):
                 layout = _merged(layout, _layout(versions[k], chosen[k][0]), folds[k])
         if reader.namesakes:
             # Only an answer to a question on the subject can describe a namesake in its place.
-            on_subject = {q["key"] for d in layout["dimensions"] for q in d["questions"] if reader.position(q["text"])}
-            responses = [{**r, "namesake": reader.namesake(r["answer"], r["sources"])}
-                         if r["question"] in on_subject else r for r in responses]
+            on_subject = on_subject_of(layout["dimensions"], reader)
+            responses = [_about(r, reader) if r["question"] in on_subject else r for r in responses]
+            apart = [r for r in responses if r.get("mixed")]
+            period.setdefault("mixed", {})[key] = {"count": len(apart), "answers": [
+                {"run_id": r["run"], "response_id": r["response_id"], "model": r["model"], "question": r["question"],
+                 "score": r["score"], "sources": [s["url"] for s in r["sources"] if s.get("url")]} for r in apart]}
+        if report:
+            period.setdefault("judge_disagreements", {})[key] = _disagreements(responses, runs, fields, reader, lang)
         block, asked = {"dimensions": {}}, []
         for d in (d for d in layout["dimensions"] if not d["archived"]):
             questions = [q for q in d["questions"] if _expected(runs, {q["key"]})]
@@ -775,12 +837,14 @@ def _schedule_of(starts):
     return "daily" if median < 1.5 else "weekly" if median < 10 else "monthly"
 
 
-def _cell_rows(runs, asked, criteria, reader, terms):
+def _cell_rows(runs, asked, criteria, reader, terms, on_subject=frozenset()):
     """The cell table of a bucket's `runs`: one cell per exact model id, question and criteria (`criteria(run, q)`, the
     hash the answers were judged under), each with one row per run, the rounds of the run pooled: the answers given, the
     answers judged and their mean, the answers naming the subject, those scored 4 or 5, and, on a question with facts
     holding on the run's day (`terms(q, run)`), the answers stating a term and those stating a current one. Only the
-    questions `asked` count."""
+    questions `asked` count. In a study recording namesakes, a mixed answer to a question naming the subject
+    (`on_subject`) counts among the answers given, judged and stating a term, and never as naming the subject, scored 4
+    or 5 or stating a current term; each row counts its `mixed` answers."""
     cells = {}
     for run in runs:
         groups = defaultdict(list)
@@ -790,13 +854,17 @@ def _cell_rows(runs, asked, criteria, reader, terms):
         for (model, q), rs in groups.items():
             given = [r for r in rs if r["answer"] is not None]
             scores = [r["score"] for r in rs if r["score"] is not None]
+            kept = [r for r in rs if not (q in on_subject and reader.mixed(r["answer"], r["sources"]))]
             row = {"run": run["run_id"], "answers": len(given), "judged": len(scores), "mean": mean(scores),
-                   "present": sum(reader.position(r["answer"]) is not None for r in given),
-                   "favourable": sum(s >= 4 for s in scores)}
+                   "present": sum(reader.position(r["answer"]) is not None for r in kept if r["answer"] is not None),
+                   "favourable": sum(r["score"] >= 4 for r in kept if r["score"] is not None)}
+            if reader.namesakes:
+                row["mixed"] = len(rs) - len(kept)
             found = terms(q, run)
             if found:
                 facts = fact_cell(rs, found)
-                row.update(stating=facts["stating"], current=facts["current_only"] + facts["both"])
+                own = fact_cell(kept, found) if len(kept) < len(rs) else facts
+                row.update(stating=facts["stating"], current=own["current_only"] + own["both"])
             cells.setdefault((model, q, criteria(run, q)), []).append(row)
     return [{"model": m, "question": q, "criteria": c, "runs": rows}
             for (m, q, c), rows in sorted(cells.items(), key=lambda kv: (kv[0][1], kv[0][0], kv[0][2] or ""))]
@@ -831,7 +899,8 @@ def _cells_of(study, period, chosen, versions, folds, reader):
             if at not in read:
                 read[at] = fact_terms(fields.get(q) or {}, at[1], lang)
             return read[at]
-        out[key] = _cell_rows(_pooled(chosen, key, matched), asked, criteria, reader, terms)
+        out[key] = _cell_rows(_pooled(chosen, key, matched), asked, criteria, reader, terms,
+                              on_subject_of(period["asked"][key], reader) if reader.namesakes else frozenset())
     return out
 
 
@@ -945,6 +1014,13 @@ def before_cells(study, files, bounds, size, from_runs):
     return cells, found["date"]
 
 
+def _mixed_in(cells):
+    """The mixed answers a bucket's cell table counts; None when its rows were counted before mixed answers were set
+    apart."""
+    rows = [r for c in cells for r in c["runs"]]
+    return None if any("mixed" not in r for r in rows) else sum(r["mixed"] for r in rows)
+
+
 def _record_line(key, rec):
     """What the operator is told of a project's record: the two buckets, where the bucket before was read, and how many
     cells both hold."""
@@ -1047,7 +1123,7 @@ def build(root, date, models_file=None):
         chosen = pick(windows.get)
         lines = [("First period: " if not reports else "The period is ")
                  + f"the {bucket_name(bounds[0], size)}, the latest {size} complete by {date}."]
-    current = _period(study, date, chosen, reader, versions, folds)
+    current = _period(study, date, chosen, reader, versions, folds, report=True)
     if not current["runs"]:
         reasons = [f"{k}: run {e['run_id']} left out, {e['reason']}" for k, ex in current["excluded"].items() for e in ex]
         raise BelowFloor("no run in the period" + (":\n  " + "\n  ".join(reasons) if reasons else
@@ -1117,6 +1193,10 @@ def build(root, date, models_file=None):
                                         tables[b[0]][0][k], cells.get(k, []), one["asked"][k])
                              for k in one["projects"]}
             labels.label_records(one["record"], one["asked"], given)
+            for k, found in (one.get("mixed") or {}).items():
+                if k in one["record"]:
+                    one["mixed"][k] = {"count": found["count"], "before": _mixed_in(one["record"][k]["before"]["cells"]),
+                                       "answers": found["answers"]}
         # The chart of the report's period: each project's points over the buckets in history.
         started = [parse_time(r["started_at"]) for k in keys for r in runs[k] if r.get("started_at")]
         first = _midnight(_start_of(min(started).date(), size)) if started else bounds[0][0]
@@ -1199,6 +1279,11 @@ def build(root, date, models_file=None):
                      f"cited new or lost, {len(current['design_changes'])} design change(s).")
     for k, rec in (current.get("record") or {}).items():
         lines.append(_record_line(k, rec))
+    for k in current["projects"]:
+        if k in (current.get("mixed") or {}):
+            lines.append(f"Mixed answers of {k}: {current['mixed'][k]['count']} (subject and namesake in the same answer).")
+        lines.append(f"Judge disagreements of {k}: {len(current['judge_disagreements'][k])} (a low score where the subject "
+                     "is named, a high score on an outdated fact or a mixed answer).")
     for k, block in current["projects"].items():
         for dkey, e in block["dimensions"].items():
             if not e["total"]["figure"]:

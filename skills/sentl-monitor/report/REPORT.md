@@ -208,8 +208,15 @@ The output names the bucket the period covers, says which runs the period pools,
 were left out and why, the unavailable runs, and on a first period the periods rebuilt from
 earlier runs or that no earlier run exists, so this is the first measurement. One `Record of K`
 line per project names the bucket before the period's and how many cells, an exact assistant
-with a question and its criteria, hold answers in both, or says that none does. It ends with
-one `Health of K` line per project: its completed runs in the period, the runs ended with no
+with a question and its criteria, hold answers in both, or says that none does. In a study
+recording namesakes, one `Mixed answers of K` line per project counts the answers that name the
+subject by its distinctive name beside a namesake's marks: the record counts them for neither,
+and `mixed` in `history/periods/D.json` lists each with its run, assistant, question, score and
+cited addresses. One `Judge disagreements of K` line per project counts the answers whose score
+their text contradicts, listed under `judge_disagreements` in the same file: a score of 1 or 2 on
+an answer that names the subject and, where the question has a fact, states the current one
+(`low_but_present`), and a score of 4 or 5 on an answer that states only an outdated fact or is
+mixed (`high_but_wrong`). There is also one `Health of K` line per project: its completed runs in the period, the runs ended with no
 results that started in it, and, on a daily or weekly schedule, the ISO weeks with no completed
 run (a week still open on `D` is checked by the next period). Keep all of it for step 8; none
 of it goes in the deck.
@@ -269,6 +276,13 @@ responses, a Sentl run score
 that differs from the one computed, dimensions shown without a figure, and each project's
 `Health` line (step 6), and each fact whose page states something else, with what the page states and its address,
 or whose page could not be read (step 5). None of this goes in the deck.
+
+Then each project's `Mixed answers` line, with each mixed answer's question, assistant, score and cited addresses. Then
+each entry of `judge_disagreements`: its question in the words of `asked`, the assistant, the score, the kind, the
+answer's text from the material, and the judge's report quoted whole, or "Sentl sent no report" when it is null. On a
+`low_but_present` entry the judge may not have found the subject the text names; on a `high_but_wrong` entry the judge
+rated as right an outdated fact or an answer that mixes the subject with a namesake. The operator decides whether to
+edit the question's rubric (`setup`) or tell Sentl; change neither yourself, and put none of it in the deck.
 
 ## Redo the latest period of its date
 

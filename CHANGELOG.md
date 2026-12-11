@@ -53,6 +53,26 @@ Facts have days, and each run is read against the fact that held on the day it s
 - `report` gains step 5, before the period: the agent reads each fact's page, records the check or the conflict, and
   tells the operator of a conflict. Steps 5 to 7 become 6 to 8.
 
+An answer that names the subject beside a namesake is counted for neither, and the scores the answers' text contradicts
+are listed for the operator.
+
+- In a study recording namesakes, an answer to a question naming the subject is mixed when it names the subject by an
+  alias no namesake's label holds and bears a mark of a namesake (its place, product, listing, domain, or an inline
+  citation of its page). It is about no namesake, so the namesake figures and `namesake_answers` leave it out.
+- The record's cells keep a mixed answer among the answers given, judged and stating a term, and never count it as
+  naming the subject, scored 4 or 5 or stating the current term; each row counts its `mixed` answers. The period's own
+  cells, which the deck draws, still count it in their presence, bands and facts, so the deck draws it among the
+  subject's answers.
+- The period file gains `mixed` per project: the count of the period's bucket, the count of the bucket before from the
+  record (null when that bucket was counted before this release), and each mixed answer's run, answer id, model,
+  question, score and cited addresses. `period` prints `Mixed answers of K: n`.
+- The period of a report gains `judge_disagreements` per project: an answer scored 1 or 2 that names the subject, is
+  neither mixed nor about a namesake and, on a question with a fact that day, states only the current term
+  (`low_but_present`); an answer scored 4 or 5 that states only an outdated term or is mixed (`high_but_wrong`). Each
+  quotes the judge's report whole, or null when Sentl sent none. `period` prints `Judge disagreements of K: n`.
+- REPORT.md has the agent show both to the operator in the chat, who decides whether to edit a rubric or tell Sentl.
+  The deck shows neither.
+
 ## 0.15.0 (2026-12-11)
 
 Each run keeps what it measured, and each period says which runs it lacks.

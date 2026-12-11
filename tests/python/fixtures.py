@@ -168,10 +168,10 @@ def market_project(rounds=1):
 
 
 def results(run_id, started, rows, project_id=601, score=None):
-    """A get-run-results-tool response from rows of (question, model, answer, score, urls);
-    a url may be a (url, title) pair."""
+    """A get-run-results-tool response from rows of (question, model, answer, score, urls), each
+    with the judge's report as a sixth item when it has one; a url may be a (url, title) pair."""
     responses = []
-    for n, (question, model, answer, sc, urls) in enumerate(rows, 1):
+    for n, (question, model, answer, sc, urls, *report) in enumerate(rows, 1):
         sources = []
         for v in urls:
             url, title = v if isinstance(v, tuple) else (v, v.rsplit("/", 1)[-1])
@@ -179,6 +179,8 @@ def results(run_id, started, rows, project_id=601, score=None):
         responses.append({"id": run_id * 100 + n, "model_id": model, "question": question,
                           "dimension": QUESTION_DIM[question], "answer": answer, "judge_score": sc,
                           "sentiment": "neutral" if sc is None else "positive", "sources": sources})
+        if report and report[0] is not None:
+            responses[-1]["judge_report"] = report[0]
     return {"run": {"id": run_id, "project_id": project_id, "organization": "example-org", "status": "completed",
                     "trigger": "scheduled", "reputation_score": score, "error": None, "started_at": started,
                     "finished_at": started, "responses": responses}}

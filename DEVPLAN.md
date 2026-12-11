@@ -6,7 +6,7 @@ Revised 2026-10-24 against Sentl's MCP as its tool descriptions read that day, o
 instruction: M9 (the statuses, ids, filters and error codes Sentl documents today), M10 (a live
 snapshot, promoted), R6 (release 0.2.0), R3e re-ordered with claude.ai first, M11 (`compare`, moved
 out of M8). Order: M9, M13 (added 2026-10-29), M10, R6, R3e, M11 when a second snapshot of one subject exists. M15 and R6 done 2026-10-29 (v0.2.0 released).
-Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data. M47 done 2026-12-11. M48 done 2026-12-11, released as 0.15.0. M49 done 2026-12-11. M50 done 2026-12-11.
+Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data. M47 done 2026-12-11. M48 done 2026-12-11, released as 0.15.0. M49 done 2026-12-11. M50 done 2026-12-11. M51 done 2026-12-11.
 Rescoped 2026-12-11: aggregation at any granularity, comparisons against any range, change markers, round reliability and an aggregate read tool were asked of Sentl the same day. The skill keeps what one report needs: M47 loses `--against` and partial buckets, and its record carries no label until M49.
 
 **Decisions of 2026-10-16:** MIT licence, public repository at
@@ -1879,7 +1879,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - The refresh is REPORT.md step 5, before `period`: the route still ends its steps at `period`. Steps 5 to 7 became 6 to 8.
 - The judge's instructions give a dated fact's days, so Sentl's judge reads each fact with the days it holds.
 
-## M51: Answers about both the subject and a namesake are counted apart, and the judge's disagreements reach the operator 🔄
+## M51: Answers about both the subject and a namesake are counted apart, and the judge's disagreements reach the operator ✅
 
 **Why:** `Reader.namesake` (`period.py:212-237`) gives each answer to the subject or to a namesake, so an answer that mixes both is counted as one of them. In the studies read:
 - a namesake's terms were presented as the subject's;
@@ -1895,11 +1895,18 @@ The judge's reasons (`judge_report`, M45) are stored and unread.
 - Nothing from either reaches the deck.
 
 **Tasks:**
-- [ ] Test: unit — an answer with both subject and namesake marks is `mixed`, and the namesake and subject cells exclude it.
-- [ ] Test: unit — both kinds of disagreement are listed with the judge's report; an agreeing answer is not.
-- [ ] Golden "namesake rising" expects `mixed`; REPORT.md, ARCHITECTURE.md, CHANGELOG; full suite green.
+- [x] Test: unit — an answer with both subject and namesake marks is `mixed`, and the namesake and subject cells exclude it.
+- [x] Test: unit — both kinds of disagreement are listed with the judge's report; an agreeing answer is not.
+- [x] Golden "namesake rising" expects `mixed`; REPORT.md, ARCHITECTURE.md, CHANGELOG; full suite green.
 
 **Done when:** a golden study's mixed answers and judge disagreements are listed to the operator and kept out of the subject's figures.
+
+**Deviations:**
+- Only the record's cells and the namesake figures leave a mixed answer out. The period's own cells, facts and episodes, which the deck draws as parts adding up to their totals, still count it as the subject's, since leaving it out there needs a rule for parts that no longer add up. The deck thus draws a mixed answer the weighing gave a namesake among the subject's answers.
+- A record whose bucket before was read from a period file of 0.15.0 or earlier sets counts that include mixed answers against counts that leave them out; `mixed.before` is null then, and no line tells the operator.
+- "namesake-rising" gains the distinctive alias "Avenello Bevande": its only alias is held by the namesake's label, so no answer could be mixed without one. "fact-turning-wrong" lists its disagreements too.
+- `mixed` and `judge_disagreements` entries also carry `response_id`: run, model and question do not single out an answer of a run with rounds.
+- `low_but_present` also leaves out an answer the weighing gives to a namesake: its alias finds a name the subject shares, and a low score on it is right.
 
 ## M52: The deck is assembled from a fixed catalogue of slides, chosen by the data
 
