@@ -485,9 +485,19 @@ and `error` are present when Sentl gives them. No run file is written for it.
                 "period": "2026-10-31", "cells": []},
      "common": [{"model": "<model id>", "question": "health-1", "criteria": "<hash>"}],
      "figures": {"project": {"mean": {"before": 3.5, "now": 4.0, "delta": 0.5, "cells": 1}},
-                 "dimensions": {"health": {}}, "questions": {"health-1": {}}}}}
+                 "dimensions": {"health": {}}, "questions": {"health-1": {}}},
+     "series": [{"start": "2026-10-01T00:00:00Z", "end": "2026-11-01T00:00:00Z",
+                 "vendors": {"<vendor>": {"mean": 3.5, "answers": 2, "models": ["<model id>"]}}},
+                {"start": "2026-11-01T00:00:00Z", "end": "2026-12-01T00:00:00Z", "vendors": {}}]}}
 }
 ```
+
+`series`, in the record of the report's own period only, holds one entry per bucket from the first bucket with a run
+of the study up to the report's bucket: per vendor (the model id before its first `/`), the mean rating of its answers
+over every cell it answered in that bucket, weighted by the answers judged, the answers and the exact models. A bucket
+with no completed run has an empty `vendors`. `period` carries the entries of the latest earlier period file with the
+same bucket size and adds the buckets after it, so a slim pack keeps the history; the deck's slide of what changed
+draws it.
 
 Each cell also carries `readings` (the distinct readings among the answers given) and
 `authors` (answers citing owned, a foil's and third-party pages, each out of `with_sources`,
@@ -524,7 +534,8 @@ term.
 of the latest version among its runs, or, for runs older than every version, the rounds and
 the schedule the runs show (the largest number of answers of one question–model pair, and
 the median gap between their starts), falling back on the first version's schedule for a
-single run. The deck's method table states them per project.
+single run. The deck's method table states the models and the rounds from each run's `observed`, and falls back on
+`settings` for a run ingested before `observed` existed.
 
 `continued` (present only when it has content) lists each replaced project whose series the
 successor carries on (`series` `continue`, §Replaced projects), in every period where the successor

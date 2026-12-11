@@ -297,7 +297,8 @@ class OpenRunInBucketTest(BucketCase, unittest.TestCase):
         self.listed((9501, "completed", "2026-03-10T06:00:00Z"), (9502, "judging", "2026-03-31T00:30:00Z"))
         said = self.pending()
         self.assertTrue(said.startswith("nothing_new"), said)
-        self.assertIn("1 run started in March 2026 not final yet: the period waits for them", said)
+        self.assertIn("1 run started in the month 2026-03, 2026-03-01 to 2026-03-31 not final yet: the period waits for them",
+                      said)
         fetch, out = self.fetch()
         self.assertEqual(fetch, "Fetch: none")
         self.assertIn("1 run(s) started in the month 2026-03, 2026-03-01 to 2026-03-31 not final yet: the period of "

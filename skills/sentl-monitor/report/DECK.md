@@ -53,8 +53,9 @@ The deck's slides, in order, for every client:
    the questions are put to the new assistants, and which assistants answered before.
 8. **Appendix: the questions**, all of them.
 
-A deck that follows a final deck has two more slides: **What changed**, right after **In short**, and **The actions
-proposed** the last time, just before **Suggested actions** (§The second edition, in step 5).
+A project whose bucket before holds answers has one more slide, **what changed**, right after **In short**. A deck that
+follows a final deck also has **The actions proposed** the last time, just before **Suggested actions** (§The second
+edition, in step 5).
 
 ## 1. Preflight
 
@@ -415,13 +416,36 @@ answer stating an outdated term) counts by its fact in the deck, and goes in the
 
 ### The second edition
 
-When a deck that passed `check` comes before this one, `deck` adds `earlier` to the text to fill and a section "Compared with the deck of ..." to the figures file. A deck started before that one became final gains the field the next time `deck` runs. The code draws the rest: each block's figure on both dates, on the questions asked of the same assistants in both, and each earlier action with its earlier `read_next`. A figure rose or fell when it moved by 20 points or more. A snapshot's deck has no second edition: a deck built again after more runs replaces the snapshot's earlier deck.
+**What changed.** For each project whose bucket before (the month before a monthly study's month, and so on) holds
+answers, `deck` adds `changed.<project key>` to the text to fill, and the figures file a section "<key> (<name>): <bucket>
+against <bucket before>". The code draws the rest of the slide from the period's `record`:
 
-- `earlier.title` and `earlier.read`: what moved, or that the figures stayed where they were. With no question asked of the same assistants on both dates the slide is not drawn and the fields are not there;
+- a line chart of the mean rating of each maker's answers over the buckets in history, up to this one, with a break
+  where a bucket has no answer, a ring and the model's name where a maker answers with a model it did not answer with
+  before, and the two buckets compared shaded;
+- a table of both buckets' figures on the answers they share (the same assistant, question and rating criteria), and the
+  difference of each;
+- a sentence saying how many assistants and questions the table compares, of all those that answered. With no answer
+  shared, the sentence says why and the slide shows no table and no difference.
+
+The slide is drawn whether or not the bucket before has a deck. Fill:
+
+- `changed.<key>.title`: what the table shows, as a sentence, or that the two buckets are not compared;
+- `changed.<key>.read`: the one or two figures that matter, with the counts of both buckets. The figures file lists each
+  assistant's counts in both buckets, and `check` accepts any of them ("Acme Chat names Avenello in 2 answers of 3,
+  against 0 of 3 in September").
+
+**The actions proposed.** When a deck that passed `check` comes before this one, `deck` adds `earlier` to the text to fill
+and a section "The actions of the deck of ..." to the figures file. A deck started before that one became final gains the
+field the next time `deck` runs. A snapshot's deck has no second edition: a deck built again after more runs replaces
+the snapshot's earlier deck.
+
 - `earlier.actions_title`: what the figures of the earlier actions show, as a sentence;
-- `earlier.now`: one text per earlier action, in their order: the same figure `read_next` named, on this period, at most 70 characters. Name what the figure counts, as `read_next` does.
+- `earlier.now`: one text per earlier action, in their order: the same figure `read_next` named, on this period, at most
+  70 characters. Name what the figure counts, as `read_next` does.
 
-The deck does not know whether the client acted. Write no cause: `check` refuses "grazie a", "per effetto", "thanks to", "as a result of" and their kin in these fields. These two slides come on top of the 12 the deck may hold.
+The deck does not know whether the client acted. Write no cause: `check` refuses "grazie a", "per effetto", "thanks to",
+"as a result of" and their kin in these fields. These slides come on top of the 12 the deck may hold.
 
 ## 6. Reread, check and render
 

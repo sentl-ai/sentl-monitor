@@ -645,8 +645,11 @@ class ChoiceChangedTest(ReplaceCase, unittest.TestCase):
         out = self.november("continue")
         self.assertEqual(self.statuses(), {"new"})
         self.assertIn("(exclude, by successor; now continue, by successor)", out)
+        # The slide of what changed reads the record, which rebuilds October from its runs under the answer now in force
+        # and compares the cells both months hold.
         folder, _, study, period, _ = deck.load(self.study, self.NOV)
-        self.assertEqual(deck.build_model(folder, study, period, {})["second"]["rows"], [])
+        changed = deck.build_model(folder, study, period, {})["changed"]
+        self.assertEqual([(c["key"], c["none"], c["models"]) for c in changed], [("successor", None, (2, 3))])
 
     def test_a_period_built_under_apart_is_compared_for_the_successor_once_the_answer_is_exclude(self):
         # Under `apart` and under `exclude` the successor's block holds its own runs only.
@@ -656,7 +659,8 @@ class ChoiceChangedTest(ReplaceCase, unittest.TestCase):
         self.assertNotIn("successor is not compared", out)
         self.assertIn(f"market is not compared with the period of {DATE}", out)
         folder, _, study, period, _ = deck.load(self.study, self.NOV)
-        self.assertTrue(deck.build_model(folder, study, period, {})["second"]["rows"])
+        changed = deck.build_model(folder, study, period, {})["changed"]
+        self.assertEqual([(c["key"], c["none"]) for c in changed], [("successor", None)])
 
     def test_a_period_built_under_exclude_is_compared_for_the_successor_once_the_answer_is_apart(self):
         self.october("exclude")
@@ -681,7 +685,8 @@ class ChoiceChangedTest(ReplaceCase, unittest.TestCase):
         self.assertIn("compared", self.statuses())
         self.assertNotIn("is not compared with the period", out)
         folder, _, study, period, _ = deck.load(self.study, self.NOV)
-        self.assertTrue(deck.build_model(folder, study, period, {})["second"]["rows"])
+        changed = deck.build_model(folder, study, period, {})["changed"]
+        self.assertEqual([(c["key"], c["none"]) for c in changed], [("successor", None)])
 
 
 class SameAssistantsTest(ReplaceCase, unittest.TestCase):
@@ -872,17 +877,17 @@ class ItalianElisionTest(unittest.TestCase):
         m = {"changes": [{"date": "2026-10-08", "before": BEFORE, "after": AFTER, "pooled": True}]}
         self.assertTrue(deck._changed_assistants(m, deck.DECK["en"], "en")[0].startswith("From 8 October 2026 the"))
 
-    def test_the_slides_on_the_deck_before_elide_dal_del_and_il(self):
+    def test_the_slide_of_the_earlier_actions_elides_il_and_del(self):
         doc = {"date": "2026-11-30", "earlier": {}}
-        m = {"second": {"date": "2026-10-11", "rows": [], "actions": []}}
-        changed = deck._changed_slide(doc, m, deck.DECK["it"], "it")
-        self.assertIn("Cosa è cambiato dall'11 ottobre 2026", changed)
-        earlier = deck._earlier_slide(doc, {"second": {"date": "2026-10-08", "rows": [], "actions": []}},
-                                      deck.DECK["it"], "it")
+        earlier = deck._earlier_slide(doc, {"earlier": {"date": "2026-10-08", "actions": []}}, deck.DECK["it"], "it")
         self.assertIn("Le azioni proposte l'8 ottobre 2026", earlier)
         self.assertIn("Il dato dell'8 ottobre 2026", earlier)
-        self.assertNotIn(" il 8 ", earlier + changed)
-        self.assertIn("What changed since 11 October 2026", deck._changed_slide(doc, m, deck.DECK["en"], "en"))
+        self.assertNotIn(" il 8 ", earlier)
+
+    def test_a_week_named_by_its_first_day_elides_del(self):
+        for start, said in (("2026-06-08", "settimana dell'8 giugno 2026"), ("2026-06-01", "settimana del 1° giugno 2026")):
+            self.assertEqual(deck._bucket_words({"size": "week", "start": f"{start}T00:00:00Z"}, "it"), said)
+        self.assertEqual(deck._bucket_words({"size": "week", "start": "2026-06-08T00:00:00Z"}, "en"), "week of 8 June 2026")
 
     def test_the_comparison_of_two_snapshots_elides_del(self):
         t = i18n.COMPARE["it"]

@@ -1,10 +1,11 @@
-"""The second edition of the deck: what changed since the deck before it, and what became of its actions."""
+"""The second edition of the deck: what changed since the bucket before, drawn from the period's record, and what became
+of the actions of the deck before it."""
 
 import json
 import re
 import unittest
 
-from fixtures import GEM, GPT
+from fixtures import NEW
 from sentlmon import deck
 from test_deck import DATE, DeckCase, fake_pdf
 from test_insights_period import CURRENT, rows
@@ -41,8 +42,9 @@ class SecondCase(DeckCase, unittest.TestCase):
 
     def second(self, **earlier):
         doc = {**json.loads(json.dumps(self.first)), "date": LATER,
-               "earlier": {"date": DATE, "title": "Dal 31 ottobre i dati sono rimasti uguali",
-                           "read": "Una frase su cosa è rimasto uguale.", "actions_title": "Cosa è successo alle azioni proposte",
+               "changed": {"market": {"title": "A novembre i dati sono rimasti quelli di ottobre",
+                                      "read": "Una frase su cosa è rimasto uguale."}},
+               "earlier": {"date": DATE, "actions_title": "Cosa è successo alle azioni proposte",
                            "now": ["Risposte che nominano Avenello: 0 su 2"]}}
         doc["earlier"].update(earlier)
         return doc
@@ -54,18 +56,22 @@ class SecondCase(DeckCase, unittest.TestCase):
 
 class SkeletonTest(SecondCase):
 
-    def test_the_text_to_fill_carries_the_earlier_deck(self):
-        written = json.loads(self.later.read_text(encoding="utf-8"))["earlier"]
-        self.assertEqual(written["date"], DATE)
-        self.assertEqual(written["now"], [deck.TODO])
-        self.assertEqual((written["title"], written["read"], written["actions_title"]), (deck.TODO,) * 3)
+    def test_the_text_to_fill_carries_the_earlier_deck_and_the_slide_of_what_changed(self):
+        written = json.loads(self.later.read_text(encoding="utf-8"))
+        self.assertEqual(written["earlier"], {"date": DATE, "actions_title": deck.TODO, "now": [deck.TODO]})
+        self.assertEqual(written["changed"], {"market": {"title": deck.TODO, "read": deck.TODO}})
 
-    def test_a_first_edition_has_none(self):
-        self.assertNotIn("earlier", json.loads(self.path.read_text(encoding="utf-8")))
+    def test_a_first_edition_has_neither(self):
+        # October's bucket before, September, holds no run.
+        written = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertNotIn("earlier", written)
+        self.assertNotIn("changed", written)
 
-    def test_the_figures_file_lists_the_earlier_actions_and_both_dates(self):
+    def test_the_figures_file_lists_the_earlier_actions_and_both_buckets(self):
         text = (self.study / "history" / "deck" / f"{LATER}.figures.md").read_text(encoding="utf-8")
-        self.assertIn(f"Compared with the deck of {DATE}", text)
+        self.assertIn(f"The actions of the deck of {DATE}", text)
+        self.assertIn("### market (Mercato): November 2026 against October 2026", text)
+        self.assertIn("Acme Chat: October 2026 naming the subject 2 su 3", text)
         self.assertIn(WHAT, text)
         self.assertIn(THEN, text)
 
@@ -76,7 +82,17 @@ class SkeletonTest(SecondCase):
         self.cli("deck", "--study", self.study, "--date", LATER, check=0)
         kept = json.loads(self.later.read_text(encoding="utf-8"))
         self.assertEqual(kept["found"], doc["found"])
+        self.assertEqual(kept["changed"], doc["changed"])
         self.assertEqual(kept["earlier"]["now"], [deck.TODO])
+
+    def test_the_title_and_read_an_earlier_version_asked_under_earlier_move_to_the_slide_of_what_changed(self):
+        doc = self.second(title="Un titolo di prima", read="Una frase di prima.")
+        del doc["changed"]
+        self.later.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+        self.cli("deck", "--study", self.study, "--date", LATER, check=0)
+        kept = json.loads(self.later.read_text(encoding="utf-8"))
+        self.assertEqual(kept["changed"], {"market": {"title": "Un titolo di prima", "read": "Una frase di prima."}})
+        self.assertNotIn("title", kept["earlier"])
 
 
 class ProgressTest(DeckCase, unittest.TestCase):
@@ -105,42 +121,49 @@ class ProgressTest(DeckCase, unittest.TestCase):
 
 class FiguresTest(SecondCase):
 
-    def test_the_rows_are_the_figures_of_both_dates(self):
-        second = self.model()["second"]
-        self.assertEqual(second["date"], DATE)
-        row = next(r for r in second["rows"] if r["block"] == "facts")
-        self.assertEqual((row["before"], row["now"], row["change"]), ((1, 2), (1, 2), None))
+    def test_the_comparison_is_the_record_s(self):
+        c = self.model()["changed"][0]
+        self.assertEqual((c["key"], c["before"]["start"], c["bucket"]["start"]),
+                         ("market", "2026-10-01T00:00:00Z", "2026-11-01T00:00:00Z"))
+        self.assertEqual(c["figures"]["current"], {"before": 0.5, "now": 0.5, "delta": 0.0, "cells": 2})
+        self.assertEqual((c["models"], c["questions"], c["none"]), ((2, 2), (3, 3), None))
+        self.assertEqual([e["start"][:7] for e in c["series"]], ["2026-08", "2026-09", "2026-10", "2026-11"][2:])
 
     def test_the_actions_come_from_the_earlier_deck(self):
-        self.assertEqual(self.model()["second"]["actions"], [{"what": WHAT, "then": THEN}])
+        self.assertEqual(self.model()["earlier"], {"date": DATE, "actions": [{"what": WHAT, "then": THEN}]})
 
 
 class ChangedFactTest(SecondCase):
 
     answers = rows(price=(CURRENT, CURRENT))
 
-    def test_a_block_moved_by_the_step_is_marked(self):
-        row = next(r for r in self.model()["second"]["rows"] if r["block"] == "facts")
-        self.assertEqual((row["before"], row["now"], row["change"]), ((1, 2), (2, 2), "up"))
+    def test_a_figure_that_moved_carries_its_difference_and_no_label(self):
+        c = self.model()["changed"][0]
+        self.assertEqual(c["figures"]["current"], {"before": 0.5, "now": 1.0, "delta": 0.5, "cells": 2})
+        self.assertNotIn("change", c["figures"]["current"])
 
 
 class NothingComparableTest(SecondCase):
+    """November's record as if an assistant October did not have had answered: no cell is common to the two months."""
 
     def setUp(self):
         super().setUp()
         path = self.study / "history" / "periods" / f"{LATER}.json"
         period = json.loads(path.read_text(encoding="utf-8"))
-        for settings in period["settings"].values():
-            settings["models"] = [GPT]
-        path.write_text(json.dumps(period), encoding="utf-8")
+        rec = period["record"]["market"]
+        rec["common"], rec["figures"] = [], None
+        for cell in rec["bucket"]["cells"]:
+            cell["model"] = NEW
+        path.write_text(json.dumps(period, ensure_ascii=False), encoding="utf-8")
 
-    def test_questions_asked_of_other_assistants_are_not_compared(self):
-        self.assertEqual(self.model()["second"]["rows"], [])
-
-    def test_only_the_actions_slide_stays(self):
-        order = [kind for kind, _, _ in deck._order(self.second(), self.model(), deck.DECK["it"])]
-        self.assertNotIn("changed", order)
-        self.assertIn("earlier", order)
+    def test_the_slide_says_the_assistants_differ_and_shows_no_difference(self):
+        c = self.model()["changed"][0]
+        self.assertEqual((c["none"], c["figures"]), ("models", {}))
+        self.later.write_text(json.dumps(self.second(), ensure_ascii=False), encoding="utf-8")
+        slide = re.search(r'<section class="slide changed.*?</section>', deck.page_of(self.study, LATER)[0], re.S).group(0)
+        self.assertIn("modelli diversi", slide)
+        self.assertNotIn("trend-table", slide)
+        self.assertIn("<svg", slide)
 
 
 class CheckTest(SecondCase):
@@ -170,7 +193,22 @@ class CheckTest(SecondCase):
     def test_a_cause_is_refused(self):
         for text in ("Il dato sale grazie alla pagina pubblicata", "The figure rose thanks to the new page"):
             with self.subTest(text):
-                self.assertIn("cause", self.problems(self.second(read=text)))
+                doc = self.second()
+                doc["changed"]["market"]["read"] = text
+                self.assertIn("cause", self.problems(doc))
+
+    def test_the_slide_of_what_changed_needs_its_texts(self):
+        doc = self.second()
+        doc["changed"] = {}
+        self.assertIn("changed market title and read are missing", self.problems(doc))
+
+    def test_a_slide_of_what_changed_for_a_project_not_compared_is_refused(self):
+        doc = self.second()
+        doc["changed"]["other"] = {"title": "Un titolo", "read": "Una frase."}
+        self.assertIn("changed other is filled", self.problems(doc))
+
+    def test_the_title_and_read_under_earlier_are_refused_with_where_they_go(self):
+        self.assertIn("now `changed.<project key>`", self.problems(self.second(title="Un titolo", read="Una frase.")))
 
 
 class PackTest(SecondCase):
@@ -183,7 +221,8 @@ class PackTest(SecondCase):
         (target / "inbox").mkdir()
         self.build(LATER)
         (target / "history" / "runs" / "market" / "9101.json.gz").unlink()  # a later report leaves this deck's runs out
-        self.assertEqual(self.model()["second"]["date"], DATE)
+        self.assertEqual(self.model()["earlier"]["date"], DATE)
+        self.assertEqual(self.model()["changed"][0]["before"]["period"], DATE)
 
 
 class SlidesTest(SecondCase):
@@ -203,10 +242,11 @@ class SlidesTest(SecondCase):
         for text in (WHAT, THEN, "31 ottobre 2026"):
             self.assertIn(text, slide)
 
-    def test_the_changed_slide_shows_both_dates_and_the_note(self):
+    def test_the_changed_slide_shows_both_buckets_the_chart_and_what_is_compared(self):
         slide = re.search(r'<section class="slide changed.*?</section>', self.page(), re.S).group(0)
-        self.assertIn("31 ottobre 2026", slide)
-        self.assertIn("stessi assistenti", slide)
+        self.assertIn("Novembre 2026 a confronto con ottobre 2026", slide)
+        self.assertIn("<svg", slide)
+        self.assertIn("La tabella confronta le risposte di 2 assistenti su 2 a 3 domande su 3", slide)
 
     def test_a_first_edition_shows_neither(self):
         self.save_doc(self.first)

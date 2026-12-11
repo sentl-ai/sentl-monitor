@@ -6,7 +6,7 @@ Revised 2026-10-24 against Sentl's MCP as its tool descriptions read that day, o
 instruction: M9 (the statuses, ids, filters and error codes Sentl documents today), M10 (a live
 snapshot, promoted), R6 (release 0.2.0), R3e re-ordered with claude.ai first, M11 (`compare`, moved
 out of M8). Order: M9, M13 (added 2026-10-29), M10, R6, R3e, M11 when a second snapshot of one subject exists. M15 and R6 done 2026-10-29 (v0.2.0 released).
-Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data. M47 done 2026-12-11.
+Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data. M47 done 2026-12-11. M48 done 2026-12-11, release pending.
 Rescoped 2026-12-11: aggregation at any granularity, comparisons against any range, change markers, round reliability and an aggregate read tool were asked of Sentl the same day. The skill keeps what one report needs: M47 loses `--against` and partial buckets, and its record carries no label until M49.
 
 **Decisions of 2026-10-16:** MIT licence, public repository at
@@ -1685,10 +1685,10 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 **Why:** found on 2026-12-10, rebuilding a study's deck under `continue` (M42) so that it compares with the report before. That report was written before the deck format existed, so the period before it has no deck. The deck drew no slide of what changed, `check` refused every count of the earlier period ("8 of 25" to the earlier date), and the change could only be told as two percentages inside slide reads, which no chart shows. The operator had asked for exactly that comparison. In the same rebuild, the old project's fact on a matched question (true at its date) merged with the successor's later fact on it; `check` refused two facts on one question, and the old fact was removed from `study.json` by hand.
 
 **Tasks:**
-- [ ] Test: unit — a deck whose compared period has no deck (a long report, or a period rebuilt from history) draws the slide of what changed from the compared period's figures, as it does after an earlier deck.
-- [ ] Test: unit — `check` accepts a count of the compared period beside its date ("8 of 25 to 17 October") when the figures file holds it, and refuses it otherwise.
+- [x] Test: unit — a deck whose compared period has no deck (a long report, or a period rebuilt from history) draws the slide of what changed from the compared period's figures, as it does after an earlier deck. Done by M48.
+- [x] Test: unit — `check` accepts a count of the compared period beside its date ("8 of 25 to 17 October") when the figures file holds it, and refuses it otherwise. Done by M48.
 - [ ] Test: unit — under `continue`, the successor's fact on a matched question applies from the replacement date and the old project's fact before it: each period states the figure true at its dates, and `check` no longer refuses two facts on that question. No hand edit of `study.json`.
-- [ ] Test: unit — a slide's read may give one assistant's count in each period ("Sonar: 49 of 49, against 17 of 25 to 17 October") when the figures file holds both: a comparison on the one assistant asked in both periods is the honest one after a change of assistants, and `check` refused it, leaving only percentages.
+- [x] Test: unit — a slide's read may give one assistant's count in each period ("Sonar: 49 of 49, against 17 of 25 to 17 October") when the figures file holds both: a comparison on the one assistant asked in both periods is the honest one after a change of assistants, and `check` refused it, leaving only percentages. Done by M48.
 - [ ] REPORT.md, DECK.md, CHANGELOG; full suite green; release.
 
 **Done when:** a study rebuilt under `continue` after a long report gets a deck with a slide of what changed, its earlier counts accepted, and no fact removed by hand.
@@ -1788,7 +1788,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - Building a later period again from a slim pack is still refused: `comparison` needs the previous period's runs. The record's read of the bucket before from its period file is tested end to end through the next report from a slim pack, and at function level with that bucket's run files deleted.
 - The golden series moved to 22 October so its periods are November and December; criteria hashes are written as `criteria-<n>`. `source-one-week` stays at week 9: one run is under the three an episode needs, and no score or fact changes, so a later week opens nothing either.
 
-## M48: The deck draws each comparison as a chart from the record 🔄
+## M48: The deck draws each comparison as a chart from the record ✅
 
 **Why:** the deck has no chart over time, only bars and meters (`deck.py:2290-2385`). Its slide of what changed reads two period files through `_second` (`deck.py:625-642`) and is not drawn when the compared period has no deck (M44).
 
@@ -1802,14 +1802,21 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - `check` accepts a count of the compared bucket, an assistant's included, when `record` holds it.
 
 **Tasks:**
-- [ ] Test: unit — the chart has one line per vendor, a marker at a model change, and a gap for an empty bucket.
-- [ ] Test: unit — a deck whose compared bucket has no deck draws the slide of what changed (M44 task 1).
-- [ ] Test: unit — `check` accepts "Sonar: 49 of 49, against 17 of 25 in October" when `record` holds both, and refuses it otherwise (M44 tasks 2, 4).
-- [ ] Test: unit — the method slide states the models and rounds the bucket's runs answered with (`observed`), never the version's `plan` (held-out: a design described from a first run of 3 rounds).
-- [ ] `runs.py` names a bucket with `period.bucket_name`; its own `_bucket_label` is removed.
-- [ ] DECK.md, CHANGELOG; full suite green; release.
+- [x] Test: unit — the chart has one line per vendor, a marker at a model change, and a gap for an empty bucket.
+- [x] Test: unit — a deck whose compared bucket has no deck draws the slide of what changed (M44 task 1).
+- [x] Test: unit — `check` accepts "Sonar: 49 of 49, against 17 of 25 in October" when `record` holds both, and refuses it otherwise (M44 tasks 2, 4).
+- [x] Test: unit — the method slide states the models and rounds the bucket's runs answered with (`observed`), never the version's `plan` (held-out: a design described from a first run of 3 rounds).
+- [x] `runs.py` names a bucket with `period.bucket_name`; its own `_bucket_label` is removed.
+- [~] DECK.md, CHANGELOG; full suite green; release. DECK.md, CHANGELOG and the full suite done 2026-12-11; release pending.
 
 **Done when:** a study rebuilt under `continue` with no earlier deck gets a deck with a chart and a slide of what changed, with no hand edit.
+
+**Deviations:**
+- No slide and no chart for a project whose bucket before holds no answer; a study's first bucket keeps the deck it had.
+- `series` is written in the report's own period file only and carried forward from the latest earlier one.
+- The method slide falls back on the plan, then on `settings`, for a run ingested before `observed` existed.
+- A period built under another answer to a replacement is compared on the cells the record rebuilds from its runs, where `_second` drew no row.
+- `deck` moves a title and a read filled under `earlier` to the first project's `changed` entry, so a deck in progress keeps its text.
 
 ## M49: Changes are labelled from run-level intervals against a margin
 

@@ -79,9 +79,10 @@ def esc(value):
 # --- what the period gives --------------------------------------------------
 
 def _model(folder, study, period):
-    """The full deck's model of the period. A quick deck compares with no earlier deck, so it cites no figure of one."""
+    """The full deck's model of the period. A quick deck draws no slide of what changed and compares with no earlier deck,
+    so it cites no figure of either."""
     m = deck.build_model(folder, study, period)
-    m["second"] = None
+    m["changed"], m["earlier"] = [], None
     return m
 
 

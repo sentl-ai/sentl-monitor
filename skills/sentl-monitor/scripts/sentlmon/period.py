@@ -860,6 +860,48 @@ def _record(bucket, before, now_cells, before_cells, asked):
     return out
 
 
+def vendor(model):
+    """Who makes a model: the prefix of its id before the first "/", `openai` for `openai/gpt-5-nano`."""
+    return model.split("/", 1)[0]
+
+
+def _points(cells):
+    """{vendor: {mean, answers, models}} of one bucket's cell table: the mean score of each vendor's judged answers, over
+    every cell it answered in, how many answers that is, and the exact model ids that gave them."""
+    found = {}
+    for c in cells:
+        rows = [r for r in c["runs"] if r["mean"] is not None and r["judged"]]
+        if rows:
+            p = found.setdefault(vendor(c["model"]), [0.0, 0, set()])
+            p[0] += sum(r["mean"] * r["judged"] for r in rows)
+            p[1] += sum(r["judged"] for r in rows)
+            p[2].add(c["model"])
+    return {v: {"mean": round(total / n, 10), "answers": n, "models": sorted(models)}
+            for v, (total, n, models) in sorted(found.items())}
+
+
+def _series(study, key, files, now, size, table, first):
+    """A project's points over the buckets in history, up to the report's bucket `now`: one entry per bucket, `vendors`
+    empty where the bucket has no completed run. The entries of the latest earlier period file that holds them are kept,
+    and the buckets after it are read with `table`; with none, every bucket from `first`, the bucket of the study's
+    earliest run. The buckets before the project's first point are left out."""
+    entries, start = [], first
+    for f in files:
+        held = ((f.get("record") or {}).get(key) or {}).get("series")
+        if held and (f.get("bucket") or {}).get("size") == size and key not in changed_since(study, f) \
+                and parse_time(held[-1]["start"]) < now[0]:
+            entries, start = list(held), parse_time(held[-1]["end"])
+            break
+    while start <= now[0]:
+        bounds = (start, _midnight(_shift(start.date(), size, 1)))
+        cells = table(bounds)[0]
+        entries.append({"start": _stamp(bounds[0]), "end": _stamp(bounds[1]), "vendors": _points(cells.get(key, []))})
+        start = bounds[1]
+    while entries and not entries[0]["vendors"]:
+        entries.pop(0)
+    return entries
+
+
 def before_cells(study, files, bounds, size, from_runs):
     """({project key: cell table}, date of the period file it was read from) of the bucket `bounds`: the cell table an
     earlier period file of that bucket holds in its record (`files`, latest first), else `from_runs(bounds)`, which reads
@@ -1019,9 +1061,9 @@ def build(root, date, models_file=None):
             return _cells_of(study, _period(study, day, picked, reader, versions, folds), picked, versions, folds, reader)
 
         def table(bounds_before):
-            if bounds_before[0] in tables:
-                return tables[bounds_before[0]]
-            return before_cells(study, earlier_files, bounds_before, size, from_runs)
+            if bounds_before[0] not in tables:
+                tables[bounds_before[0]] = before_cells(study, earlier_files, bounds_before, size, from_runs)
+            return tables[bounds_before[0]]
 
         for b, one, _ in measured:
             before = (_midnight(_shift(b[0].date(), size, -1)), b[0])
@@ -1030,6 +1072,11 @@ def build(root, date, models_file=None):
             one["record"] = {k: _record(one["bucket"], {**bucket_entry(before, size), "period": source},
                                         tables[b[0]][0][k], cells.get(k, []), one["asked"][k])
                              for k in one["projects"]}
+        # The chart of the report's period: each project's points over the buckets in history.
+        started = [parse_time(r["started_at"]) for k in keys for r in runs[k] if r.get("started_at")]
+        first = _midnight(_start_of(min(started).date(), size)) if started else bounds[0][0]
+        for k in current["record"]:
+            current["record"][k]["series"] = _series(study, k, earlier_files, bounds[0], size, table, first)
         for _, one, _ in measured[1:]:
             write_json(periods_dir / f"{one['date']}.json", one)
 

@@ -226,12 +226,6 @@ def runs(root, saved, key=None, date=None):
     return "\n".join(_for_report(folder, key, listing["runs"], date, complete=listing["complete"])[0])
 
 
-def _bucket_label(date, size):
-    start = buckets(date, size, 0)[0][0].date()
-    return {"week": "ISO week {}-W{:02d}".format(*start.isocalendar()[:2]), "month": f"{start:%B %Y}",
-            "quarter": f"{start.year}-Q{(start.month - 1) // 3 + 1}"}[size]
-
-
 def pending(root, date):
     """Whether an unattended report has a completed run to report on, from the listings saved as
     inbox/runs-<project id>.json. With none, `nothing_new` is recorded and the report stops."""
@@ -251,8 +245,9 @@ def pending(root, date):
                                                                complete=listing["complete"])
         fetch, already, left = fetch + len(to_fetch), already + ingested, left + skipped
         if open_now:
-            held.append(f"{open_now} run{'s' if open_now != 1 else ''} started in "
-                        f"{_bucket_label(date, bucket_size(folder.study))} not final yet: the period waits for them")
+            size = bucket_size(folder.study)
+            held.append(f"{open_now} run{'s' if open_now != 1 else ''} started in the "
+                        f"{bucket_name(buckets(date, size, 0)[0], size)} not final yet: the period waits for them")
         waiting += sum(1 for r in rows if r["status"] in schema.OPEN)
     if held:
         detail = "; ".join(held)

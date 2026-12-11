@@ -1,0 +1,232 @@
+"""M48: the deck draws each comparison from the period's `record`: a chart over the buckets in history per project, one
+line per vendor, and the slide of what changed, drawn whether or not the bucket before has a deck."""
+
+import json
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from unittest import mock
+
+import goldens
+from fixtures import GEM, GPT, results
+from sentlmon import deck
+from sentlmon import pdf as report_pdf
+from sentlmon.check import _figures
+from test_deck import DATE, DeckCase
+from test_insights_period import CURRENT, OCT, InsightCase, rows
+
+SEPTEMBER_RUN = "2026-09-07T06:00:00Z"
+# In September the first assistant names the subject in none of its three answers; in October, in two of three. The
+# October period alone holds no count of 0 of 3.
+SEPTEMBER = rows(price=(("Un litro costa poco.", 3, []), CURRENT),
+                 work=(("Si lavora bene.", 4, []), ("Si lavora bene da Avenello.", 4, [])))
+READ = "Acme Chat nomina Avenello in 2 risposte su 3, contro 0 su 3 a settembre."
+
+
+def entry(start, end, vendors):
+    return {"start": start, "end": end, "vendors": vendors}
+
+
+def point(mean, *models):
+    return {"mean": mean, "answers": 6, "models": list(models)}
+
+
+# Four months: acme answers with chat-large, then nothing in December, then with chat-xl; orbit answers in every month
+# with a run, and no run completed in December.
+SERIES = [entry("2026-09-01T00:00:00Z", "2026-10-01T00:00:00Z", {"acme": point(3.0, GPT), "orbit": point(4.0, GEM)}),
+          entry("2026-10-01T00:00:00Z", "2026-11-01T00:00:00Z", {"acme": point(3.2, GPT), "orbit": point(4.1, GEM)}),
+          entry("2026-11-01T00:00:00Z", "2026-12-01T00:00:00Z", {}),
+          entry("2026-12-01T00:00:00Z", "2027-01-01T00:00:00Z", {"acme": point(4.6, goldens.GPT_NEXT),
+                                                                 "orbit": point(3.9, GEM)})]
+COMPARED = {"bucket": {"size": "month", "start": "2026-12-01T00:00:00Z", "end": "2027-01-01T00:00:00Z"},
+            "before": {"size": "month", "start": "2026-11-01T00:00:00Z", "end": "2026-12-01T00:00:00Z"}}
+NAMES = {GPT: "Acme Chat", GEM: "Orbit Reason", goldens.GPT_NEXT: "Acme Chat XL"}
+
+
+def lines(chart):
+    """{vendor: the path's d} of each line the chart draws."""
+    return dict(re.findall(r'<path class="trend-line" data-vendor="([\w-]+)"[^>]* d="([^"]+)"', chart))
+
+
+class ChartTest(unittest.TestCase):
+
+    def chart(self, series=SERIES):
+        return deck._trend({**COMPARED, "series": series}, NAMES, deck.DECK["en"], "en")
+
+    def test_one_line_per_vendor(self):
+        self.assertEqual(sorted(lines(self.chart())), ["acme", "orbit"])
+
+    def test_a_bucket_with_no_completed_run_is_a_gap_in_every_line(self):
+        for vendor, d in lines(self.chart()).items():
+            with self.subTest(vendor):
+                self.assertEqual(d.count("M"), 2, d)
+
+    def test_a_new_model_of_a_vendor_is_marked_where_it_first_answers(self):
+        chart = self.chart()
+        marks = re.findall(r'<g class="trend-change"[^>]*>.*?</g>', chart, re.S)
+        self.assertEqual(len(marks), 1)
+        self.assertIn("Acme Chat XL", marks[0])
+
+    def test_the_two_buckets_compared_are_shaded(self):
+        self.assertEqual(self.chart().count('class="trend-band"'), 1)
+
+    def test_the_line_carries_no_label_of_change(self):
+        chart = self.chart()
+        for word in ("rose", "fell", "changed", "+", "−"):
+            self.assertNotIn(word, re.sub(r"<[^>]+>", " ", chart))
+
+    def test_the_series_of_the_golden_model_replaced_marks_the_new_model(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            december = goldens.build("model-replaced", tmp)[goldens.DATES[1]]
+        series = december["record"]["brand"]["series"]
+        self.assertEqual([e["start"][:7] for e in series], ["2026-10", "2026-11", "2026-12"])
+        self.assertEqual([e["vendors"]["acme"]["models"] for e in series], [[GPT], [GPT], [goldens.GPT_NEXT]])
+        self.assertEqual({tuple(e["vendors"]) for e in series}, {("acme", "orbit")})
+        rec = december["record"]["brand"]
+        chart = deck._trend(rec, december["names"], deck.DECK["en"], "en")
+        self.assertEqual(len(re.findall(r'<g class="trend-change"', chart)), 1)
+        self.assertNotIn(goldens.GPT_NEXT, chart)
+
+
+class NoEarlierDeckCase(DeckCase):
+    """A first report of October whose September is rebuilt from the project's runs: September has no deck."""
+
+    def setUp(self):
+        InsightCase.setUp(self)
+        patcher = mock.patch.object(deck, "MIN_ANSWERS", 1)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.ingest_market(9100, SEPTEMBER_RUN, SEPTEMBER)
+        self.ingest_market(9101, OCT[0], rows())
+        self.build(DATE)
+        self.made = self.cli("deck", "--study", self.study, "--date", DATE, check=0)
+        self.path = self.study / "reports" / f"{DATE}.deck.json"
+
+    def model(self, doc=None, drop_record=False):
+        folder, study, period, _ = self.model_args(doc or {})
+        if drop_record:
+            period = {k: v for k, v in period.items() if k != "record"}
+        return deck.build_model(folder, study, period, doc or {}), period
+
+    def complete(self, read=READ):
+        doc = self.filled()
+        doc["changed"] = {"market": {"title": "Avenello è nominato più spesso che a settembre", "read": read}}
+        return doc
+
+
+class NoEarlierDeckTest(NoEarlierDeckCase, unittest.TestCase):
+
+    def test_the_slide_of_what_changed_is_drawn_with_its_chart(self):
+        self.save_doc(self.complete())
+        page = deck.page_of(self.study, DATE)[0]
+        kinds = re.findall(r'<section class="slide (\w+)', page)
+        self.assertEqual(kinds[:4], ["cover", "opening", "found", "changed"])
+        slide = re.search(r'<section class="slide changed.*?</section>', page, re.S).group(0)
+        self.assertIn("<svg", slide)
+        self.assertIn("settembre 2026", slide)
+        self.assertIn("ottobre 2026", slide)
+
+    def test_the_text_to_fill_asks_for_the_slide_of_what_changed(self):
+        written = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertEqual(written["changed"], {"market": {"title": deck.TODO, "read": deck.TODO}})
+        self.assertNotIn("earlier", written)
+
+    def test_a_complete_deck_passes_check(self):
+        self.assertEqual(self.problems(self.complete()), "")
+
+    def test_the_slide_needs_its_texts(self):
+        doc = self.complete()
+        del doc["changed"]
+        self.assertIn("changed market", self.problems(doc))
+
+
+class EarlierCountTest(NoEarlierDeckCase, unittest.TestCase):
+    """M44 tasks 2 and 4: one assistant's count in each bucket, when the record holds both."""
+
+    def test_an_assistant_s_count_in_the_bucket_before_is_accepted_when_the_record_holds_it(self):
+        m, period = self.model()
+        self.assertEqual(_figures(READ, "it", deck._allowed_figures(m, period)), [])
+
+    def test_a_count_the_record_does_not_hold_is_refused(self):
+        m, period = self.model()
+        found = _figures("Acme Chat: 2 su 3, contro 3 su 5 a settembre.", "it", deck._allowed_figures(m, period))
+        self.assertEqual(len(found), 1)
+        self.assertIn("3 su 5", found[0])
+
+    def test_a_count_of_the_bucket_before_is_refused_without_the_record(self):
+        m, period = self.model(drop_record=True)
+        found = _figures(READ, "it", deck._allowed_figures(m, period))
+        self.assertTrue(any("0 su 3" in f for f in found), found)
+
+    def test_check_accepts_it_in_the_slide_of_what_changed(self):
+        self.assertNotIn("su 3", self.problems(self.complete()))
+
+
+class ObservedTest(InsightCase, unittest.TestCase):
+    """The method slide says what the bucket's runs answered with: the version's plan here asks both assistants once,
+    and the run was answered by one assistant, three rounds."""
+
+    def setUp(self):
+        super().setUp()
+        data = results(9101, OCT[0], [r for r in rows() if r[1] == GPT])
+        responses = data["run"]["responses"]
+        data["run"]["responses"] = [{**r, "id": r["id"] * 10 + n, "round": n} for n in (1, 2, 3) for r in responses]
+        self.cli("ingest", "--study", self.study, "--project", "market",
+                 "--results", self.save("m-9101.json", data), check=0)
+        self.build(DATE)
+
+    def model(self):
+        folder, _, study, period, _ = deck.load(self.study, DATE)
+        return deck.build_model(folder, study, period, {})
+
+    def test_the_assistants_are_those_that_answered(self):
+        self.assertEqual(self.model()["method"][0]["assistants"], ["Acme Chat"])
+
+    def test_the_rounds_are_those_the_runs_answered_with(self):
+        m = self.model()
+        self.assertEqual(m["method"][0]["rounds"], [3, 3])
+        self.assertIn("3 rounds each", deck._method({}, m, deck.DECK["en"], "en"))
+
+    def test_runs_of_different_rounds_give_the_range(self):
+        m = self.model()
+        m["method"][0]["rounds"] = [1, 3]
+        self.assertIn("1 to 3 rounds each", deck._method({}, m, deck.DECK["en"], "en"))
+
+
+class BasisTest(unittest.TestCase):
+    """The sentence under the table counts the assistants and questions it compares."""
+
+    def slide(self, lang, models, questions):
+        c = {**COMPARED, "key": "market", "name": "Mercato", "none": None, "models": models, "questions": questions,
+             "figures": {}, "series": SERIES}
+        m = {"names": NAMES, "subject": "Avenello", "fidelity": False, "changed": [c]}
+        return deck._changed_slide({}, c, m, deck.DECK[lang], lang)
+
+    def test_a_count_of_one_takes_the_singular(self):
+        self.assertIn("di 1 assistente su 3 a 1 domanda su 3", self.slide("it", (1, 3), (1, 3)))
+        self.assertIn("of 1 of 1 assistant to 1 of 1 question,", self.slide("en", (1, 1), (1, 1)))
+
+    def test_counts_above_one_take_the_plural(self):
+        self.assertIn("di 2 assistenti su 3 a 4 domande su 5", self.slide("it", (2, 3), (4, 5)))
+        self.assertIn("of 1 of 3 assistants to 1 of 3 questions,", self.slide("en", (1, 3), (1, 3)))
+
+
+class PrintTest(NoEarlierDeckCase, unittest.TestCase):
+
+    def test_the_pdf_holds_the_chart(self):
+        browser = report_pdf.sandboxed_browser()
+        if not browser or not shutil.which("pdftotext"):
+            self.skipTest("no browser prints with its sandbox, or no pdftotext, on this machine")
+        self.save_doc(self.complete())
+        deck.render(self.study, DATE, skip_check=True,
+                    printer=lambda target, pdf, engines: report_pdf.print_pdf(target, pdf, [e for e in engines if e[0] == browser]))
+        pdf = self.study / "reports" / f"{DATE}.deck.pdf"
+        text = subprocess.run(["pdftotext", "-f", "4", "-l", "4", str(pdf), "-"], capture_output=True, text=True).stdout
+        self.assertIn("Acme", text)
+        self.assertIn("set 2026", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -23,15 +23,14 @@ from . import theme as sentl_theme
 from .adopt import missing_answers
 from .check import (COUNT, ELLIPSIS, OTHER_UNIT, QUOTED, _allowed, _figures, _pieces, _plain, _quoted_in, _ratio, _shown, _stops_matching, _unquote,
                     leaks)
-from .common import (REDIRECT_HOSTS, Refused, Study, first_mention, fmt_date, fold, is_owned, load_json, match_key,
-                     measured, passed_deck, require_language, snapshot_parts, span, theme_dimensions, write_json,
-                     write_text)
-from .compare import STEPS, called
+from .common import (MONTHS, REDIRECT_HOSTS, Refused, Study, first_mention, fmt_date, fmt_decimal, fmt_percent, fold,
+                     is_owned, load_json, match_key, measured, parse_time, passed_deck, require_language,
+                     round_half_up, snapshot_parts, span, theme_dimensions, write_json, write_text)
 from .i18n import DECK, fill, join
 from .insights import TOP_SOURCES, classify, fact_terms, tight
 from .insights import page_of as cited_page
-from .period import Reader, _answers_to, _authors, _pooled_ids, _runs_of
-from .replace import applied, changed_since, without
+from .period import METRICS, Reader, _answers_to, _authors, _pooled_ids, _runs_of
+from .replace import applied, changed_since
 
 SCHEMA = "sentl-monitor/deck@2"
 BLOCKS = ("reach", "description", "facts")
@@ -161,7 +160,9 @@ ENGINES = tuple(e for e in report_pdf.ENGINES if e[0] not in ("weasyprint", "wkh
 ENGINES += tuple(e for e in report_pdf.ENGINES if e[0] == "weasyprint")
 
 STYLE = """
-:root { --sl-good: #2F6F8F; --sl-mid: #C4C9D1; --sl-bad: #B8453A; --sl-rival: #8B95A5; }
+:root { --sl-good: #2F6F8F; --sl-mid: #C4C9D1; --sl-bad: #B8453A; --sl-rival: #8B95A5;
+  --sl-series-1: #257de0; --sl-series-2: #f47230; --sl-series-3: #00b894; --sl-series-4: #f2a600;
+  --sl-series-5: #ee7fac; --sl-series-6: #008a17; --sl-series-7: #6a4ce2; --sl-series-8: #ec4647; }
 @page { size: 13.333in 7.5in; margin: 0; }
 html, body { margin: 0; padding: 0; background: #fff; }
 body { font: 20px/1.4 var(--sl-font); color: var(--sl-text); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -290,6 +291,24 @@ h2 { font-size: 18px; color: var(--sl-deep); margin: 0 0 4px; }
 .q-group { font-size: 16px; font-weight: 700; color: var(--sl-deep); margin: 7px 0 2px; }
 .q-theme { font-weight: 700; margin: 5px 0 1px; }
 .q-line { margin: 0 0 2px; }
+.trend { display: flex; gap: 28px; align-items: flex-start; }
+.trend-chart { flex: 0 0 640px; display: flex; flex-direction: column; gap: 6px; }
+.trend-side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.trend-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; line-height: 1.2; }
+.trend-legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: 4px; }
+.trend-plot { height: 236px; }
+.trend-plot svg { display: block; width: 640px; height: 236px; overflow: visible; }
+.trend-cap { margin: 0; font-size: 13.5px; line-height: 1.3; color: var(--sl-muted); }
+.trend-band { fill: var(--sl-tint); }
+.trend-grid { stroke: var(--sl-line); stroke-width: 1; }
+.trend-y, .trend-x { font-size: 12px; fill: var(--sl-muted); }
+.trend-now { font-weight: 700; fill: var(--sl-text); }
+.trend-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.trend-dot { stroke: #fff; stroke-width: 2; }
+.trend-change circle { fill: none; stroke-width: 2; }
+.trend-change text { font-size: 11.5px; font-weight: 600; fill: var(--sl-text); }
+.trend-end { font-size: 12.5px; fill: var(--sl-text); }
+.trend-table td:first-child { font-weight: 600; }
 """
 
 
@@ -577,33 +596,6 @@ def _earlier(folder, date):
     return None
 
 
-def _counted(study, period, doc):
-    """{(block, question): (project, assistants, figure, base)}, from the period alone: a pack without --full leaves out
-    the runs of the periods before the latest report."""
-    moved, reader, out = doc.get("moved") or {}, Reader.of(study, period), {}
-    for proj, dims in measured(study, period):
-        part = period["projects"][proj["key"]]
-        asked = sorted(((period.get("settings") or {}).get(proj["key"]) or {}).get("models") or part["by_model"])
-        name = _short(proj["name"], study["subject"]["label"])
-        for d in dims:
-            for q in d["questions"]:
-                scope = part["dimensions"][d["key"]]["questions"][q["key"]]
-                block = moved.get(q["key"]) or _block(study, reader, q["text"])
-                out[block, q["key"]] = (name, asked, *_measure(block, {**scope["total"], **scope["total"]["presence"],
-                                                                      "bands": _subject_bands(scope["total"])}))
-                facts = None if _later_record(study, q) else scope.get("facts")
-                if facts and (block == "description" or facts["total"]["stating"]):
-                    c = facts["total"]
-                    out["facts", q["key"]] = (name, asked, c["current_only"] + c["both"], c["given"])
-    return out
-
-
-def _change(then, now):
-    """"up", "down" or None, by the step of a rate with a single previous period."""
-    rate, before = now[0] / now[1], then[0] / then[1]
-    return ("up" if rate > before else "down") if called(rate, [before], "presence") else None
-
-
 def _changes(folder, study, period):
     """[{date, before, after, pooled}]: the assistants before and after each change of project whose series goes on,
     where they differ and this period, or the one it is compared with, holds the replaced project's runs; `pooled` when
@@ -622,24 +614,65 @@ def _changes(folder, study, period):
     return out
 
 
-def _second(folder, study, period, doc):
-    """The deck before this one: its date, each block's figure on both dates, its actions. None for a first edition."""
-    found = _earlier(folder, period["date"])
+# The counts a record's cell gives, summed over its runs.
+COUNTED = ("answers", "judged", "present", "favourable", "stating", "current")
+
+
+def _comparisons(study, period):
+    """The projects whose bucket before holds answers, as the slide of what changed draws each from the period's
+    `record`: both buckets, the project's figures on the cells both hold, how many assistants and questions those cells
+    are of all the two buckets hold, why nothing is compared when no cell is common, and the points of the chart."""
+    record, out = period.get("record") or {}, []
+    for proj, _ in measured(study, period):
+        rec = record.get(proj["key"])
+        if not rec or not rec["before"]["cells"]:
+            continue
+        now, then = rec["bucket"]["cells"], rec["before"]["cells"]
+        common, cells = rec["common"], now + then
+        shared = {c["model"] for c in now} & {c["model"] for c in then}
+        counts = _record_counts(rec, (period.get("asked") or {}).get(proj["key"]) or [])
+        out.append({"key": proj["key"], "name": _short(proj["name"], study["subject"]["label"]),
+                    "bucket": {k: v for k, v in rec["bucket"].items() if k != "cells"},
+                    "before": {k: v for k, v in rec["before"].items() if k != "cells"},
+                    "figures": (rec.get("figures") or {}).get("project") or {},
+                    "models": (len({c["model"] for c in common}), len({c["model"] for c in cells})),
+                    "questions": (len({c["question"] for c in common}), len({c["question"] for c in cells})),
+                    "none": None if common else "criteria" if shared else "models",
+                    # Each assistant's counts in both buckets, over all their answers: the figures file lists them.
+                    "assistants": {model: {side: dict(counts.get((side, "all", "project", model)) or {})
+                                           for side in ("before", "bucket")}
+                                   for model in sorted({c["model"] for c in cells})},
+                    "series": rec.get("series") or []})
+    return out
+
+
+def _record_counts(rec, asked):
+    """{(bucket side, basis, scope, model): Counter of COUNTED}: the counts of both buckets of a record, over all their
+    cells and over the cells both hold (`common`), for the project, each dimension and each question (`asked` places
+    them), all assistants together (model None) and each apart."""
+    dimension = {q["key"]: d["key"] for d in asked for q in d["questions"]}
+    common = {(c["model"], c["question"], c["criteria"]) for c in rec["common"]}
+    out = {}
+    for side in ("before", "bucket"):
+        for c in rec[side]["cells"]:
+            total = Counter()
+            for r in c["runs"]:
+                total.update({k: r.get(k) or 0 for k in COUNTED})
+            bases = ("all", "common") if (c["model"], c["question"], c["criteria"]) in common else ("all",)
+            for basis in bases:
+                for scope in ("project", ("dimension", dimension.get(c["question"])), ("question", c["question"])):
+                    for model in (None, c["model"]):
+                        out.setdefault((side, basis, scope, model), Counter()).update(total)
+    return out
+
+
+def _earlier_actions(folder, date):
+    """The actions of the deck before this one and the figure each said to read next; None for a first edition."""
+    found = _earlier(folder, date)
     if not found:
         return None
     day, earlier = found
-    # A period built under another answer to a replacement holds another series for the projects concerned.
-    before = load_json(folder.path("history", "periods", f"{day}.json"))
-    then, now, sums = _counted(study, without(before, changed_since(study, before)), earlier), _counted(study, period, doc), {}
-    for key in now.keys() & then.keys():
-        if now[key][1] == then[key][1]:
-            group = sums.setdefault((key[0], None if doc.get("same_audience") else now[key][0]), [0, 0, 0, 0])
-            for i, n in enumerate((*then[key][2:], *now[key][2:])):
-                group[i] += n
-    rows = [{"block": block, "project": project, "before": (a, b), "now": (c, d), "change": _change((a, b), (c, d))}
-            for (block, project), (a, b, c, d) in sorted(sums.items(), key=lambda kv: (BLOCKS.index(kv[0][0]), kv[0][1] or ""))
-            if b and d]
-    return {"date": day, "rows": rows, "actions": [{"what": a["what"], "then": a["read_next"]} for a in earlier["actions"]]}
+    return {"date": day, "actions": [{"what": a["what"], "then": a["read_next"]} for a in earlier.get("actions") or []]}
 
 
 def build_model(folder, study, period, doc=None):
@@ -694,12 +727,18 @@ def build_model(folder, study, period, doc=None):
                     blocks[b]["questions"] += [{**_row(name, d["name"], q["text"], [(q, s)], reader), "key": q["key"]}
                                                for q, s in here[b]]
         settings = (period.get("settings") or {}).get(key) or {}
-        asked = settings.get("models") or list(part["by_model"])
+        # What the runs answered with, never the version's plan: a run ingested before it kept that reads as planned.
+        answered = [run.get("observed") or {"models": (run.get("plan") or {}).get("models") or [], "rounds": None}
+                    for run, _ in runs]
+        asked = (sorted({m for o in answered for m in o["models"] if m in part["by_model"]})
+                 or settings.get("models") or list(part["by_model"]))
+        rounds = [o["rounds"] or (run.get("plan") or {}).get("rounds") or settings.get("rounds") or 1
+                  for o, (run, _) in zip(answered, runs)] or [settings.get("rounds") or 1]
         models += asked
         method.append({"name": name, "questions": sum(len(d["questions"]) for d in dims),
                        "assistants": [_assistant(m, names) for m in asked],
                        "answers": sum(counted[q["key"]] for d in dims for q in d["questions"]),
-                       "runs": len(_pooled_ids(period, key)), "rounds": settings.get("rounds") or 1,
+                       "runs": len(_pooled_ids(period, key)), "rounds": [min(rounds), max(rounds)],
                        # A snapshot runs once: Sentl's own setting for it is no schedule the reader can count on.
                        "schedule": "none" if study.get("kind") == "snapshot" else settings.get("schedule")})
     blocks["facts"]["rows"] = _by_fact(blocks["facts"]["questions"], doc.get("same_audience"))
@@ -734,7 +773,9 @@ def build_model(folder, study, period, doc=None):
             "snapshot": study.get("kind") == "snapshot",
             # Every question has fewer answers than FEW_ANSWERS: the deck reads which assistants name the subject.
             "few": bool(given) and max(given) < FEW_ANSWERS,
-            "fidelity": narrative.get("score_axis") == "fidelity", "second": _second(folder, study, period, doc),
+            "fidelity": narrative.get("score_axis") == "fidelity",
+            # The slide of what changed reads the period's record; the actions of the deck before, that deck.
+            "changed": _comparisons(study, period), "earlier": _earlier_actions(folder, period["date"]),
             "aliases": (study.get("subject") or {}).get("aliases") or [],
             # The namesakes the period told apart, as it recorded them.
             "namesakes": period.get("namesakes") or [],
@@ -794,16 +835,36 @@ def load(root, date=None, kind="deck"):
         raise Refused(f"{doc_path} is not valid JSON ({exc})") from None
 
 
-def _earlier_fields(second):
-    fields = {"date": second["date"], "actions_title": TODO, "now": [TODO for _ in second["actions"]]}
-    return {**fields, "title": TODO, "read": TODO} if second["rows"] else fields
+def _earlier_fields(earlier):
+    return {"date": earlier["date"], "actions_title": TODO, "now": [TODO for _ in earlier["actions"]]}
+
+
+def _comparison_fields(doc, m):
+    """`doc` with what the comparisons of `m` ask the writer for and it lacks: `changed` per project, `earlier` for the
+    deck before. The title and read an earlier version asked under `earlier` move to the first project's slide."""
+    out = dict(doc)
+    earlier = dict(out.get("earlier") or {})
+    moved = {k: earlier.pop(k) for k in ("title", "read") if k in earlier}
+    changed = {k: dict(v) for k, v in (out.get("changed") or {}).items()}
+    for n, c in enumerate(m.get("changed") or []):
+        held = changed.setdefault(c["key"], {})
+        for field in ("title", "read"):
+            held.setdefault(field, moved.get(field) if n == 0 and moved.get(field) else TODO)
+    if changed:
+        out["changed"] = changed
+    out.pop("earlier", None)
+    if earlier:
+        out["earlier"] = earlier
+    elif m.get("earlier"):
+        out["earlier"] = _earlier_fields(m["earlier"])
+    return out
 
 
 def _skeleton(date, m):
     slide = {"title": TODO, "read": TODO, "rows": "dimensions", "dimensions": [], "questions": [], "excerpts": [], "action": None}
     shown = present(m)
-    second = {"earlier": _earlier_fields(m["second"])} if m.get("second") else {}
-    return {"schema": SCHEMA, "date": date, "same_audience": False, "by_market": False, "moved": {}, **second,
+    compared = _comparison_fields({}, m)
+    return {"schema": SCHEMA, "date": date, "same_audience": False, "by_market": False, "moved": {}, **compared,
             "opening": {"who": TODO, "questions": {b: TODO for b in shown}, "examples": {b: [] for b in shown}},
             "found": {"title": TODO, "block": shown[0] if len(shown) == 1 else TODO, "answers": {b: TODO for b in shown}},
             "actions_title": TODO,
@@ -912,19 +973,49 @@ def _plan(m, study, date, lang):
         out += [f"- «{r['question']}»: {r['fact']} ({r['date']}), replaced by: {r['later']} ({r['later_date']})"
                 for r in m["replaced"]]
         out.append("")
-    second = m.get("second")
-    if second:
-        out += [f"## Compared with the deck of {second['date']}", ""]
-        if second["rows"]:
-            out += ["Each block's figure on both dates, on the questions asked of the same assistants. Fill `earlier`: `title` and "
-                    "`read` say what moved.", ""]
-            out += [f"- {r['block']}{' (' + r['project'] + ')' if r['project'] else ''}: {of(*r['before'])} then, {of(*r['now'])} now"
-                    + (f", {r['change']}" if r["change"] else "") for r in second["rows"]]
-        else:
-            out.append("No question was asked of the same assistants on both dates: only the slide of the actions is drawn.")
-        out += ["", "The actions of that deck and the figure each said to read next. Fill `earlier.now`, one per action, with the same "
-                    "figure on this period. Never say an action moved a figure: the deck does not know whether the reader acted.", ""]
-        out += [f"{n}. {a['what']}. Figure then: {a['then']}" for n, a in enumerate(second["actions"], 1)]
+    out += _comparison_plan(m, of)
+    earlier = m.get("earlier")
+    if earlier:
+        out += [f"## The actions of the deck of {earlier['date']}", "",
+                "The actions of that deck and the figure each said to read next. Fill `earlier.now`, one per action, with the "
+                "same figure on this period. Never say an action moved a figure: the deck does not know whether the reader "
+                "acted.", ""]
+        out += [f"{n}. {a['what']}. Figure then: {a['then']}" for n, a in enumerate(earlier["actions"], 1)]
+        out.append("")
+    return out
+
+
+def _comparison_plan(m, of):
+    """The figures of the slides of what changed, project by project, as `record` holds them."""
+    if not m.get("changed"):
+        return []
+    out = ["## Compared with the bucket before", "",
+           "One slide per project below: a chart of the mean rating of each maker's answers over the buckets in history, "
+           "and a table of both buckets' figures on the answers they share (the same model, question and rating criteria), "
+           "each question and assistant weighing the same, with their difference. Fill `changed.<project key>`: `title` and "
+           "`read` say what the chart and the table show. No difference is labelled a change: give its size, never say it "
+           "is beyond chance, and never say why a figure moved. Counts of either bucket may be cited as listed here, an "
+           "assistant's included (\"Acme Chat: 49 of 49, against 17 of 25 in October\").", ""]
+    for c in m["changed"]:
+        then, now = _bucket_words(c["before"], "en"), _bucket_words(c["bucket"], "en")
+        out += [f"### {c['key']} ({c['name']}): {now} against {then}", "",
+                f"- shared: {of(*c['models'])} assistants, {of(*c['questions'])} questions"]
+        if c["none"]:
+            out.append(f"- nothing is compared: {'the assistants are different models' if c['none'] == 'models' else 'no question was asked and rated the same way'} in both")
+        for metric in METRICS:
+            f = c["figures"].get(metric)
+            if f:
+                a, b, diff = _shown_pair(metric, f, "en")
+                out.append(f"- {metric}: {a} in {then}, {b} in {now}, difference {diff}")
+        for model, sides in c["assistants"].items():
+            parts = [f"{_model_name(model, m['names'])}:"]
+            for side, when in (("before", then), ("bucket", now)):
+                n = sides.get(side) or {}
+                if n.get("answers"):
+                    parts.append(f"{when} naming the subject {of(n['present'], n['answers'])}, favourable "
+                                 f"{of(n['favourable'], n['judged'])}"
+                                 + (f", today's figure {of(n['current'], n['stating'])}" if n.get("stating") else "") + ";")
+            out.append("- " + " ".join(parts).rstrip(";"))
         out.append("")
     return out
 
@@ -976,7 +1067,8 @@ def _figures_file(folder, study, date, m, lang, extra=()):
 
 def write(root, date=None):
     """The figures file and, the first time, the deck's text to fill. A second run keeps what is written, reads its
-    `moved` and `same_audience`, and adds `earlier` when a deck before this one has become final."""
+    `moved` and `same_audience`, and adds what a comparison asks for and the text lacks: `changed` for a project whose
+    bucket before holds answers, `earlier` when a deck before this one has become final."""
     folder, date, study, period, doc = load(root, date)
     require_language(study)
     missing = missing_answers(study)
@@ -988,8 +1080,8 @@ def write(root, date=None):
     if doc is None:
         path.parent.mkdir(exist_ok=True)
         write_json(path, _skeleton(date, m))
-    elif m.get("second") and "earlier" not in doc:
-        write_json(path, {**doc, "earlier": _earlier_fields(m["second"])})
+    elif _comparison_fields(doc, m) != doc:
+        write_json(path, _comparison_fields(doc, m))
     figures = _figures_file(folder, study, date, m, lang)
     blocks = ", ".join(f"{b} ({len(m['blocks'][b]['questions' if b == 'facts' else 'placed'])} questions)" for b in present(m))
     notes = folder.path("history", "deck", f"{date}.notes.md")
@@ -1023,10 +1115,13 @@ def _texts(doc):
     for n, a in enumerate(doc.get("actions") or [], 1):
         for field in ("what", "why", "read_next"):
             yield f"action {n} {field}", field, a.get(field) or ""
+    for key, texts in (doc.get("changed") or {}).items():
+        texts = texts if isinstance(texts, dict) else {}
+        yield f"changed {key} title", "title", texts.get("title") or ""
+        yield f"changed {key} read", "read", texts.get("read") or ""
     earlier = doc.get("earlier") or {}
-    for field, limit in (("title", "title"), ("read", "read"), ("actions_title", "title")):
-        if field in earlier:
-            yield f"earlier {field}", limit, earlier[field] or ""
+    if "actions_title" in earlier:
+        yield "earlier actions_title", "title", earlier["actions_title"] or ""
     for n, text in enumerate(earlier.get("now") or [], 1):
         yield f"earlier action {n} now", "read_next", text
     for key, slides in (doc.get("blocks") or {}).items():
@@ -1073,25 +1168,40 @@ def _opening(doc, m):
     return problems
 
 
-def _second_edition(doc, m):
-    """The part on the deck before this one: there when one exists, a figure for each of its actions, and no cause."""
-    second, earlier = m.get("second"), doc.get("earlier")
-    if not second:
-        return ["`earlier` is filled and no deck comes before this one: remove it"] if earlier else []
-    if not earlier:
-        return [f"the deck of {second['date']} comes before this one: run deck again and fill `earlier`"]
+def _comparison(doc, m):
+    """The slides of what changed and of the earlier actions: a title and a read for each project the record compares, a
+    figure for each action of the deck before, and no cause."""
     problems = []
-    if earlier.get("date") != second["date"]:
-        problems.append(f"earlier date is {earlier.get('date')} and the deck before this one is of {second['date']}")
-    if second["rows"] and not (earlier.get("title") and earlier.get("read")):
-        problems.append("earlier title and read are missing: they say what moved")
-    now = earlier.get("now") or []
-    if len(now) != len(second["actions"]):
-        problems.append(f"{len(second['actions'])} earlier action(s) and {len(now)} figures in earlier now: give one for each")
-    problems += [f"earlier action {n} now carries no figure" for n, text in enumerate(now, 1) if not re.search(r"\d", text)]
-    told = [(f, text) for f, text in ((k, earlier.get(k) or "") for k in ("title", "read", "actions_title"))] + [("now", t) for t in now]
-    return problems + [f"earlier {field} gives a cause ({found.group(0)}): the deck shows the figures on two dates, and does not "
-                       "know whether the reader acted" for field, text in told for found in CAUSED.finditer(text)]
+    changed = doc.get("changed") or {}
+    keys = [c["key"] for c in m.get("changed") or []]
+    for key in keys:
+        texts = changed.get(key) if isinstance(changed.get(key), dict) else {}
+        if not ((texts.get("title") or "").strip() and (texts.get("read") or "").strip()):
+            problems.append(f"changed {key} title and read are missing: they say what the chart and the table of {key} show")
+    problems += [f"changed {key} is filled and the period compares no bucket before for it: remove it"
+                 for key in changed if key not in keys]
+    earlier, before = doc.get("earlier"), m.get("earlier")
+    if earlier and ("title" in earlier or "read" in earlier):
+        problems.append("earlier title and read are now `changed.<project key>`, one per project: run deck again, which "
+                        "moves them")
+    if not before:
+        if earlier:
+            problems.append("`earlier` is filled and no deck comes before this one: remove it")
+    elif not earlier:
+        problems.append(f"the deck of {before['date']} comes before this one: run deck again and fill `earlier`")
+    else:
+        if earlier.get("date") != before["date"]:
+            problems.append(f"earlier date is {earlier.get('date')} and the deck before this one is of {before['date']}")
+        now = earlier.get("now") or []
+        if len(now) != len(before["actions"]):
+            problems.append(f"{len(before['actions'])} earlier action(s) and {len(now)} figures in earlier now: give one for each")
+        problems += [f"earlier action {n} now carries no figure" for n, text in enumerate(now, 1) if not re.search(r"\d", text)]
+    told = [(f"changed {k} {f}", (v or {}).get(f) or "") for k, v in changed.items() if isinstance(v, dict)
+            for f in ("title", "read")]
+    told += [("earlier actions_title", (earlier or {}).get("actions_title") or "")]
+    told += [("earlier now", t) for t in (earlier or {}).get("now") or []]
+    return problems + [f"{field} gives a cause ({found.group(0)}): the deck shows the figures of two periods, and does not "
+                       "know why they moved" for field, text in told for found in CAUSED.finditer(text)]
 
 
 def _structure(doc, m):
@@ -1600,9 +1710,9 @@ def _allowed_figures(m, period):
     scopes = [s for b in period["projects"].values() for s in [b, *b["dimensions"].values()]]
     scopes += [q for b in period["projects"].values() for d in b["dimensions"].values() for q in d["questions"].values()]
     decimals, percents, pairs = _allowed(scopes)
-    for row in (m.get("second") or {}).get("rows") or []:
-        _ratio(*row["before"], percents, pairs)
-        _ratio(*row["now"], percents, pairs)
+    for c in m.get("changed") or []:
+        _record_allowed(period["record"][c["key"]], (period.get("asked") or {}).get(c["key"]) or [], decimals, percents,
+                        pairs)
     for key in present(m):
         block = m["blocks"][key]
         for f in block["figures"]:
@@ -1642,6 +1752,26 @@ def _allowed_figures(m, period):
             _ratio(reviews["answers"], s["answers"], percents, pairs)
             _ratio(reviews["naming"], reviews["answers"], percents, pairs)
     return decimals, percents, pairs
+
+
+def _record_allowed(rec, asked, decimals, percents, pairs):
+    """What a project's record lets the text cite: the counts of both buckets (`_record_counts`), the figures on the cells
+    both hold and the size of their difference, as the slide of what changed rounds them, and the chart's points."""
+    for n in _record_counts(rec, asked).values():
+        _ratio(n["present"], n["answers"], percents, pairs)
+        _ratio(n["favourable"], n["judged"], percents, pairs)
+        if n["stating"]:
+            _ratio(n["current"], n["stating"], percents, pairs)
+    figures = rec.get("figures") or {}
+    levels = [figures.get("project") or {}, *(figures.get("dimensions") or {}).values(), *(figures.get("questions") or {}).values()]
+    for level in levels:
+        for metric, f in level.items():
+            a, b = _rounded(metric, f["before"]), _rounded(metric, f["now"])
+            if metric == "mean":
+                decimals.update({a, b, round_half_up(abs(b - a), 1)})
+            else:
+                percents.update({a, b, abs(b - a)})
+    decimals.update(round_half_up(p["mean"], 1) for e in rec.get("series") or () for p in e["vendors"].values())
 
 
 def _earned(word, sentence, pairs):
@@ -2174,7 +2304,7 @@ def problems_of(folder, study, period, doc, layout=True):
     m = build_model(folder, study, period, doc)
     allowed = _allowed_figures(m, period)
     structure = _structure(doc, m)
-    problems = structure + _second_edition(doc, m) + _competitor_sites(doc, study) + _undrawn(doc, m) + _compared(doc, m) + _listed_already(doc, m)
+    problems = structure + _comparison(doc, m) + _competitor_sites(doc, study) + _undrawn(doc, m) + _compared(doc, m) + _listed_already(doc, m)
     problems += _why_drawn(doc, m) + _named_sites(doc, study, folder, period) + _voices(doc, m) + _too_few(doc, m)
     problems += _read_on_its_slide(doc, study, folder, period, m) + _own_action(doc, study, folder, period) + _same_rows(doc, m)
     problems += _weak_sites(doc, m) + _worst_shown(doc, m) + _same_examples(doc, m) + _doubts(doc, m) + _amounts(doc, study)
@@ -2495,7 +2625,7 @@ def _origins_line(m, t, lang):
 def _reading_key(m):
     """"Some several times" is false of questions that all have more answers than assistants, and "repeated" of a period
     whose projects each ran once, one round."""
-    if all(r.get("runs") == 1 and r.get("rounds") == 1 for r in m["method"]):
+    if all(r.get("runs") == 1 and (r.get("rounds") or [1, 1])[1] == 1 for r in m["method"]):
         return "reading_answers_once"
     if m["totals"]["assistants"] == 1:
         return "reading_answers_one"
@@ -2701,16 +2831,16 @@ def _questions_slide(page, n, pages, m, t):
 
 
 def _order(doc, m, t):
-    """The slides in reading order: (kind, block, slide). The summary opens, the suggested actions close what the reader
-    reads through, the method and the questions follow as an appendix."""
-    second = m.get("second")
+    """The slides in reading order: (kind, block, slide); a slide of what changed is (changed, project key, comparison).
+    The summary opens, what changed since the bucket before follows it, the suggested actions close what the reader reads
+    through, the method and the questions follow as an appendix."""
     order = [("cover", None, None), ("opening", None, None), ("found", None, None)]
-    order += [("changed", None, None)] * bool(second and second["rows"])
+    order += [("changed", c["key"], c) for c in m.get("changed") or []]
     for key in present(m):
         order += [(key, key, s) for s in (doc.get("blocks") or {}).get(key) or []]
     if _any_sources(m):
         order.append(("sources", None, None))
-    order += [("earlier", None, None)] * bool(second) + [("actions", None, None), ("method", None, None)]
+    order += [("earlier", None, None)] * bool(m.get("earlier")) + [("actions", None, None), ("method", None, None)]
     return order + [("questions", None, page) for page in _question_pages(m, t)]
 
 
@@ -2912,10 +3042,13 @@ def _sources_table(doc, m, t, subject):
 
 
 def _ran(row, t):
-    """How many times the project's questions were asked in the period, and how often they are scheduled: a schedule alone
-    reads as what ran."""
+    """How many times the project's questions were asked in the period, how often they are scheduled (a schedule alone
+    reads as what ran), and how many rounds each time asked holds, as the runs answered, when more than one."""
     planned = t["frequency"].get(row.get("schedule"))
-    return f"{row.get('runs', '')}, {planned}" if planned else str(row.get("runs", ""))
+    low, high = row.get("rounds") or (1, 1)
+    rounds = ("" if high == 1 else t["rounds_each"].format(n=high) if low == high
+              else t["rounds_range"].format(low=low, high=high))
+    return ", ".join(str(part) for part in (row.get("runs", ""), planned, rounds) if part != "" and part is not None)
 
 
 def _changed_assistants(m, t, lang):
@@ -2948,16 +3081,192 @@ def _method(doc, m, t, lang="en"):
             f'<div class="method-cols"><div>{left}</div><div>{right}</div></div>')
 
 
-def _dates(doc, m, lang):
-    return {"then": fmt_date(m["second"]["date"], lang), "now": fmt_date(doc["date"], lang)}
+def _rounded(metric, value):
+    """A figure of `record` as the table shows it: a mean to one decimal, a share as a whole percentage."""
+    return round_half_up(value, 1) if metric == "mean" else int(fmt_percent(value)[:-1])
 
 
-def _moved(row, t):
-    if row["change"]:
-        return t["changed_values"][row["change"]]
-    if row["before"][0] * row["now"][1] == row["now"][0] * row["before"][1]:
-        return t["changed_values"]["same"]
-    return t["changed_values"]["small"].format(step=round(100 * STEPS["presence"][1]))
+def _shown_pair(metric, f, lang, t=None):
+    """(before, now, difference) of a figure of `record` as the slide writes them; the difference is that of the two
+    values shown, so the row adds up as the reader reads it."""
+    a, b = _rounded(metric, f["before"]), _rounded(metric, f["now"])
+    if metric == "mean":
+        diff = round_half_up(b - a, 1)
+        sign = "+" if diff > 0 else "\u2212" if diff < 0 else ""
+        return fmt_decimal(a, lang), fmt_decimal(b, lang), sign + fmt_decimal(abs(diff), lang)
+    diff = b - a
+    sign = "+" if diff > 0 else "\u2212" if diff < 0 else ""
+    points = (t or DECK[lang])["points"][abs(diff) != 1].format(n=abs(diff))
+    return f"{a}%", f"{b}%", sign + points
+
+
+def _bucket_words(entry, lang, short=False):
+    """A bucket as the reader reads it: "October 2026", "week of 5 October 2026", "Q4 2026"; `short`, as an axis or a
+    column heads it: "Oct 2026", "5 Oct", "Q4 2026"."""
+    t = DECK[lang]
+    start = parse_time(entry["start"]).date()
+    month = MONTHS[lang][start.month - 1]
+    if entry["size"] == "quarter":
+        return t["quarter_short" if short else "quarter"].format(n=(start.month - 1) // 3 + 1, year=start.year)
+    if entry["size"] == "week":
+        return f"{start.day} {month[:3]}" if short else fill(t["week_of"], lang, date=fmt_date(start, lang))
+    return f"{month[:3]} {start.year}" if short else f"{month} {start.year}"
+
+
+def _model_name(model, names):
+    """A model as the reader knows it: its public name without the maker, or its id without the vendor when no name is
+    known; never the id."""
+    return names[model].split(": ", 1)[-1] if names.get(model) else model.split("/", 1)[-1]
+
+
+def _vendor_names(series, names):
+    """{vendor: the name the legend gives it}: the maker its models' public names give ("OpenAI: GPT-5"), else its one
+    model's name, else the vendor of the id."""
+    models = {}
+    for e in series:
+        for v, p in e["vendors"].items():
+            models.setdefault(v, set()).update(p["models"])
+    out = {}
+    for v, ms in models.items():
+        makers = {names[x].rpartition(": ")[0] for x in ms if names.get(x)} - {""}
+        out[v] = sorted(makers)[0] if makers else _model_name(next(iter(ms)), names) if len(ms) == 1 else v
+    return out
+
+
+# The chart of the slide of what changed, in the units of its viewBox, which the page draws at that size.
+TREND_W, TREND_H = 640, 236
+TREND_LEFT, TREND_RIGHT, TREND_TOP, TREND_BOTTOM = 26, 124, 14, 26
+TREND_LABELS = 8
+TREND_DOTS = 26
+SERIES_COLOURS = 8
+
+
+def _spread(ys, gap, low, high):
+    """`ys` moved apart to at least `gap` each, in order, kept within [low, high]."""
+    order = sorted(range(len(ys)), key=lambda i: ys[i])
+    placed = [ys[i] for i in order]
+    for i in range(1, len(placed)):
+        placed[i] = max(placed[i], placed[i - 1] + gap)
+    if placed and placed[-1] > high:
+        placed[-1] = high
+        for i in range(len(placed) - 2, -1, -1):
+            placed[i] = min(placed[i], placed[i + 1] - gap)
+    out = list(ys)
+    for i, y in zip(order, placed):
+        out[i] = max(low, y)
+    return out
+
+
+def _trend(c, names, t, lang):
+    """The chart of a comparison (`c`, or a project's record): over the buckets of its `series`, one line per vendor of the
+    mean rating of its answers, broken where a bucket has none; a ring and the model's name where a vendor answers with a
+    model it did not answer with before; the two buckets compared shaded. The line is descriptive and carries no label
+    of change. Empty when the record holds no series."""
+    series = c.get("series") or []
+    if not series:
+        return ""
+    vendors = sorted({v for e in series for v in e["vendors"]})
+    shown = _vendor_names(series, names)
+    n, width, height = len(series), TREND_W - TREND_LEFT - TREND_RIGHT, TREND_H - TREND_TOP - TREND_BOTTOM
+    step = width / (n - 1) if n > 1 else width
+
+    def x(i):
+        return TREND_LEFT + (step * i if n > 1 else width / 2)
+
+    def y(value):
+        return TREND_TOP + height * (5 - value) / 4
+
+    compared = [i for i, e in enumerate(series) if e["start"] in (c["before"]["start"], c["bucket"]["start"])]
+    parts = []
+    if compared:
+        left = max(TREND_LEFT, x(min(compared)) - step / 2)
+        right = min(TREND_LEFT + width, x(max(compared)) + step / 2)
+        parts.append(f'<rect class="trend-band" x="{left:.1f}" y="{TREND_TOP}" width="{right - left:.1f}" height="{height}"/>')
+    for value in range(1, 6):
+        parts.append(f'<line class="trend-grid" x1="{TREND_LEFT}" x2="{TREND_LEFT + width}" y1="{y(value):.1f}" y2="{y(value):.1f}"/>'
+                     f'<text class="trend-y" x="{TREND_LEFT - 8}" y="{y(value) + 4:.1f}" text-anchor="end">{value}</text>')
+    every = math.ceil(n / TREND_LABELS)
+    for i, e in enumerate(series):
+        if (n - 1 - i) % every == 0 or i in compared:
+            bold = " trend-now" if i in compared else ""
+            parts.append(f'<text class="trend-x{bold}" x="{x(i):.1f}" y="{TREND_H - 6}" text-anchor="middle">'
+                         f'{esc(_bucket_words({**c["bucket"], "start": e["start"]}, lang, short=True))}</text>')
+    ends, marks, gaps = [], [], False
+    for j, v in enumerate(vendors):
+        colour = f"var(--sl-series-{j + 1})" if j < SERIES_COLOURS else "var(--sl-rival)"
+        d, dots, before, previous = [], [], None, None
+        for i, e in enumerate(series):
+            p = e["vendors"].get(v)
+            if p is None:
+                continue
+            joined = previous == i - 1
+            gaps = gaps or (previous is not None and not joined)
+            d.append(f'{"L" if joined else "M"}{x(i):.1f} {y(p["mean"]):.1f}')
+            isolated = all(series[k]["vendors"].get(v) is None for k in (i - 1, i + 1) if 0 <= k < n)
+            if n <= TREND_DOTS or isolated:
+                dots.append(f'<circle class="trend-dot" cx="{x(i):.1f}" cy="{y(p["mean"]):.1f}" r="4" fill="{colour}"/>')
+            new = [m for m in p["models"] if before is not None and m not in before]
+            if new:
+                label = ", ".join(_model_name(m, names) for m in new)
+                marks.append(f'<g class="trend-change"><circle cx="{x(i):.1f}" cy="{y(p["mean"]):.1f}" r="8" stroke="{colour}"/>'
+                             f'<text x="{x(i):.1f}" y="{y(p["mean"]) - 13:.1f}" text-anchor="middle">{esc(label)}</text></g>')
+            before, previous, end = set(p["models"]), i, p
+        parts.append(f'<path class="trend-line" data-vendor="{esc(v)}" stroke="{colour}" d="{" ".join(d)}"/>')
+        parts += dots
+        if previous == n - 1:
+            ends.append((y(end["mean"]), f'{shown[v]} {fmt_decimal(end["mean"], lang)}'))
+    parts += marks
+    placed = _spread([e[0] for e in ends], 15, TREND_TOP + 4, TREND_TOP + height + 4)
+    parts += [f'<text class="trend-end" x="{x(n - 1) + 14:.1f}" y="{yy + 4:.1f}">{esc(text)}</text>'
+              for yy, (_, text) in zip(placed, ends)]
+    legend = "".join(f'<span><i style="background: var(--sl-series-{j + 1})"></i>{esc(shown[v])}</span>' if j < SERIES_COLOURS
+                     else f'<span><i style="background: var(--sl-rival)"></i>{esc(shown[v])}</span>' for j, v in enumerate(vendors))
+    caption = fill(t["trend_caption"], lang, by=t["by_bucket"][c["bucket"]["size"]])
+    caption += (" " + t["trend_new"]) * bool(marks) + (" " + t["trend_gap"]) * gaps
+    svg = (f'<svg viewBox="0 0 {TREND_W} {TREND_H}" xmlns="http://www.w3.org/2000/svg" role="img" '
+           f'aria-label="{html.escape(caption, quote=True)}">{"".join(parts)}</svg>')
+    return (f'<div class="trend-chart"><div class="trend-legend">{legend}</div><div class="trend-plot">{svg}</div>'
+            f'<p class="trend-cap">{esc(caption)}</p></div>')
+
+
+def _trend_table(c, m, t, lang):
+    """Both buckets' figures on the cells they share, and the difference of each."""
+    then, now = _bucket_words(c["before"], lang, short=True), _bucket_words(c["bucket"], lang, short=True)
+    head = "".join(f"<th>{esc(h)}</th>" for h in ("", then, now, t["trend_difference"]))
+    rows = []
+    for metric in METRICS:
+        f = c["figures"].get(metric)
+        if not f:
+            continue
+        label = t["trend_rows"]["favourable_fidelity" if metric == "favourable" and m["fidelity"] else metric]
+        cells = "".join(f'<td class="num">{esc(v)}</td>' for v in _shown_pair(metric, f, lang, t))
+        rows.append(f'<tr><td>{esc(label.format(subject=m["subject"]))}</td>{cells}</tr>')
+    return f'<table class="trend-table"><thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table>'
+
+
+def _changed_slide(doc, c, m, t, lang):
+    """What changed in one project since the bucket before: the writer's title and read, the chart over the buckets in
+    history, both buckets' figures on the answers they share, and what those answers are."""
+    texts = (doc.get("changed") or {}).get(c["key"]) or {}
+    then, now = _bucket_words(c["before"], lang), _bucket_words(c["bucket"], lang)
+    kicker = fill(t["trend_kicker"], lang, now=now, then=then)
+    kicker = kicker[:1].upper() + kicker[1:]
+    if len(m.get("changed") or []) > 1:
+        kicker = f"{c['name']} · {kicker}"
+    if c["none"]:
+        note = fill(t["trend_none"][c["none"]], lang, then=then, now=now)
+        side = ""
+    else:
+        # Italian puts the noun after the first count ("1 assistente su 3"), English after the second ("1 of 3 assistants").
+        counted = 0 if lang == "it" else 1
+        note = t["trend_basis"].format(models=c["models"][0], all_models=c["models"][1], questions=c["questions"][0],
+                                       all_questions=c["questions"][1], both=t["in_both"][c["bucket"]["size"]],
+                                       assistants=t["trend_assistants"][c["models"][counted] != 1],
+                                       asked=t["trend_questions"][c["questions"][counted] != 1])
+        side = _trend_table(c, m, t, lang)
+    return (f'{_kicker(kicker)}<h1>{esc(texts.get("title"))}</h1><p class="read">{esc(texts.get("read"))}</p>'
+            f'<div class="trend">{_trend(c, m["names"], t, lang)}<div class="trend-side">{side}'
+            f'<p class="note">{esc(note)}</p></div></div>')
 
 
 def _table(heads, rows, dates, lang):
@@ -2966,17 +3275,10 @@ def _table(heads, rows, dates, lang):
     return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
 
 
-def _changed_slide(doc, m, t, lang):
-    earlier, dates = doc.get("earlier") or {}, _dates(doc, m, lang)
-    rows = [(esc(_asked(doc, r["block"])) + (f'<br><span class="site-why">{esc(r["project"])}</span>' if r["project"] else ""),
-             _of(*r["before"], t), _of(*r["now"], t), esc(_moved(r, t))) for r in m["second"]["rows"]]
-    return (f'{_kicker(fill(t["changed_kicker"], lang, **dates))}<h1>{esc(earlier.get("title"))}</h1><p class="read">{esc(earlier.get("read"))}</p>'
-            f'{_table(t["changed_head"], rows, dates, lang)}<p class="note">{esc(t["changed_note"])}</p>')
-
-
 def _earlier_slide(doc, m, t, lang):
-    earlier, dates = doc.get("earlier") or {}, _dates(doc, m, lang)
-    rows = [(esc(a["what"]), esc(a["then"]), esc(now)) for a, now in zip(m["second"]["actions"], earlier.get("now") or [])]
+    earlier = doc.get("earlier") or {}
+    dates = {"then": fmt_date(m["earlier"]["date"], lang), "now": fmt_date(doc["date"], lang)}
+    rows = [(esc(a["what"]), esc(a["then"]), esc(now)) for a, now in zip(m["earlier"]["actions"], earlier.get("now") or [])]
     return (f'{_kicker(fill(t["earlier_kicker"], lang, **dates))}<h1>{esc(earlier.get("actions_title"))}</h1>'
             f'{_table(t["earlier_head"], rows, dates, lang)}<p class="note">{esc(t["earlier_note"])}</p>')
 
@@ -2994,7 +3296,7 @@ def _slide_html(kind, key, slide, doc, m, order, t, lang):
     if kind == "found":
         return _summary_slide(doc, m, t, order)
     if kind == "changed":
-        return _changed_slide(doc, m, t, lang)
+        return _changed_slide(doc, slide, m, t, lang)
     if kind == "earlier":
         return _earlier_slide(doc, m, t, lang)
     if kind == "actions":
@@ -3095,7 +3397,7 @@ def _on_slide(kind, key, n, slide, doc):
         strip = f", or the what of action {action}" if isinstance(action, int) and 1 <= action <= len(doc.get("actions") or []) else ""
         return f"the title, read or excerpts of {key} slide {n}{strip}"
     return {"cover": "the opening's who", "opening": "the opening's questions or examples, or the purpose in study.json",
-            "found": "the found title or answers, or the what of action 1", "changed": "the earlier title or read",
+            "found": "the found title or answers, or the what of action 1", "changed": f"the changed title or read of {key}",
             "earlier": "the earlier actions_title or now", "actions": "the actions title, or the what and why of the actions",
             "sources": "the sources title or read", "method": "the method limits or ask"}.get(kind, "its texts")
 
@@ -3151,9 +3453,12 @@ def _slide_texts(kind, key, n, slide, doc):
     if kind == "actions":
         return [("actions title", doc.get("actions_title") or "")] + [
             (f"action {i} {f}", a.get(f) or "") for i, a in enumerate(doc.get("actions") or [], 1) for f in ("what", "why")]
-    if kind in ("changed", "earlier"):
+    if kind == "changed":
+        texts = (doc.get("changed") or {}).get(key) or {}
+        return [(f"changed {key} {f}", texts.get(f) or "") for f in ("title", "read")]
+    if kind == "earlier":
         earlier = doc.get("earlier") or {}
-        return [(f"earlier {f}", earlier.get(f) or "") for f in ("title", "read", "actions_title")] + [
+        return [("earlier actions_title", earlier.get("actions_title") or "")] + [
             (f"earlier action {i} now", x) for i, x in enumerate(earlier.get("now") or [], 1)]
     if kind == "sources":
         return [(f"sources {f}", (doc.get("sources") or {}).get(f) or "") for f in ("title", "read")]

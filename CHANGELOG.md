@@ -44,6 +44,25 @@ A period is a whole calendar bucket, and each project's record compares it with 
   previous period and this period. `unpack` still takes the halves files of a pack written by 0.14.0 or earlier.
 - `design` counts the runs per period by `schedule` and `bucket`.
 
+The deck's slide of what changed reads the period's `record` and draws a chart of the history.
+
+- The record of the report's period carries `series`: per bucket in history, each vendor's mean rating, answers and
+  exact models. A bucket with no completed run is a gap. `period` carries it forward from the latest earlier period
+  file.
+- One slide of what changed per project whose bucket before holds answers, right after the opening slide, drawn
+  whether or not that bucket has a deck. It holds a line chart of each maker's mean rating over the buckets, with a ring
+  and the model's name where a maker answers with a new model and the two buckets compared shaded, a table of both
+  buckets' figures on the answers they share with the difference of each, and a sentence on how many assistants and
+  questions those answers are of. With no answer shared, the slide says why and shows no table. The 20-point step is
+  gone: nothing on the slide is labelled as changed.
+- The writer fills `changed.<project key>.title` and `.read`. `earlier` keeps only `date`, `actions_title` and `now`;
+  `deck` moves a title and a read filled under `earlier` to the first project's slide. `check` accepts the counts of the
+  bucket before, an assistant's included, when the record holds both numbers, and refuses any other.
+- The method slide states the models that answered and the rounds each run returned, from the runs' `observed`, and a
+  range ("1 to 3 rounds each") when the runs differ.
+- `nothing_new` names the bucket a run is open in as `period` names it ("the month 2026-03, 2026-03-01 to
+  2026-03-31").
+
 Golden studies and a held-out run test the periods of a whole series.
 
 - `tests/python/goldens.py` drives a fictional study's twelve weekly runs through `adopt`, `detect`, `ingest`,
