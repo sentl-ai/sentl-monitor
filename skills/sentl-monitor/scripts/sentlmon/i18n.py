@@ -101,6 +101,10 @@ DECK = {
         "reading_answers_always": "I numeri contano risposte, non domande: ogni domanda va più volte a {few} di questi "
                                   "assistenti: {assistants}.",
         "reading_answers_one": "I numeri contano risposte, non domande: ogni domanda è ripetuta, sempre a {assistants}.",
+        "reading_projects": "I numeri contano risposte, non domande: ogni progetto pone le sue domande ai propri assistenti, "
+                            "anche più volte, e la tabella in appendice dice quali: {assistants}.",
+        "reading_projects_once": "I numeri contano risposte, non domande: ogni progetto ha posto ogni sua domanda una volta ai "
+                                 "propri assistenti, e la tabella in appendice dice quali: {assistants}.",
         "reading_answers_once": "I numeri contano risposte, non domande: ogni domanda è stata posta una volta, a {few} di "
                                 "questi assistenti: {assistants}.",
         "reading_scores": "Ogni risposta è valutata con un criterio scritto per la sua domanda prima di leggere le risposte: "
@@ -263,6 +267,10 @@ DECK = {
         "reading_answers_always": "Figures count answers, not questions: each question goes several times to {few} of these "
                                   "assistants: {assistants}.",
         "reading_answers_one": "Figures count answers, not questions: each question is repeated, always to {assistants}.",
+        "reading_projects": "Figures count answers, not questions: each project puts its questions to its own assistants, "
+                            "some several times, and the table in the appendix says which: {assistants}.",
+        "reading_projects_once": "Figures count answers, not questions: each project asked each of its questions once to its "
+                                 "own assistants, and the table in the appendix says which: {assistants}.",
         "reading_answers_once": "Figures count answers, not questions: each question was asked once, to {few} of these "
                                 "assistants: {assistants}.",
         "reading_scores": "Each answer is rated against criteria written for its question before the answers were read: "

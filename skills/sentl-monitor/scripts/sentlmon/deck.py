@@ -113,7 +113,7 @@ BAND_WORD = re.compile(r"\bneutral[ie]\b", re.I)
 FAVOURABLE_IN = re.compile(r"\b(?:is|are|è|sono)\s+(?:favourable|favorevol[ei])\s+in\b", re.I)
 # The deck is written about the subject by whoever prepared it: "we" there is the author, never the subject.
 FIRST_PERSON = re.compile(r"(?i:\b(?:noi|nostr[aoei]|(?:nominar|citar|trovar|cercar|consigliar)ci|ci (?:nomin|cit|trov|consigli)\w*"
-                          r"|we|our|ours)\b)|\bus\b")
+                          r"|we|our|ours)\b)|(?<![\w/.-])us(?![\w/-])")
 # Asking to be listed: a site the answers already cite on questions about the subject probably lists it.
 EDITED = re.compile(r"^\s*(?:aggiorn|aggiung|corregg|modific|updat|add\b|correct|edit\b|chang)", re.I)
 ASK_TO_CHECK = re.compile(r"\b(?:chiedere a (?:\S+(?:,| e)\s+)*\S+ (?:di (?:verificare|controllare)|se)"
@@ -450,7 +450,8 @@ def _sites_by_term(question, responses, lang=None):
         terms = fact_terms(question, r.get("day"), lang)
         kind = classify(r["answer"], terms) if terms else None
         if kind:
-            sites["old" if kind == "outdated_only" else "new"].update(filter(None, map(cited_page, r["sources"])))
+            # One answer citing a page twice is one answer citing it.
+            sites["old" if kind == "outdated_only" else "new"].update(set(filter(None, map(cited_page, r["sources"]))))
     return sites
 
 
@@ -460,7 +461,8 @@ def _telling(row, author):
     found = {"owned": [], "third": [], "foil": []}
     for page, n in sorted(old.items(), key=lambda kv: (-kv[1], kv[0])):
         share, against = n / max(row["outdated"], 1), new.get(page, 0) / max(row["current"], 1)
-        if n >= TELLING_ANSWERS and share >= TELLING_RATIO * against:
+        # A bare host is a whole site's count, or a redirect's: it does not stand among the pages.
+        if "/" in page and n >= TELLING_ANSWERS and share >= TELLING_RATIO * against:
             kind = author(page.split("/")[0])
             found[kind if kind in found else "foil"].append((page, n))
     return found
@@ -2021,7 +2023,9 @@ def _allowed_figures(m, period):
                     _ratio(n, row["former"], percents, pairs)
         s = block["sources"]
         for n in (s["owned"], s["foil"], s["third"],
-                  *(d["answers"] for ds in (s["domains"], s["third_domains"], s["foil_domains"]) for d in ds)):
+                  *(d["answers"] for ds in (s["domains"], s["third_domains"], s["foil_domains"]) for d in ds),
+                  *(s.get("third_all") or {}).values(),
+                  *(n for _, n in [*(s.get("owned_pages") or []), *(s.get("third_pages") or [])])):
             _ratio(n, s["answers"], percents, pairs)
         for d in s["third_domains"] if key == "reach" else []:
             _ratio(d["naming"], d["answers"], percents, pairs)
@@ -2138,6 +2142,7 @@ def _listed_already(doc, m):
             "say what is missing there, or choose another site"
             for n, action in enumerate(doc.get("actions") or [], 1) for domain in cited
             if domain in (action.get("what") or "") and LISTING.search(action.get("what") or "")
+            and not CHECK_FIRST.search(action.get("what") or "") and not ASK_TO_CHECK.search(action.get("what") or "")
             and not any(domain in (p.get("url") or "") and p.get("shows") for p in action.get("pages") or [])]
 
 
@@ -2920,6 +2925,17 @@ def _reading_key(m):
     return "reading_answers_always" if always else "reading_answers"
 
 
+def _reading_line(m, t, lang):
+    """How the figures count: the assistants each question goes to. Projects asking different numbers of assistants get no
+    count, which the list of all of them beside it would contradict: the appendix's table names each project's."""
+    each = sorted({len(r["assistants"]) for r in m["method"]})
+    key = _reading_key(m)
+    if len(each) > 1:
+        key = "reading_projects_once" if key == "reading_answers_once" else "reading_projects"
+    makers = m.get("maker_list") or [m["makers"]]
+    return t[key].format(few=each[0], assistants=join(makers, lang))
+
+
 def _rated(m):
     """Whether a slide draws the rating of the answers: the description and facts blocks do, reach does not."""
     return any(key in present(m) for key in ("description", "facts"))
@@ -2936,10 +2952,7 @@ def _opening_slide(doc, m, t, lang, list_slides):
         shown = "".join(f"<li>«{esc(texts[k])}»</li>" for k in examples.get(key) or [] if k in texts)
         cards += (f'<div class="card"><div class="card-q">{esc(_asked(doc, key))}</div>'
                   f'<div class="card-count">{esc(_count_line(key, block, t))}</div><ul class="card-ex">{shown}</ul></div>')
-    each = sorted({len(r["assistants"]) for r in m["method"]})
-    few = ", ".join(str(n) for n in each[:-1]) + f' {t["or"]} {each[-1]}' if len(each) > 1 else str(each[0])
-    makers = m.get("maker_list") or [m["makers"]]
-    lines = [t[_reading_key(m)].format(few=few, assistants=join(makers, lang))]
+    lines = [_reading_line(m, t, lang)]
     if m.get("few") and "reach" in present(m):
         lines.append(t["reading_few"].format(n=max(n for n, _ in m["spread"]), subject=subject))
     if _rated(m):
@@ -3246,6 +3259,13 @@ def _says_count(text, site, n, total):
     return any((a, b) == (n, total) for part in SENTENCE.split(text) if name.search(part) for _, _, a, b in _spans(part))
 
 
+def _counts_page(text, site):
+    """Whether a sentence of `text` gives a count beside one of the site's pages: the site's own count drawn under it would
+    read as a second figure for the same page."""
+    page = re.compile(rf"(?<![\w.-]){re.escape(site)}/\S", re.I)
+    return any(_spans(part) for part in SENTENCE.split(text) if page.search(part))
+
+
 def _why_site(action, n, doc, m, t, slide=None, page=False, counts=True):
     """Why that site: with `counts`, how many answers on the action's slide cite it, unless the action's reason says so;
     with `page`, what its page shows or, for a page the reader checks, the page they cite most."""
@@ -3253,7 +3273,8 @@ def _why_site(action, n, doc, m, t, slide=None, page=False, counts=True):
     seen = [p for p in action.get("pages") or [] if p.get("shows")]
     lines = []
     for site, citing, total, top, label in _site_counts(action, n, doc, m):
-        if counts and not _says_count(action.get("why") or "", site, citing, total):
+        why = action.get("why") or ""
+        if counts and not _says_count(why, site, citing, total) and not _counts_page(why, site):
             lines.append(t["action_site_row"].format(site=site, n=citing, y=total, label=label) if label else
                          t["action_site"].format(site=site, n=citing, y=total, where=where))
         if page and top and not any(site in _address(p.get("url") or "") for p in seen):

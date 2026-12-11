@@ -11,7 +11,8 @@ HEADING = re.compile(r"^## (\d+)\. (.+?)\s*$", re.M)
 QUOTED = re.compile(r"«[^»\n]*»|“[^”\n]*”|\"[^\"\n]*\"")
 DECIMAL = re.compile(r"(?<![\w.,])(\d+)([.,])(\d+)(?![.,]?\d)")
 PERCENT = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)?)\s?%")
-COUNT = re.compile(r"(?<![\w.,])(\d+)\s+((?:[^\W\d]+\s+){0,3}?)(su|of the|of|out of|delle|degli|dei)\s+(\d+)(?!\w|[.,]\d)", re.I)
+COUNT = re.compile(r"(?<![\w.,])(\d+)\s+((?:[^\W\d]+\s+){0,3}?)(su|of the|of|out of|delle|degli|dei)\s+"
+                   r"(?:(?:its|their|his|her|sue|suoi|loro)\s+)?(\d+)(?!\w|[.,]\d)", re.I)
 # What else "x of y" may count: every other count is read as one of answers.
 OTHER_UNIT = re.compile(r"\b(?:domand[ae]|questions?|assistent[ei]|assistants?|nom[ei]|names?|sit[io]|sites?|pagin[ae]|pages?"
                         r"|font[ei]|sources?|slide|temi|topics?|mes[ei]|months?|giorn[oi]|days?|ann[oi]|years?)\b", re.I)

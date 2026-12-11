@@ -1275,7 +1275,7 @@ def build(root, date, models_file=None):
     for rec in (current.get("record") or {}).values():
         seen |= {c["model"] for side in ("bucket", "before") for c in rec[side]["cells"]}
         seen |= {m for e in rec.get("series") or () for v in e["vendors"].values() for m in v["models"]}
-    current["names"] = {m: public_name(m, names) for m in sorted(seen)}
+    current["names"] = _names(seen, names, prevs)
     write_json(periods_dir / f"{date}.json", current)
 
     material = [f"# Material for the period of {date}", ""]
@@ -1756,6 +1756,17 @@ def _episode_notes(scope, measure, text, delta, later_from):
     return [f"  - episode behind this change, «{text}»: {label} {e['side']} the range from {e['first']} to {e['last']}, "
             f"{e['runs']} runs; state its first date beside the change"
             for e in episodes_behind(scope.get("episodes"), measure, delta, later_from)]
+
+
+def _names(seen, names, earlier):
+    """The public name of each model seen: Sentl's list first; for a model it no longer lists, the name the latest earlier
+    period recorded from that list, and only then a name made from the id."""
+    out = {}
+    for model in sorted(seen):
+        made = public_name(model, {})
+        kept = next((p["names"][model] for p in earlier if (p.get("names") or {}).get(model) not in (None, made)), None)
+        out[model] = public_name(model, names) if (names.get(model) or {}).get("name") or not kept else kept
+    return out
 
 
 def _changes_material(study, period, versions, names):
