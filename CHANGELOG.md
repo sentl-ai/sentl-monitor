@@ -3,7 +3,7 @@
 Each release of sentl-monitor, newest first. The version is `metadata.version` in
 `skills/sentl-monitor/SKILL.md`.
 
-## Unreleased
+## 0.15.0 (2026-12-11)
 
 Each run keeps what it measured, and each period says which runs it lacks.
 

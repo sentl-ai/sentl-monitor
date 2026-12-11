@@ -139,7 +139,7 @@ DECK = {
         "actions_note": "Il prossimo report rimisura gli stessi numeri e li mette accanto a questi.",
         "actions_note_once": "Le stesse domande, rifatte più avanti, mostrano se questi numeri cambiano.",
         "trend_kicker": "{now} a confronto con {then}",
-        "trend_caption": "Voto medio delle risposte di ogni produttore, da 1 a 5, {by}; in grigio i due periodi confrontati.",
+        "trend_caption": "Voto medio delle risposte di ogni produttore, da 1 a 5, {by}; la fascia evidenziata copre i due periodi confrontati.",
         "trend_new": "Un cerchio segna il primo periodo di un modello nuovo.",
         "trend_gap": "Una linea interrotta segna un periodo senza risposte.",
         "by_bucket": {"week": "settimana per settimana", "month": "mese per mese", "quarter": "trimestre per trimestre"},
