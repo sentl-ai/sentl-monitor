@@ -273,3 +273,42 @@ class HalvesGoneTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OpenRunInBucketTest(BucketCase, unittest.TestCase):
+    """A bucket is built once; a run started in it and still open would be lost, so the period waits for it."""
+
+    def setUp(self):
+        super().setUp()
+        self.adopt_market(rows(), at="2026-01-01T00:00:00Z")
+
+    def listed(self, *runs):
+        self.save("runs-601.json", listing(list(runs), 601))
+
+    def pending(self):
+        return self.cli("pending", "--study", self.study, "--date", "2026-04-01", check=0).stdout
+
+    def fetch(self):
+        out = self.cli("runs", "--study", self.study, "--project", "market", "--saved", self.study / "inbox/runs-601.json",
+                       "--date", "2026-04-01", check=0).stdout
+        return [l for l in out.splitlines() if l.startswith("Fetch:")][0], out
+
+    def test_an_open_run_of_the_bucket_holds_the_period_back(self):
+        self.listed((9501, "completed", "2026-03-10T06:00:00Z"), (9502, "judging", "2026-03-31T00:30:00Z"))
+        said = self.pending()
+        self.assertTrue(said.startswith("nothing_new"), said)
+        self.assertIn("1 run started in March 2026 not final yet: the period waits for them", said)
+        fetch, out = self.fetch()
+        self.assertEqual(fetch, "Fetch: none")
+        self.assertIn("1 run(s) started in the month 2026-03, 2026-03-01 to 2026-03-31 not final yet: the period of "
+                      "2026-04-01 waits for them; read the listing again later", out)
+
+    def test_once_the_run_completes_both_runs_are_fetched(self):
+        self.listed((9501, "completed", "2026-03-10T06:00:00Z"), (9502, "completed", "2026-03-31T00:30:00Z"))
+        self.assertIn("build the period of 2026-04-01", self.pending())
+        self.assertEqual(self.fetch()[0], "Fetch: 9501 9502")
+
+    def test_an_open_run_started_after_the_bucket_does_not_block_it(self):
+        self.listed((9501, "completed", "2026-03-10T06:00:00Z"), (9502, "running", "2026-04-01T00:30:00Z"))
+        self.assertIn("build the period of 2026-04-01", self.pending())
+        self.assertEqual(self.fetch()[0], "Fetch: 9501")

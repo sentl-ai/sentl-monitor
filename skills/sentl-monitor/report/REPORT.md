@@ -274,7 +274,8 @@ choice written here or stop.
 
    When its output starts with `nothing_new`, no completed run is new, or the latest bucket
    complete by `D` is reported already: the script has recorded the outcome, so stop here, call
-   no other tool and write nothing. A run not final yet is not new; the next invocation reads it.
+   no other tool and write nothing. A run not final yet is not new; the next invocation reads it. A run started in the latest bucket and still not final
+   holds the period back: `pending` records `nothing_new` until it completes.
    Otherwise go on with step 2.
 2. Step 2 without `--new-intent`: a reworded question keeps its key.
 3. Step 5: exit 4 means no run of the period has 90% of its answers judged, or the period has

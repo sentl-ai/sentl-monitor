@@ -71,7 +71,8 @@ class FirstReportTest(StudyCase, unittest.TestCase):
     def test_runs_not_final_and_statuses_never_seen_are_listed_apart_and_not_fetched(self):
         proc = self.runs(self.ROWS + [(9107, "running", "2026-10-31T06:00:00Z"), (9108, "pending", None),
                                       (9109, "cancelled", "2026-10-28T06:00:00Z")])
-        self.assertEqual(fetched(proc), [9102, 9103, 9105, 9104])
+        # 9107 started in the bucket and is open: the period waits, so nothing is fetched yet.
+        self.assertEqual(fetched(proc), [])
         not_final, unseen = line(proc, "Not final yet"), line(proc, "Status never seen")
         self.assertIn("9107", not_final)
         self.assertIn("9108", not_final)

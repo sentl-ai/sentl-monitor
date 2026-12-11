@@ -7,6 +7,8 @@ Each release of sentl-monitor, newest first. The version is `metadata.version` i
 
 Each run keeps what it measured, and each period says which runs it lacks.
 
+- `pending` and `runs` build no period while a run started in its bucket is not final yet: `nothing_new` names the
+  open runs, and the next invocation reads them, so a run open at the bucket's end is no longer lost.
 - A run snapshot keeps `observed`: the models that returned an answer and the highest round Sentl numbered. Each judged
   answer keeps `judge_report`, the judge's reason for its score, when Sentl sends it as a text. Run files ingested
   before keep their content and are read as before.

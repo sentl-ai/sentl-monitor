@@ -120,7 +120,14 @@ def _for_report(folder, key, rows, date, through=False, complete=False):
 
     unavailable = _unavailable(folder, key)
     done = [r for r in rows if r["status"] in FINAL]
-    wanted = [r for r in done if r["id"] not in ingested and (inside(r) or r["id"] in unavailable)]
+    # A bucket is built once and its runs are never read again: a run of it not final yet holds the period back.
+    open_now = ([] if reported(folder, date, size, through) or folder.study.get("kind") == "snapshot"
+                else [r for r in rows if r["status"] in schema.OPEN and r["started_at"] and inside(r)])
+    if open_now:
+        lines.append(f"{len(open_now)} run(s) started in the {bucket_name(bucket, size)} not final yet: the period of "
+                     f"{date} waits for them; read the listing again later.")
+    wanted = ([] if open_now else
+              [r for r in done if r["id"] not in ingested and (inside(r) or r["id"] in unavailable)])
     # A snapshot keeps every answer it got: the floor is for a monitored period.
     under = [] if folder.study.get("kind") == "snapshot" else [r for r in wanted if _under_floor(r)]
     fetch = sorted((r for r in wanted if r not in under), key=lambda r: (_start(r), r["id"]))
@@ -162,7 +169,7 @@ def _for_report(folder, key, rows, date, through=False, complete=False):
     left = Counter({f"under the {RUN_FLOOR:.0%} floor": len(under),
                     "ended with no results": sum(1 for r in rows if r["status"] in schema.ENDED and r["started_at"]
                                                  and inside(r))})
-    return lines, fetch, already, left
+    return lines, fetch, already, left, len(open_now)
 
 
 def _bound_listing(folder, key, saved):
@@ -219,11 +226,17 @@ def runs(root, saved, key=None, date=None):
     return "\n".join(_for_report(folder, key, listing["runs"], date, complete=listing["complete"])[0])
 
 
+def _bucket_label(date, size):
+    start = buckets(date, size, 0)[0][0].date()
+    return {"week": "ISO week {}-W{:02d}".format(*start.isocalendar()[:2]), "month": f"{start:%B %Y}",
+            "quarter": f"{start.year}-Q{(start.month - 1) // 3 + 1}"}[size]
+
+
 def pending(root, date):
     """Whether an unattended report has a completed run to report on, from the listings saved as
     inbox/runs-<project id>.json. With none, `nothing_new` is recorded and the report stops."""
     folder = Study(root)
-    fetch, already, waiting, left = 0, 0, 0, Counter()
+    fetch, already, waiting, left, held = 0, 0, 0, Counter(), []
     for key, bound in folder.binding["projects"].items():
         if left_out(folder.study, key, date):
             continue
@@ -234,9 +247,17 @@ def pending(root, date):
         pages = [saved, *sorted(folder.path("inbox").glob(f"runs-{bound['project_id']}.p*.json"))]
         listing = _bound_listing(folder, key, pages)
         rows = listing["runs"]
-        _, to_fetch, ingested, skipped = _for_report(folder, key, rows, date, through=True, complete=listing["complete"])
+        _, to_fetch, ingested, skipped, open_now = _for_report(folder, key, rows, date, through=True,
+                                                               complete=listing["complete"])
         fetch, already, left = fetch + len(to_fetch), already + ingested, left + skipped
+        if open_now:
+            held.append(f"{open_now} run{'s' if open_now != 1 else ''} started in "
+                        f"{_bucket_label(date, bucket_size(folder.study))} not final yet: the period waits for them")
         waiting += sum(1 for r in rows if r["status"] in schema.OPEN)
+    if held:
+        detail = "; ".join(held)
+        folder.record_outcome("nothing_new", detail)
+        return f"nothing_new: {detail}. Stop: write nothing."
     if fetch or already:
         return (f"{fetch} run{'s' if fetch != 1 else ''} to fetch, {already} already ingested and in no recorded period: "
                 f"build the period of {date} and its deck.")
