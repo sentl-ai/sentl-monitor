@@ -287,6 +287,21 @@ def _texts(doc):
             yield f"action {n} {field}", field, str(action.get(field) or "")
 
 
+def _ranked(doc, m):
+    """The words ranking the questions, assistants or competitors of a project whose bucket holds PROVISIONAL_RUNS runs or
+    fewer: the summary's title, the project's sentence, and the titles and rows of its slides."""
+    provisional = {m["keys"][name] for name in m.get("provisional") or [] if name in m["keys"]}
+    if not provisional:
+        return []
+    title, projects = _summary_of(doc)
+    texts = [(SUMMARY_TITLE, title)] + [(f"summary of {k}", text) for k, text in projects.items() if k in provisional]
+    for n, slide in enumerate(_slides_of(doc), 3):
+        if slide.get("project") in provisional:
+            texts.append((f"slide {n} title", str(slide.get("title") or "")))
+            texts += [(f"slide {n} {row.get('dimension')}.says", str(row.get("says") or "")) for row in _rows_of(slide)]
+    return deck.rank_words(texts)
+
+
 def _structure(doc, layout):
     """Slides and rows other than those the period gives."""
     if not isinstance(doc.get("slides"), list):
@@ -514,6 +529,7 @@ def problems_of(folder, study, period, doc, layout=True):
         if not text.strip():
             problems.append(f"{field} is empty")
     problems += _restated(doc, plan) + _beside_summary(doc, plan) + _summary_figures(doc) + _actions(doc, plan, m, study)
+    problems += _ranked(doc, m)
     problems += deck._unseen_pages(doc, study, folder, period, texts)
     text = "\n".join(t for _, _, t in texts)
     allowed = _allowed(m, period, plan)
@@ -577,6 +593,10 @@ def _figures_html(row, m, t, q):
         rivals = _rivals(reach["foils"])
         rival = (q["rival_one" if len(rivals) == 1 else "rival_many"].format(names=", ".join(f"{label} {n}" for label, n in rivals))
                  if rivals else q["no_rival"] if reach["foils"] else "")
+        if reach.get("project") in (m.get("provisional") or ()):
+            # From a provisional bucket no competitor is named most: the row lists those named, in the study's order.
+            named = [(label, n) for label, n in reach["foils"] if n]
+            rival = q["rivals_named"].format(names=", ".join(f"{label} {n}" for label, n in named)) if named else rival
         label = q["naming"].format(subject=m["subject"]) + (f" · {rival}" if rival else "")
         out.append(f'<div class="q-fig"><div class="q-n">{reach["named"]} <span>{esc(t["of"])} {reach["given"]}</span></div>'
                    f'{deck._meter(reach["named"], reach["given"])}<div class="q-lab">{esc(label)}</div></div>')

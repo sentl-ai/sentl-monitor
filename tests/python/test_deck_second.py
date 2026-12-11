@@ -59,7 +59,8 @@ class SkeletonTest(SecondCase):
     def test_the_text_to_fill_carries_the_earlier_deck_and_the_slide_of_what_changed(self):
         written = json.loads(self.later.read_text(encoding="utf-8"))
         self.assertEqual(written["earlier"], {"date": DATE, "actions_title": deck.TODO, "now": [deck.TODO]})
-        self.assertEqual(written["changed"], {"market": {"title": deck.TODO, "read": deck.TODO}})
+        self.assertEqual(written["changed"], {"market": {"title": deck.TODO, "observed": deck.TODO, "trend": deck.TODO,
+                                                         "explanation": ""}})
 
     def test_a_first_edition_has_neither(self):
         # October's bucket before, September, holds no run.
@@ -82,7 +83,10 @@ class SkeletonTest(SecondCase):
         self.cli("deck", "--study", self.study, "--date", LATER, check=0)
         kept = json.loads(self.later.read_text(encoding="utf-8"))
         self.assertEqual(kept["found"], doc["found"])
-        self.assertEqual(kept["changed"], doc["changed"])
+        # The read written before M52 is the finding's observed.
+        self.assertEqual(kept["changed"], {"market": {"title": doc["changed"]["market"]["title"],
+                                                      "observed": doc["changed"]["market"]["read"], "trend": "",
+                                                      "explanation": ""}})
         self.assertEqual(kept["earlier"]["now"], [deck.TODO])
 
     def test_the_title_and_read_an_earlier_version_asked_under_earlier_move_to_the_slide_of_what_changed(self):
@@ -91,7 +95,8 @@ class SkeletonTest(SecondCase):
         self.later.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
         self.cli("deck", "--study", self.study, "--date", LATER, check=0)
         kept = json.loads(self.later.read_text(encoding="utf-8"))
-        self.assertEqual(kept["changed"], {"market": {"title": "Un titolo di prima", "read": "Una frase di prima."}})
+        self.assertEqual(kept["changed"], {"market": {"title": "Un titolo di prima", "observed": "Una frase di prima.",
+                                                      "trend": deck.TODO, "explanation": ""}})
         self.assertNotIn("title", kept["earlier"])
 
 
@@ -156,14 +161,16 @@ class NothingComparableTest(SecondCase):
             cell["model"] = NEW
         path.write_text(json.dumps(period, ensure_ascii=False), encoding="utf-8")
 
-    def test_the_slide_says_the_assistants_differ_and_shows_no_difference(self):
+    def test_the_opening_says_the_assistants_differ_and_no_slide_of_what_changed_is_drawn(self):
         c = self.model()["changed"][0]
         self.assertEqual((c["none"], c["figures"]), ("models", {}))
-        self.later.write_text(json.dumps(self.second(), ensure_ascii=False), encoding="utf-8")
-        slide = re.search(r'<section class="slide changed.*?</section>', deck.page_of(self.study, LATER)[0], re.S).group(0)
-        self.assertIn("modelli diversi", slide)
-        self.assertNotIn("trend-table", slide)
-        self.assertIn("<svg", slide)
+        doc = self.second()
+        del doc["changed"]
+        self.later.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+        page = deck.page_of(self.study, LATER)[0]
+        self.assertNotIn('class="slide changed', page)
+        opening = re.search(r'<section class="slide opening.*?</section>', page, re.S).group(0)
+        self.assertIn("modelli diversi", opening)
 
 
 class CheckTest(SecondCase):
@@ -200,7 +207,7 @@ class CheckTest(SecondCase):
     def test_the_slide_of_what_changed_needs_its_texts(self):
         doc = self.second()
         doc["changed"] = {}
-        self.assertIn("changed market title and read are missing", self.problems(doc))
+        self.assertIn("changed market title and observed are missing", self.problems(doc))
 
     def test_a_slide_of_what_changed_for_a_project_not_compared_is_refused(self):
         doc = self.second()

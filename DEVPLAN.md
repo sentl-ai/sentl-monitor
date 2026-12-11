@@ -1926,11 +1926,19 @@ The judge's reasons (`judge_report`, M45) are stored and unread.
 - `check` refuses a trend word that `record` does not label.
 - The reasoning checks join the existing audit brief. The open M43 items are triaged again, and DECK.md loses every rule the code now enforces.
 
+**Decisions of 2026-12-11 (operator):**
+- Catalogue, in this order: the opening; one slide of what changed per project with a common basis (no common cell: no slide, and one sentence on the opening says the two buckets are not compared); the block slides; the facts slide when the study has facts; sources; actions; method; appendix. The code decides which slides are drawn; the writer cannot add, drop or reorder them.
+- A finding (`changed.<key>` and each block slide's read) has `observed`, `trend` and `explanation`. `trend` equals the `record` label of the figure the finding names (`changed`, `stable`, `cannot tell`, `provisional`) or is empty. `explanation` says only which cited sources entered or left between the buckets, and `check` refuses causal words in it, from a list per language. The deck prints them as today's read. A `deck.json` of the old shape still renders.
+- A trend word in a finding's `observed` or `explanation` passes only where the named figure is labelled `changed`.
+- On a `provisional` bucket (3 runs or fewer), `check` refuses ranking words for the project's questions, assistants and competitors, and the deck draws no ordering by figure that reads as a ranking.
+- M43 item on the "122 of 273" count stays open: it needs the operator's go.
+
 **Tasks:**
-- [ ] Test: unit — the slides drawn follow `record`: a project with no common cells gets no slide of what changed.
-- [ ] Test: unit — `check` refuses "rose" on a figure `record` labels `cannot tell`, and a causal verb in `explanation`.
-- [ ] Test: unit — no question, assistant or competitor is ranked weakest, strongest or by position from a `provisional` bucket (held-out: four first reports rested on one run per project).
-- [ ] Triage the open M43 items: each done here, moved, or closed with its reason.
+- [x] Test: unit — the slides drawn follow `record`: a project with no common cells gets no slide of what changed.
+- [x] Test: unit — `check` refuses "rose" on a figure `record` labels `cannot tell`, and a causal verb in `explanation`.
+- [x] Test: unit — a finding's `trend` must be the label of the figure it names; a `deck.json` with `read` instead of the three fields renders and passes `check`.
+- [x] Test: unit — no question, assistant or competitor is ranked weakest, strongest or by position from a `provisional` bucket (held-out: four first reports rested on one run per project).
+- [~] Triage the open M43 items: each done here, moved, or closed with its reason.
 - [ ] DECK.md pruned; CHANGELOG; full suite green; release.
 
 **Done when:** a golden study's deck draws every slide from `record`, and DECK.md holds no rule the code enforces.

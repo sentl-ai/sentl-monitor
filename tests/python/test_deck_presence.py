@@ -8,7 +8,7 @@ from collections import Counter
 from unittest import mock
 
 from fixtures import GEM, GPT
-from sentlmon import deck
+from sentlmon import deck, labels
 from test_deck import DATE, DeckCase
 
 
@@ -56,12 +56,15 @@ class ByMarketDeckTest(DeckCase, unittest.TestCase):
         self.assertIs(json.loads(self.path.read_text(encoding="utf-8"))["by_market"], False)
 
     def test_the_figures_file_gives_each_topic_its_position(self):
+        # The fixture's bucket holds one run: on more, the figures file gives each topic its position.
+        with mock.patch.object(labels, "PROVISIONAL_RUNS", 0):
+            self.cli("deck", "--study", self.study, "--date", DATE, check=0)
         text = (self.study / "history" / "deck" / f"{DATE}.figures.md").read_text(encoding="utf-8")
         self.assertRegex(text, r"- [^\n]*/ Scelta: 0 su 2; competitors named: Avoria 1 su 2; position 2 su 2\n")
 
     def test_a_deck_by_market_draws_the_markets_and_passes(self):
         doc = self.filled(by_market=True)
-        with mock.patch.object(deck, "FEW_ANSWERS", 1):
+        with mock.patch.object(deck, "FEW_ANSWERS", 1), mock.patch.object(labels, "PROVISIONAL_RUNS", 0):
             self.assertEqual(self.problems(doc), "")
             html = deck.page_of(self.study, DATE)[0]
         ranking = text_of(html[html.index('class="ranking"'):])

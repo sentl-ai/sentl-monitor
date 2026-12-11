@@ -45,7 +45,7 @@ class QuickCase(InsightCase):
         texts = {
             "prezzo": ("Una risposta riporta il prezzo di oggi, l'altra un prezzo vecchio.",
                        excerpt(CURRENT[0], PRICE_Q, "Orbit Reason")),
-            "scelta": ("Chi chiede la bevanda migliore si sente indicare Avoria.",
+            "scelta": ("Chi chiede quale bevanda comprare si sente indicare Avoria.",
                        excerpt("La migliore è Avoria.", CHOICE_Q, "Acme Chat")),
             "lavoro": ("Entrambe le risposte descrivono Avenello come un buon posto dove lavorare.",
                        excerpt("Si lavora bene da Avenello.", WORK_Q, "Orbit Reason")),
@@ -53,7 +53,7 @@ class QuickCase(InsightCase):
         for row in slide["rows"]:
             row["says"], row["excerpt"] = texts[row["dimension"]]
         doc["summary"] = {"title": "Chi cerca una bevanda all'avena trova Avoria; chi chiede di Avenello sente parlare bene del lavoro",
-                          "projects": {"market": "Chi chiede la bevanda migliore si sente indicare Avoria; sul lavoro le risposte "
+                          "projects": {"market": "Chi chiede quale bevanda comprare si sente indicare Avoria; sul lavoro le risposte "
                                                  "descrivono Avenello come un buon posto."}}
         doc["actions"] = [{"what": "Pubblicare su avenello.example una pagina che confronta Avenello con le altre bevande all'avena",
                            "why": "Chi chiede la bevanda migliore si sente indicare Avoria, in 1 risposta su 2"}]

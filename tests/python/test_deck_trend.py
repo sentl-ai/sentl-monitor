@@ -130,7 +130,8 @@ class NoEarlierDeckTest(NoEarlierDeckCase, unittest.TestCase):
 
     def test_the_text_to_fill_asks_for_the_slide_of_what_changed(self):
         written = json.loads(self.path.read_text(encoding="utf-8"))
-        self.assertEqual(written["changed"], {"market": {"title": deck.TODO, "read": deck.TODO}})
+        self.assertEqual(written["changed"], {"market": {"title": deck.TODO, "observed": deck.TODO, "trend": deck.TODO,
+                                                         "explanation": ""}})
         self.assertNotIn("earlier", written)
 
     def test_a_complete_deck_passes_check(self):
@@ -338,20 +339,22 @@ class RunValueTableTest(unittest.TestCase):
 
 
 class TrendWordTest(unittest.TestCase):
-    """M49: check refuses a word saying a figure moved on a slide none of whose rows is labelled changed."""
+    """M49: check refuses a word saying a figure moved on a slide none of whose rows is labelled changed. A slide of the
+    shape before M52 (title and read) is read so still; M52 reads the trend the writer copies (test_deck_catalogue)."""
 
     def problems(self, title, *labelled):
-        m = {"changed": [{"key": "market", "headlines": {"mean": headline(labelled[0]) if labelled else
-                                                         headline(None, provisional=True)}}], "earlier": None}
+        m = {"changed": [{"key": "market", "name": "Mercato", "headlines": {"mean": headline(labelled[0]) if labelled else
+                                                                            headline(None, provisional=True)}}],
+             "earlier": None}
         doc = {"changed": {"market": {"title": title, "read": "Una frase."}}}
-        return "\n".join(deck._comparison(doc, m))
+        return "\n".join(deck._comparison(doc, m) + deck._finding_problems(doc, m))
 
     def test_a_trend_word_on_a_provisional_slide_is_refused(self):
         self.assertIn("(salita)", self.problems("La presenza di Avenello è salita da settembre"))
         self.assertIn("(fell)", self.problems("Avenello's rating fell since September"))
 
     def test_a_trend_word_on_a_slide_labelled_stable_or_cannot_tell_is_refused(self):
-        self.assertIn("no row of market is labelled changed", self.problems("Il voto è migliorato", "stable"))
+        self.assertIn("its trend is not changed", self.problems("Il voto è migliorato", "stable"))
         self.assertIn("(peggiorato)", self.problems("Il voto è peggiorato", "cannot tell"))
 
     def test_a_trend_word_on_a_slide_with_a_changed_row_passes(self):
@@ -371,7 +374,7 @@ class LabelledFixtureTest(NoEarlierDeckCase, unittest.TestCase):
         text = (self.study / "history" / "deck" / f"{DATE}.figures.md").read_text(encoding="utf-8")
         self.assertIn("- mean: ", text)
         self.assertIn("; provisional: 3 runs or fewer", text)
-        self.assertIn("only when a row of the project is labelled changed", text)
+        self.assertIn("passes only with the trend changed", text)
 
     def test_the_slide_says_the_rows_are_provisional(self):
         self.save_doc(self.complete())

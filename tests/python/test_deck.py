@@ -11,7 +11,7 @@ from collections import Counter
 from unittest import mock
 
 from fixtures import CHOICE_Q, GEM, GPT, PRICE_Q, listing
-from sentlmon import deck, livepage, pack
+from sentlmon import deck, labels, livepage, pack
 from sentlmon import pdf as report_pdf
 from test_insights_period import CURRENT, OCT, OUTDATED, InsightCase, rows
 from test_pdf import sandboxless
@@ -60,7 +60,7 @@ class DeckCase(InsightCase):
                                       "facts": "Il prezzo di Avenello è riportato bene?"},
                         "examples": examples},
             "found": {"title": "Chi cerca una bevanda all'avena trova Avoria", "block": "reach",
-                      "answers": {"reach": "Chi chiede la bevanda migliore si sente indicare Avoria.",
+                      "answers": {"reach": "Chi chiede quale bevanda comprare si sente indicare Avoria.",
                                   "description": "Le risposte su chi lavora da Avenello sono favorevoli.",
                                   "facts": "Una risposta su due riporta il prezzo di oggi."}},
             "actions_title": "La prima cosa da fare è pubblicare una pagina di confronto",
@@ -978,7 +978,7 @@ class OpeningTest(DeckCase, unittest.TestCase):
     def test_the_finding_answers_the_same_questions_in_the_same_order(self):
         found = self.slide("found")
         self.assertLess(found.index("Domande senza il nome di Avenello"), found.index("Domande su Avenello"))
-        self.assertIn("Chi chiede la bevanda migliore si sente indicare Avoria.", found)
+        self.assertIn("Chi chiede quale bevanda comprare si sente indicare Avoria.", found)
 
     def test_an_evidence_slide_carries_the_group_it_belongs_to(self):
         self.assertIn('<div class="kicker">Domande senza il nome di Avenello</div>', self.slide("reach"))
@@ -1814,7 +1814,9 @@ class WorstShownTest(DeckCase, unittest.TestCase):
     def test_the_worst_question_with_no_unfavourable_excerpt_of_it_is_refused(self):
         doc = self.filled()
         doc["blocks"]["description"][0]["excerpts"].pop()
-        self.assertIn("are unfavourable, more than on any other question", self.problems(doc))
+        # The fixture's bucket holds one run, from which no question is the worst: on more, one is.
+        with mock.patch.object(labels, "PROVISIONAL_RUNS", 0):
+            self.assertIn("are unfavourable, more than on any other question", self.problems(doc))
 
     def test_an_unfavourable_excerpt_of_the_worst_question_on_its_row_passes(self):
         self.assertNotIn("more than on any other question", self.problems(self.filled()))
@@ -1975,7 +1977,9 @@ class ComparisonTest(DeckCase, unittest.TestCase):
         self.assertEqual((figure["a"], figure["b"], figure["rivals"], figure["rank"]), (0, 2, [("Avoria", 1)], 2))
 
     def test_the_figures_file_gives_the_comparison(self):
-        self.cli("deck", "--study", self.study, "--date", DATE, check=0)
+        # The fixture's bucket holds one run: on more, the figures file gives the position.
+        with mock.patch.object(labels, "PROVISIONAL_RUNS", 0):
+            self.cli("deck", "--study", self.study, "--date", DATE, check=0)
         text = (self.study / "history" / "deck" / f"{DATE}.figures.md").read_text(encoding="utf-8")
         self.assertIn("Compared on the same answers", text)
         self.assertIn("Avoria 1 su 2", text)
@@ -2221,7 +2225,7 @@ class OverflowTest(DeckCase, unittest.TestCase):
 
     def test_the_refusal_names_the_texts_of_that_slide(self):
         found = self.overflows(self.crowded())[0]
-        self.assertIn("title, read or excerpts of reach slide 1", found)
+        self.assertIn("title, observed, explanation or excerpts of reach slide 1", found)
         self.assertIn("what of action 1", found)
 
     def test_the_fullest_texts_a_slide_holds_pass(self):

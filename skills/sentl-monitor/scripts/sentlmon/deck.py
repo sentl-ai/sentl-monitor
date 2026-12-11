@@ -82,6 +82,25 @@ TREND_WORD = re.compile(r"\b(ros[ea]|risen|rising|fell|fallen|falling|improv(?:e
                         r"peggiorat[aoie]|peggiora|peggiorano|aumentat[aoie]|aumenta|aumentano|diminuit[aoie]|diminuisce|"
                         r"diminuiscono|cresciut[aoie]|cresce|crescono|calat[aoie]|cala|calano)\b", re.I)
 CAUSED = re.compile(r"\b(grazie a\w*|per effetto|a causa d\w*|in seguito a\w*|thanks to|as a result of|because of|due to|caused by)\b", re.I)
+# The words that give a cause, per language: a finding's explanation says which cited sources entered or left between the
+# two periods, never why an answer changed.
+CAUSAL = {"en": (r"because", r"due to", r"caus(?:e|ed|es|ing)", r"le(?:d|ads?) to", r"drove", r"driv(?:en|es|ing)",
+                 r"thanks to", r"as a result", r"owing to", r"result(?:ed|s)? in", r"explains?"),
+          "it": (r"perch[ée]", r"poich[ée]", r"a causa d\w*", r"grazie a\w*", r"(?:ha|hanno) (?:portato|causato|fatto)",
+                 r"causat[oaie]", r"dovut[oaie] a\w*", r"per effetto d\w*", r"in seguito a\w*", r"spiega(?:no)?")}
+CAUSAL_WORD = re.compile(r"(?<!\w)(?:" + "|".join(p for ps in CAUSAL.values() for p in ps) + r")(?!\w)", re.I)
+# A finding: what the answers say, the record's label of the figure it names, the cited sources that entered or left.
+FINDING = ("observed", "trend", "explanation")
+TRENDS = (labels.CHANGED, labels.STABLE, labels.CANNOT_TELL, "provisional")
+# The words that order questions, assistants or competitors: refused on a bucket of PROVISIONAL_RUNS runs or fewer, where
+# one answer more or less reorders them. "First" and "last" of a time ("the first month") order nothing.
+RANKING = re.compile(r"(?<!\w)(?:weakest|strongest|best|worst|leads?|leading|trails?|trailing"
+                     r"|(?:first|last)(?!\s+(?:time|month|week|quarter|year|period|report|run|edition)s?\b)"
+                     r"|più (?:debol|fort)[ei]|(?:miglior|peggior)[ei]|in testa|in coda|insegu\w*|primo posto"
+                     r"|(?:è|sono|risulta|risultano|arriva|arrivano|il|lo|la|i|gli|le|l')\s*prim[oaie]"
+                     r"(?!\s+(?:volt|mes|settiman|trimestr|ann|period|report|run|edizion)\w*)"
+                     r"|ultim[oaie](?!\s+(?:volt|mes|settiman|trimestr|ann|period|report|run|edizion)\w*))(?!\w)", re.I)
+QUOTES = re.compile(r"«[^»]*»|“[^”]*”|\"[^\"]*\"")
 SWEEPING = re.compile(r"\b(nessun[aoe]?|assent[ei]|tutt[ei]|mai|sempre|absent|none|never|always|no (?:answer|assistant)s?"
                       r"|rest\w+ fuori|fuori dalle risposte|left out|missing from"
                       r"|every (?:answer|assistant)|all (?:the |\d+ )?(?:answers|assistants))\b", re.I)
@@ -639,7 +658,7 @@ def _comparisons(study, period):
     questions those cells are of all the two buckets hold, why nothing is compared when no cell is common, and the points
     of the chart."""
     record, out = period.get("record") or {}, []
-    for proj, _ in measured(study, period):
+    for proj, dims in measured(study, period):
         rec = record.get(proj["key"])
         if not rec or not rec["before"]["cells"]:
             continue
@@ -652,6 +671,9 @@ def _comparisons(study, period):
                     "before": {k: v for k, v in rec["before"].items() if k != "cells"},
                     "figures": (rec.get("figures") or {}).get("project") or {},
                     "headlines": ((rec.get("headlines") or {}).get("project")) or {},
+                    # Each topic's headlines, by the name its rows carry: a block slide's trend is one of their labels.
+                    "dimensions": {d["name"]: found for d in dims
+                                   if (found := ((rec.get("headlines") or {}).get("dimensions") or {}).get(d["key"]))},
                     "models": (len({c["model"] for c in common}), len({c["model"] for c in cells})),
                     "questions": (len({c["question"] for c in common}), len({c["question"] for c in cells})),
                     "none": None if common else "criteria" if shared else "models",
@@ -753,12 +775,18 @@ def build_model(folder, study, period, doc=None):
         rounds = [o["rounds"] or (run.get("plan") or {}).get("rounds") or settings.get("rounds") or 1
                   for o, (run, _) in zip(answered, runs)] or [settings.get("rounds") or 1]
         models += asked
-        method.append({"name": name, "questions": sum(len(d["questions"]) for d in dims),
+        pooled = len(_pooled_ids(period, key))
+        method.append({"key": key, "name": name, "questions": sum(len(d["questions"]) for d in dims),
                        "assistants": [_assistant(m, names) for m in asked],
                        "answers": sum(counted[q["key"]] for d in dims for q in d["questions"]),
-                       "runs": len(_pooled_ids(period, key)), "rounds": [min(rounds), max(rounds)],
+                       "runs": pooled, "rounds": [min(rounds), max(rounds)],
+                       # A bucket of a few runs orders nothing: one answer more or less reorders its questions, assistants
+                       # and competitors. A snapshot has no bucket.
+                       "provisional": bool(period.get("bucket")) and pooled <= labels.PROVISIONAL_RUNS,
                        # A snapshot runs once: Sentl's own setting for it is no schedule the reader can count on.
                        "schedule": "none" if study.get("kind") == "snapshot" else settings.get("schedule")})
+    provisional = [r["name"] for r in method if r["provisional"]]
+    _in_study_order(blocks, provisional, [f["label"] for f in study.get("foils") or []])
     blocks["facts"]["rows"] = _by_fact(blocks["facts"]["questions"], doc.get("same_audience"))
     if doc.get("same_audience"):
         _tag_shared_rows(blocks)
@@ -794,6 +822,10 @@ def build_model(folder, study, period, doc=None):
             "fidelity": narrative.get("score_axis") == "fidelity",
             # The slide of what changed reads the period's record; the actions of the deck before, that deck.
             "changed": _comparisons(study, period), "earlier": _earlier_actions(folder, period["date"]),
+            # The projects whose bucket holds PROVISIONAL_RUNS runs or fewer, by the name the slides give them.
+            "provisional": provisional, "keys": {r["name"]: r["key"] for r in method},
+            # The domains cited in this period and not in the one before, or the reverse: all an explanation may name.
+            "cited": period.get("cited") or {"new": [], "lost": []},
             "aliases": (study.get("subject") or {}).get("aliases") or [],
             # The namesakes the period told apart, as it recorded them.
             "namesakes": period.get("namesakes") or [],
@@ -802,6 +834,15 @@ def build_model(folder, study, period, doc=None):
             "totals": {"questions": sum(r["questions"] for r in method), "assistants": len(assistants),
                        "answers": sum(r["answers"] for r in method),
                        "by_block": {b: by_block[b] for b in ("reach", "description")}}}
+
+
+def _in_study_order(blocks, provisional, monitored):
+    """The competitors a row of a provisional project draws beside it, in the study's order: sorted by their answers, they
+    read as a ranking one answer reorders."""
+    for block in blocks.values():
+        for row in block["rows"] + block["questions"]:
+            if row["project"] in provisional and row.get("rivals") is not None:
+                row["foils"] = [(label, row["rivals"][label]) for label in monitored if row["rivals"].get(label)][:3]
 
 
 def _tag_shared_rows(blocks):
@@ -819,6 +860,40 @@ def _tag_shared_rows(blocks):
 
 def present(m):
     return [b for b in BLOCKS if m["blocks"][b]["rows"]]
+
+
+def drawn_changes(m):
+    """The comparisons the deck draws a slide of what changed for: those whose two buckets share a cell. The others are
+    told in one sentence on the opening."""
+    return [c for c in m.get("changed") or [] if not c.get("none")]
+
+
+def _finding(texts):
+    """A finding's three fields: `observed`, `trend` and `explanation`. A text written before M52 holds `read`, which is its
+    observed, and no trend: its trend is None."""
+    texts = texts if isinstance(texts, dict) else {}
+    if not any(f in texts for f in FINDING):
+        return {"observed": texts.get("read") or "", "trend": None, "explanation": ""}
+    trend = texts.get("trend")
+    return {"observed": texts.get("observed") or "", "trend": "" if trend is None else trend,
+            "explanation": texts.get("explanation") or ""}
+
+
+def _read(texts):
+    """The paragraph a finding prints under its title: what the answers say, then the sources that entered or left. The
+    trend is not printed: the table of what changed prints each figure's label."""
+    found = _finding(texts)
+    return " ".join(x.strip() for x in (found["observed"], found["explanation"]) if str(x).strip())
+
+
+def _migrated(texts):
+    """A finding of the shape before M52 in the three fields, where its read stood: the read becomes its observed."""
+    if not isinstance(texts, dict) or any(f in texts for f in FINDING) or "read" not in texts:
+        return texts
+    out = {}
+    for k, v in texts.items():
+        out.update({"observed": v, "trend": "", "explanation": ""} if k == "read" else {k: v})
+    return out
 
 
 # --- what the writer fills --------------------------------------------------
@@ -858,16 +933,20 @@ def _earlier_fields(earlier):
 
 
 def _comparison_fields(doc, m):
-    """`doc` with what the comparisons of `m` ask the writer for and it lacks: `changed` per project, `earlier` for the
-    deck before. The title and read an earlier version asked under `earlier` move to the first project's slide."""
+    """`doc` with what the comparisons of `m` ask the writer for and it lacks: `changed` per project the deck draws a
+    slide of what changed for, `earlier` for the deck before. The title and read an earlier version asked under `earlier`
+    move to the first project's slide; a project whose buckets share no cell has no slide, so its texts go."""
     out = dict(doc)
     earlier = dict(out.get("earlier") or {})
     moved = {k: earlier.pop(k) for k in ("title", "read") if k in earlier}
-    changed = {k: dict(v) for k, v in (out.get("changed") or {}).items()}
-    for n, c in enumerate(m.get("changed") or []):
+    undrawn = {c["key"] for c in m.get("changed") or []} - {c["key"] for c in drawn_changes(m)}
+    changed = {k: dict(v) if isinstance(v, dict) else v for k, v in (out.get("changed") or {}).items() if k not in undrawn}
+    for n, c in enumerate(drawn_changes(m)):
         held = changed.setdefault(c["key"], {})
-        for field in ("title", "read"):
-            held.setdefault(field, moved.get(field) if n == 0 and moved.get(field) else TODO)
+        if isinstance(held, dict) and not any(f in held for f in (*FINDING, "read")):
+            held.setdefault("title", moved.get("title") if n == 0 and moved.get("title") else TODO)
+            held.update(observed=moved.get("read") if n == 0 and moved.get("read") else TODO, trend=TODO, explanation="")
+    out.pop("changed", None)
     if changed:
         out["changed"] = changed
     out.pop("earlier", None)
@@ -878,8 +957,20 @@ def _comparison_fields(doc, m):
     return out
 
 
+def migrated(doc):
+    """A deck's text with each finding written before M52 in the three fields: the slides of what changed and of each
+    block."""
+    out = dict(doc)
+    if isinstance(out.get("changed"), dict):
+        out["changed"] = {k: _migrated(v) for k, v in out["changed"].items()}
+    if isinstance(out.get("blocks"), dict):
+        out["blocks"] = {k: [_migrated(s) for s in v] if isinstance(v, list) else v for k, v in out["blocks"].items()}
+    return out
+
+
 def _skeleton(date, m):
-    slide = {"title": TODO, "read": TODO, "rows": "dimensions", "dimensions": [], "questions": [], "excerpts": [], "action": None}
+    slide = {"title": TODO, "observed": TODO, "trend": "", "explanation": "", "rows": "dimensions", "dimensions": [],
+             "questions": [], "excerpts": [], "action": None}
     shown = present(m)
     compared = _comparison_fields({}, m)
     return {"schema": SCHEMA, "date": date, "same_audience": False, "by_market": False, "moved": {}, **compared,
@@ -911,29 +1002,36 @@ def _plan(m, study, date, lang):
     out = [f"# Figures of the deck of {date}", "",
            "What the deck draws. The text may cite these figures as they stand here, and the figures of the sections "
            "that follow. Each question shows its block and its key. Favourable is a score of 4 or 5, neutral 3, unfavourable "
-           "1 or 2: the deck says favourable, neutral and unfavourable, never the score.", "", "## Blocks", ""]
+           "1 or 2: the deck says favourable, neutral and unfavourable, never the score.", ""]
+    out += _provisional_plan(m)
+    out += ["## Blocks", ""]
+    provisional = set(m.get("provisional") or ())
     for key in present(m):
         block = m["blocks"][key]
         shown = "; ".join((f"{_figure_label(f)}: " if _figure_label(f) else "") + of(f["a"], f["b"]) for f in block["figures"])
         out += [f"### {key}: {shown}", ""]
         if key == "reach":
-            if len(block["rows"]) > 1 and m["monitored"] and not any(f.get("market") for f in block["figures"]):
+            ranked = not any(r["project"] in provisional for r in block["rows"])
+            if ranked and len(block["rows"]) > 1 and m["monitored"] and not any(f.get("market") for f in block["figures"]):
                 out += ["Each topic below has its own position. When the topics are different markets (cities, regions, "
                         "customer segments), set `by_market` to true: the card then draws one position per topic, since a "
                         "position over all of them adds a market where the subject leads to one where it is absent.", ""]
             for f in block["figures"]:
                 if f["rivals"]:
                     where = f" ({_figure_label(f)})" if _figure_label(f) else ""
+                    rivals = (f["rivals"] if ranked else
+                              [(label, dict(f["rivals"]).get(label, 0)) for label in m["monitored"]])
                     out.append(f"Compared on the same answers{where}: {m['subject']} {of(f['a'], f['b'])}, "
-                               + ", ".join(f"{label} {of(n, f['b'])}" for label, n in f["rivals"])
-                               + f". Position: {of(f['rank'], f['names'])} names monitored.")
+                               + ", ".join(f"{label} {of(n, f['b'])}" for label, n in rivals)
+                               + (f". Position: {of(f['rank'], f['names'])} names monitored." if ranked else "."))
             out.append("")
         for row in block["rows"]:
             a, b = _measure(key, row)
             line = f"- {row['project']} / {row['label']}: {of(a, b)}"
             if key == "reach" and row["foils"]:
                 line += "; competitors named: " + ", ".join(f"{label} {of(n, row['given'])}" for label, n in row["foils"])
-                line += f"; position {of(_rank(row['named'], row['rivals']), len(m['monitored']) + 1)}"
+                if row["project"] not in provisional:
+                    line += f"; position {of(_rank(row['named'], row['rivals']), len(m['monitored']) + 1)}"
             if key == "reach" and row.get("former"):
                 pages = ", ".join(f"{page} ({n})" for page, n in row["former_pages"]) or "none"
                 line += f"; only by a former name ({', '.join(m['former'])}): {of(row['former'], row['given'])}; pages they cite: {pages}"
@@ -1003,32 +1101,52 @@ def _plan(m, study, date, lang):
     return out
 
 
+def _provisional_plan(m):
+    """The figures file's note on the projects whose bucket holds PROVISIONAL_RUNS runs or fewer."""
+    runs = {r["name"]: r["runs"] for r in m.get("method") or [] if r.get("provisional")}
+    if not runs:
+        return []
+    listed = ", ".join(f"{name} ({n} run{'s' * (n != 1)})" for name, n in runs.items())
+    return ["## Provisional", "",
+            f"The bucket is provisional, {labels.PROVISIONAL_RUNS} runs or fewer, for: {listed}. One answer more or less reorders their "
+            "questions, assistants and competitors, so the deck gives no position and lists the competitors in the "
+            "study's order, and check refuses a word that ranks them (best, worst, strongest, weakest, first, last, leads, "
+            "trails). Give each figure in the order of the questions.", ""]
+
+
 def _comparison_plan(m, of):
-    """The figures of the slides of what changed, project by project, as `record` holds them."""
+    """The figures of the slides of what changed, project by project, as `record` holds them, and the sites cited in one
+    period and not the other, which an explanation may name."""
     if not m.get("changed"):
         return []
     out = ["## Compared with the bucket before", "",
-           "One slide per project below: a chart of the mean rating of each maker's answers over the buckets in history, "
-           "and a table of both buckets' figures on the answers they share (the same model, question and rating criteria), "
-           "each question and assistant weighing the same, with their difference and its label. A row is labelled changed "
-           "when the 95% interval of the difference lies beyond the study's margin, stable when it lies within it, cannot "
-           f"tell otherwise, and provisional when a bucket holds {labels.PROVISIONAL_RUNS} runs or fewer. Fill "
-           "`changed.<project key>`: `title` and `read` say what the chart and the table show. Say that a figure rose, fell, "
-           "improved or worsened only when a row of the project is labelled changed: check refuses those words otherwise. "
-           "Never say why a figure moved. Counts of either bucket may be cited as listed here, an assistant's included "
-           "(\"Acme Chat: 49 of 49, against 17 of 25 in October\").", ""]
+           "One slide per project below whose two buckets share answers: a chart of the mean rating of each maker's answers "
+           "over the buckets in history, and a table of both buckets' figures on the answers they share (the same model, "
+           "question and rating criteria), each question and assistant weighing the same, with their difference and its "
+           "label. A row is labelled changed when the 95% interval of the difference lies beyond the study's margin, stable "
+           "when it lies within it, cannot tell otherwise, and provisional when a bucket holds "
+           f"{labels.PROVISIONAL_RUNS} runs or fewer. Fill `changed.<project key>`: `title`; `observed`, what the chart "
+           "and the table show; `trend`, the label of the figure `observed` names, as written here (changed, stable, "
+           "cannot tell, provisional), or empty; `explanation`, empty or which of the sites listed under the project "
+           "entered or left the sources. A word saying a figure rose, fell, improved or worsened passes only with the "
+           "trend changed. Counts of either bucket may be cited as listed here, an assistant's included (\"Acme Chat: 49 "
+           "of 49, against 17 of 25 in October\"). A block slide fills the same three fields; its trend is a label of the "
+           "topics it draws, under `dimensions`, or empty.", ""]
     for c in m["changed"]:
         then, now = _bucket_words(c["before"], "en"), _bucket_words(c["bucket"], "en")
         out += [f"### {c['key']} ({c['name']}): {now} against {then}", "",
                 f"- shared: {of(*c['models'])} assistants, {of(*c['questions'])} questions"]
         if c["none"]:
-            out.append(f"- nothing is compared: {'the assistants are different models' if c['none'] == 'models' else 'no question was asked and rated the same way'} in both")
+            out += [f"- nothing is compared: {'the assistants are different models' if c['none'] == 'models' else 'no question was asked and rated the same way'} in both. The deck draws no slide of what changed for it, and the opening says so.", ""]
+            continue
         for metric in METRICS:
             f = _row_figure(c, metric)
             if f:
                 a, b, diff = _shown_pair(metric, f, "en")
                 out.append(f"- {metric}: {a} in {then}, {b} in {now}, difference {diff}; "
                            + _label_words(c["headlines"].get(metric), DECK["en"]))
+        for name, found in (c.get("dimensions") or {}).items():
+            out.append(f"- topic {name}: " + "; ".join(f"{metric} {_label_of(h)}" for metric, h in found.items() if h))
         for model, sides in c["assistants"].items():
             parts = [f"{_model_name(model, m['names'])}:"]
             for side, when in (("before", then), ("bucket", now)):
@@ -1038,6 +1156,10 @@ def _comparison_plan(m, of):
                                  f"{of(n['favourable'], n['judged'])}"
                                  + (f", today's figure {of(n['current'], n['stating'])}" if n.get("stating") else "") + ";")
             out.append("- " + " ".join(parts).rstrip(";"))
+        for kind, said in (("new", "entered the sources (cited by 2 answers or more now, none before)"),
+                           ("lost", "left the sources (cited by 2 answers or more before, none now)")):
+            sites = sorted({d["domain"] for d in (m.get("cited") or {}).get(kind) or [] if d.get("project") == c["key"]})
+            out.append(f"- sites that {said}: {', '.join(sites) or 'none'}")
         out.append("")
     return out
 
@@ -1111,8 +1233,8 @@ def write(root, date=None):
     if doc is None:
         path.parent.mkdir(exist_ok=True)
         write_json(path, _skeleton(date, m))
-    elif _comparison_fields(doc, m) != doc:
-        write_json(path, _comparison_fields(doc, m))
+    elif _comparison_fields(migrated(doc), m) != doc:
+        write_json(path, _comparison_fields(migrated(doc), m))
     figures = _figures_file(folder, study, date, m, lang)
     blocks = ", ".join(f"{b} ({len(m['blocks'][b]['questions' if b == 'facts' else 'placed'])} questions)" for b in present(m))
     notes = folder.path("history", "deck", f"{date}.notes.md")
@@ -1149,7 +1271,7 @@ def _texts(doc):
     for key, texts in (doc.get("changed") or {}).items():
         texts = texts if isinstance(texts, dict) else {}
         yield f"changed {key} title", "title", texts.get("title") or ""
-        yield f"changed {key} read", "read", texts.get("read") or ""
+        yield f"changed {key} read", "read", _read(texts)
     earlier = doc.get("earlier") or {}
     if "actions_title" in earlier:
         yield "earlier actions_title", "title", earlier["actions_title"] or ""
@@ -1158,7 +1280,7 @@ def _texts(doc):
     for key, slides in (doc.get("blocks") or {}).items():
         for slide in slides:
             yield f"{key} title", "title", slide.get("title") or ""
-            yield f"{key} read", "read", slide.get("read") or ""
+            yield f"{key} read", "read", _read(slide)
     sources = doc.get("sources") or {}
     yield "sources title", "title", sources.get("title") or ""
     yield "sources read", "read", sources.get("read") or ""
@@ -1200,17 +1322,22 @@ def _opening(doc, m):
 
 
 def _comparison(doc, m):
-    """The slides of what changed and of the earlier actions: a title and a read for each project the record compares, a
-    figure for each action of the deck before, and no cause."""
+    """The slides of what changed and of the earlier actions: a title and an observed for each project the deck draws a
+    slide of what changed for, a figure for each action of the deck before, and no cause."""
     problems = []
     changed = doc.get("changed") or {}
-    keys = [c["key"] for c in m.get("changed") or []]
+    keys = [c["key"] for c in drawn_changes(m)]
+    unshared = {c["key"] for c in m.get("changed") or []} - set(keys)
     for key in keys:
         texts = changed.get(key) if isinstance(changed.get(key), dict) else {}
-        if not ((texts.get("title") or "").strip() and (texts.get("read") or "").strip()):
-            problems.append(f"changed {key} title and read are missing: they say what the chart and the table of {key} show")
+        if not ((texts.get("title") or "").strip() and _finding(texts)["observed"].strip()):
+            problems.append(f"changed {key} title and observed are missing: they say what the chart and the table of {key} "
+                            "show")
+    problems += [f"changed {key} is filled and the two periods of {key} share no answer asked and rated the same way: the "
+                 "deck draws no slide of what changed for it, and the opening says so; remove it"
+                 for key in changed if key in unshared]
     problems += [f"changed {key} is filled and the period compares no bucket before for it: remove it"
-                 for key in changed if key not in keys]
+                 for key in changed if key not in keys and key not in unshared]
     earlier, before = doc.get("earlier"), m.get("earlier")
     if earlier and ("title" in earlier or "read" in earlier):
         problems.append("earlier title and read are now `changed.<project key>`, one per project: run deck again, which "
@@ -1227,21 +1354,128 @@ def _comparison(doc, m):
         if len(now) != len(before["actions"]):
             problems.append(f"{len(before['actions'])} earlier action(s) and {len(now)} figures in earlier now: give one for each")
         problems += [f"earlier action {n} now carries no figure" for n, text in enumerate(now, 1) if not re.search(r"\d", text)]
-    labelled = {c["key"]: [m for m, h in (c.get("headlines") or {}).items() if h and h["label"] == labels.CHANGED]
-                for c in m.get("changed") or []}
-    for key in keys:
-        texts = changed.get(key) if isinstance(changed.get(key), dict) else {}
-        if labelled.get(key):
-            continue
-        for field in ("title", "read"):
-            problems += [f"changed {key} {field} says a figure moved ({found.group(0)}) and no row of {key} is labelled "
-                         "changed: give both figures with no direction" for found in TREND_WORD.finditer(texts.get(field) or "")]
-    told = [(f"changed {k} {f}", (v or {}).get(f) or "") for k, v in changed.items() if isinstance(v, dict)
-            for f in ("title", "read")]
+    told = [(f"changed {k} {f}", text) for k, v in changed.items() if isinstance(v, dict)
+            for f, text in (("title", v.get("title") or ""), ("read", _finding(v)["observed"]))]
     told += [("earlier actions_title", (earlier or {}).get("actions_title") or "")]
     told += [("earlier now", t) for t in (earlier or {}).get("now") or []]
     return problems + [f"{field} gives a cause ({found.group(0)}): the deck shows the figures of two periods, and does not "
                        "know why they moved" for field, text in told for found in CAUSED.finditer(text)]
+
+
+def _label_of(h):
+    """The label a headline of `record` carries, as a finding's trend copies it."""
+    return "provisional" if h.get("provisional") else h.get("label")
+
+
+NUMBER = re.compile(r"\d+(?:[.,]\d+)?\s?%?")
+
+
+def _number(text):
+    return text.replace(",", ".").replace(" ", "")
+
+
+def _named_labels(text, c):
+    """The labels of the figures of comparison `c` that `text` gives, found by the values its table shows; the labels of
+    all its figures when the text gives none of them."""
+    given = {_number(n) for n in NUMBER.findall(text or "")}
+    held = {metric: h for metric, h in (c.get("headlines") or {}).items() if h}
+    named = {_label_of(h) for metric, h in held.items() if {_number(v) for v in _shown_pair(metric, h, "en")[:2]} & given}
+    return named or {_label_of(h) for h in held.values()}
+
+
+def _findings_of(doc, m):
+    """(where, texts, the labels its trend may copy, the keys of its projects) of each finding of the deck: the slide of
+    what changed of each project the deck draws one for, and each slide of each block, whose trend copies a label of the
+    topics it draws. A finding written before M52 (`read`, no trend) may say a figure moved where any figure it may name
+    is labelled changed, as M49 allowed."""
+    out, changed = [], doc.get("changed") or {}
+    for c in drawn_changes(m):
+        texts = changed.get(c["key"])
+        if isinstance(texts, dict):
+            found = _finding(texts)
+            allowed = (_named_labels(found["observed"], c) if found["trend"] is not None
+                       else {_label_of(h) for h in (c.get("headlines") or {}).values() if h})
+            out.append((f"changed {c['key']}", texts, allowed, [c["key"]]))
+    by_name = {c["name"]: c for c in m.get("changed") or []}
+    for key, slides in (doc.get("blocks") or {}).items():
+        if key not in (m.get("blocks") or {}) or not isinstance(slides, list):
+            continue
+        for n, slide in enumerate(s for s in slides if isinstance(s, dict)):
+            rows = rows_of(key, m["blocks"][key], slide)
+            allowed = {_label_of(h) for r in rows for d in _dimensions(r)
+                       for h in ((by_name.get(r["project"]) or {}).get("dimensions") or {}).get(d, {}).values() if h}
+            out.append((f"{key} slide {n + 1}", slide, allowed, [(m.get("keys") or {}).get(r["project"]) for r in rows]))
+    return out
+
+
+def _same_site(a, b):
+    return a == b or a.endswith("." + b) or b.endswith("." + a)
+
+
+def _finding_problems(doc, m):
+    """Each finding's three fields: a trend that is the record's label of the figure the finding names, or none; a word
+    saying a figure moved only where that label is changed; an explanation naming only cited sources that entered or
+    left between the two periods, and no cause."""
+    problems, cited = [], m.get("cited") or {}
+    for where, texts, allowed, keys in _findings_of(doc, m):
+        found = _finding(texts)
+        trend, part = found["trend"], "observed" if found["trend"] is not None else "read"
+        if trend not in (None, "", *TRENDS):
+            problems.append(f"{where} trend is {trend!r}: copy the label the figures file gives the figure it names "
+                            f"({', '.join(TRENDS)}), or leave it empty")
+        elif trend and trend not in allowed:
+            problems.append(f"{where} trend is {trend!r} and the record labels the figure it names "
+                            f"{' or '.join(sorted(x for x in allowed if x)) or 'nothing'}: copy that label, or leave it empty")
+        if not (trend == labels.CHANGED if trend is not None else labels.CHANGED in allowed):
+            for field, text in (("title", texts.get("title") or ""), (part, found["observed"]),
+                                ("explanation", found["explanation"])):
+                problems += [f"{where} {field} says a figure moved ({w.group(0)}) and its trend is not changed: give both "
+                             "figures with no direction" for w in TREND_WORD.finditer(text)]
+        explanation = found["explanation"].strip()
+        if not explanation:
+            continue
+        problems += [f"{where} explanation gives a cause ({w.group(0)}): it says only which cited sources entered or left "
+                     "between the two periods" for w in CAUSAL_WORD.finditer(explanation)]
+        sites = sorted({d["domain"] for kind in ("new", "lost") for d in cited.get(kind) or [] if d.get("project") in keys})
+        named = [d.group(1).lower() for d in DOMAIN.finditer(explanation)]
+        if not named:
+            problems.append(f"{where} explanation names no site: it says which cited sources entered or left, or stays empty")
+        problems += [f"{where} explanation names {d}, which no answer cites in one period and two or more cite in the other "
+                     f"({', '.join(sites) or 'none'}): name only the sites that entered or left"
+                     for d in named if not any(_same_site(d, x) for x in sites)]
+    return problems
+
+
+def _ranked(doc, m):
+    """On a bucket of PROVISIONAL_RUNS runs or fewer, the words that order its project's questions, assistants and
+    competitors, outside a quotation: one answer more or less reorders them."""
+    provisional, blocks = set(m.get("provisional") or []), m.get("blocks") or {}
+    if not provisional:
+        return []
+
+    def touches(rows):
+        return any(r["project"] in provisional for r in rows)
+    found, texts = doc.get("found") or {}, []
+    if any(touches(blocks[k]["rows"]) for k in present(m)):
+        texts.append(("found title", found.get("title") or ""))
+    texts += [(f"found answer {k}", a or "") for k, a in (found.get("answers") or {}).items()
+              if k in blocks and touches(blocks[k]["rows"])]
+    names = {c["key"]: c["name"] for c in m.get("changed") or []}
+    texts += [(f"changed {k} {f}", text) for k, v in (doc.get("changed") or {}).items()
+              if isinstance(v, dict) and names.get(k) in provisional
+              for f, text in (("title", v.get("title") or ""), ("read", _read(v)))]
+    for key, slides in (doc.get("blocks") or {}).items():
+        for slide in (slides if key in blocks and isinstance(slides, list) else []):
+            if isinstance(slide, dict) and touches(rows_of(key, blocks[key], slide)):
+                texts += [(f"{key} title", slide.get("title") or ""), (f"{key} read", _read(slide))]
+    return rank_words(texts)
+
+
+def rank_words(texts):
+    """What check says of each word of (field, text) that ranks, outside a quotation, on a provisional bucket."""
+    return [f"{field} ranks ({w.group(0)}) from a bucket of {labels.PROVISIONAL_RUNS} runs or fewer, where one answer more "
+            "or less reorders the questions, assistants and competitors: give their figures in the order of the questions"
+            for field, text in texts for found_in in (RANKING, RANKED) for w in found_in.finditer(QUOTES.sub(" ", text))]
 
 
 def _structure(doc, m):
@@ -1368,9 +1602,10 @@ def _undrawn(doc, m):
             seen = _drawn(key, m["blocks"][key], slide, _ranks(doc, key, slide))
             problems += [f"{key} {field} cites {c.group(0)}, which its chart does not draw: draw the question with "
                          "`questions`, draw fewer dimensions, or leave the figure out"
-                         for field in ("title", "read") for c in COUNT.finditer(slide.get(field) or "")
+                         for field, text in (("title", slide.get("title") or ""), ("read", _read(slide)))
+                         for c in COUNT.finditer(text)
                          if (pair := (int(c.group(1)), int(c.group(4)))) not in seen
-                         and pair not in _tied_to_sites(slide.get(field) or "", m)]
+                         and pair not in _tied_to_sites(text, m)]
     return problems
 
 
@@ -1536,7 +1771,7 @@ def _amounts(doc, study):
                         for a in sorted(digits(text) - shown))
 
     for slide in slides:
-        judge("a slide's title or read", f'{slide.get("title") or ""} {slide.get("read") or ""}', slide.get("excerpts") or [])
+        judge("a slide's title or read", f'{slide.get("title") or ""} {_read(slide)}', slide.get("excerpts") or [])
     for n, a in enumerate(doc.get("actions") or [], 1):
         judge(f"action {n}", a.get("why") or "", [e for s in slides if s.get("action") == n for e in s.get("excerpts") or []])
     return problems
@@ -1617,10 +1852,13 @@ def _weak_sites(doc, m):
 
 def _worst_shown(doc, m):
     """A reader told of unfavourable answers looks for the question that has the most: its own row, and on that slide
-    one of its unfavourable answers. Left inside its topic, it reads as a topic with nothing to say."""
+    one of its unfavourable answers. Left inside its topic, it reads as a topic with nothing to say. From a provisional
+    bucket no question is the worst: one answer more or less makes another one."""
     if "description" not in m["blocks"] or m.get("fidelity"):
         return []
     block = m["blocks"]["description"]
+    if m.get("provisional") and any(r.get("project") in m["provisional"] for r in block.get("rows") or []):
+        return []
     low = [q for q in block["questions"] if q["bands"]["1-2"] and not _thin("description", q)]
     if not low:
         return []
@@ -1968,8 +2206,8 @@ def _one_answer_apart(doc, m):
     names = {subject: [subject, *(m.get("aliases") or [])], **{n: [n] for n in m.get("monitored") or [] if n != subject}}
     texts = [(field, None, text) for field, limit, text in _texts(doc) if limit not in ("who", "question", "ask")
              and not field.startswith("reach ")]
-    texts += [(f"reach {part}", slide, slide.get(part) or "") for slide in (doc.get("blocks") or {}).get("reach") or []
-              for part in ("title", "read")]
+    texts += [(f"reach {part}", slide, text) for slide in (doc.get("blocks") or {}).get("reach") or []
+              for part, text in (("title", slide.get("title") or ""), ("read", _read(slide)))]
     problems = []
     for field, slide, text in texts:
         for part in re.split(r"(?<=[.!?;])\s+|;\s*", text):
@@ -2127,8 +2365,8 @@ def _beside_figure(doc, m):
         block = m["blocks"][key]
         for slide in (doc.get("blocks") or {}).get(key) or []:
             drawn = _drawn_pairs(key, rows_of(key, block, slide))
-            for field in ("title", "read"):
-                problems += held(f"{key} {field}", slide.get(field) or "", drawn)
+            for field, text in (("title", slide.get("title") or ""), ("read", _read(slide))):
+                problems += held(f"{key} {field}", text, drawn)
         drawn = set()
         for f in block.get("figures") or []:
             if f["b"]:
@@ -2352,7 +2590,8 @@ def problems_of(folder, study, period, doc, layout=True):
     m = build_model(folder, study, period, doc)
     allowed = _allowed_figures(m, period)
     structure = _structure(doc, m)
-    problems = structure + _comparison(doc, m) + _competitor_sites(doc, study) + _undrawn(doc, m) + _compared(doc, m) + _listed_already(doc, m)
+    problems = structure + _comparison(doc, m) + _finding_problems(doc, m) + _ranked(doc, m)
+    problems += _competitor_sites(doc, study) + _undrawn(doc, m) + _compared(doc, m) + _listed_already(doc, m)
     problems += _why_drawn(doc, m) + _named_sites(doc, study, folder, period) + _voices(doc, m) + _too_few(doc, m)
     problems += _read_on_its_slide(doc, study, folder, period, m) + _own_action(doc, study, folder, period) + _same_rows(doc, m)
     problems += _weak_sites(doc, m) + _worst_shown(doc, m) + _same_examples(doc, m) + _doubts(doc, m) + _amounts(doc, study)
@@ -2707,12 +2946,26 @@ def _opening_slide(doc, m, t, lang, list_slides):
         lines.append(t["reading_scores"].format(bands=t["bands_line_fidelity" if m["fidelity"] else "bands_line"].format(subject=subject)))
     first, last = list_slides
     lines.append(t["reading_list"].format(n=first) if first == last else t["reading_list_many"].format(n=first, last=last))
+    lines += _uncompared(m, t, lang)
     origins = _origins_line(m, t, lang)
     lines = ([origins] if origins else []) + lines
     purpose = f'<p class="read"><b>{esc(t["purpose"])}:</b> {esc(m["purpose"])}</p>' if m["purpose"] else ""
     size = " three" if len(present(m)) > 2 else ""
     return (f'<h1>{esc(t["opening_title"])}</h1>{purpose}<div class="cards{size}">{cards}</div><div class="reading">'
             f'<h2>{esc(t["reading_title"])}</h2><ul>' + "".join(f"<li>{esc(x)}</li>" for x in lines) + "</ul></div>")
+
+
+def _uncompared(m, t, lang):
+    """The sentence of each project whose two buckets share no answer asked and rated the same way: the deck draws no slide
+    of what changed for it."""
+    several = len(m.get("method") or []) > 1
+    out = []
+    for c in m.get("changed") or []:
+        if c.get("none"):
+            said = fill(t["trend_none"][c["none"]], lang, then=_bucket_words(c["before"], lang),
+                        now=_bucket_words(c["bucket"], lang))
+            out.append(f"{c['name']}: {said}" if several else said)
+    return out
 
 
 def _only_assistant(key, m):
@@ -2765,12 +3018,33 @@ def _named_by(f, m, t):
     return label + shown + "." if shown else ""
 
 
+def _counted(f, m, t):
+    """The subject and the names monitored with the answers naming each, in the study's order: from a provisional bucket
+    an order by answers reads as a ranking that one answer reverses."""
+    rivals = dict(f["rivals"])
+    listed = " · ".join([f'<b class="me">{esc(m["subject"])} {f["a"]}</b>']
+                        + [f"{esc(name)} {rivals.get(name, 0)}" for name in m.get("monitored") or []])
+    label = f'<b>{esc(_figure_label(f))}.</b> ' if _figure_label(f) else ""
+    return f'{label}{esc(t["versus"].format(b=f["b"]))} {listed}.'
+
+
+def _provisional_figure(f, m):
+    """Whether a figure of the block of presence counts a project whose bucket is provisional."""
+    provisional = m.get("provisional") or ()
+    if not provisional or f.get("project"):
+        return f.get("project") in provisional
+    return any(r.get("project") in provisional for r in m["blocks"]["reach"].get("rows") or [])
+
+
 def _ranking(m, t):
     """The subject among the names monitored, on the first slide of presence: its rows count each topic, this strip the
-    whole block. On few answers a question it names the assistants that name the subject instead."""
+    whole block. On few answers a question it names the assistants that name the subject instead; from a provisional
+    bucket it gives each name's answers in the study's order, with no position."""
     figures, subject = m["blocks"]["reach"]["figures"], m["subject"]
     if m.get("few"):
         lines = [_named_by(f, m, t) for f in figures]
+    elif any(_provisional_figure(f, m) for f in figures):
+        lines = [_counted(f, m, t) if _provisional_figure(f, m) else _versus(f, subject, t) for f in figures if f["rivals"]]
     elif any(f.get("market") for f in figures) and figures[0]["names"] > 1:
         lines = [_markets(figures, subject, t)]
     else:
@@ -2883,7 +3157,7 @@ def _order(doc, m, t):
     The summary opens, what changed since the bucket before follows it, the suggested actions close what the reader reads
     through, the method and the questions follow as an appendix."""
     order = [("cover", None, None), ("opening", None, None), ("found", None, None)]
-    order += [("changed", c["key"], c) for c in m.get("changed") or []]
+    order += [("changed", c["key"], c) for c in drawn_changes(m)]
     for key in present(m):
         order += [(key, key, s) for s in (doc.get("blocks") or {}).get(key) or []]
     if _any_sources(m):
@@ -3332,7 +3606,7 @@ def _changed_slide(doc, c, m, t, lang):
                                        assistants=t["trend_assistants"][c["models"][counted] != 1],
                                        asked=t["trend_questions"][c["questions"][counted] != 1])
         side = _trend_table(c, m, t, lang)
-    return (f'{_kicker(kicker)}<h1>{esc(texts.get("title"))}</h1><p class="read">{esc(texts.get("read"))}</p>'
+    return (f'{_kicker(kicker)}<h1>{esc(texts.get("title"))}</h1><p class="read">{esc(_read(texts))}</p>'
             f'<div class="trend">{_trend(c, m["names"], t, lang)}<div class="trend-side">{side}'
             f'<p class="note">{esc(note)}</p></div></div>')
 
@@ -3385,7 +3659,7 @@ def _slide_html(kind, key, slide, doc, m, order, t, lang):
     excerpts = slide.get("excerpts") or []
     marks = (([_stated(e, m) for e in excerpts], t["stated"]) if key == "facts"
              else ([_rating(e, m, key) for e in excerpts], t["rated"]))
-    out = (f'{_kicker(_group(key, m, t))}<h1>{esc(slide.get("title"))}</h1><p class="read">{esc(slide.get("read"))}</p>'
+    out = (f'{_kicker(_group(key, m, t))}<h1>{esc(slide.get("title"))}</h1><p class="read">{esc(_read(slide))}</p>'
            + _rows(key, rows, t, lang, m, grouped, len(excerpts)) + (_ranking(m, t) if _ranks(doc, key, slide) else "")
            + _quotes(excerpts, t, m["names"], *marks, rows=[r["label"] for r in rows] if _numbered(rows) else ()))
     n = slide.get("action")
@@ -3463,9 +3737,9 @@ def _on_slide(kind, key, n, slide, doc):
     if kind in BLOCKS:
         action = slide.get("action")
         strip = f", or the what of action {action}" if isinstance(action, int) and 1 <= action <= len(doc.get("actions") or []) else ""
-        return f"the title, read or excerpts of {key} slide {n}{strip}"
+        return f"the title, observed, explanation or excerpts of {key} slide {n}{strip}"
     return {"cover": "the opening's who", "opening": "the opening's questions or examples, or the purpose in study.json",
-            "found": "the found title or answers, or the what of action 1", "changed": f"the changed title or read of {key}",
+            "found": "the found title or answers, or the what of action 1", "changed": f"the changed title, observed or explanation of {key}",
             "earlier": "the earlier actions_title or now", "actions": "the actions title, or the what and why of the actions",
             "sources": "the sources title or read", "method": "the method limits or ask"}.get(kind, "its texts")
 
@@ -3506,7 +3780,7 @@ def _least(doc):
 def _slide_texts(kind, key, n, slide, doc):
     """(field, text) of the writer's texts a slide prints, as `check` names them."""
     if kind in BLOCKS:
-        out = [(f"{key} title", slide.get("title") or ""), (f"{key} read", slide.get("read") or "")]
+        out = [(f"{key} title", slide.get("title") or ""), (f"{key} read", _read(slide))]
         out += [(f"excerpt {i} of {key} slide {n}", e.get("text") or "") for i, e in enumerate(slide.get("excerpts") or [], 1)]
         action = slide.get("action")
         if isinstance(action, int) and 1 <= action <= len(doc.get("actions") or []):
@@ -3523,7 +3797,7 @@ def _slide_texts(kind, key, n, slide, doc):
             (f"action {i} {f}", a.get(f) or "") for i, a in enumerate(doc.get("actions") or [], 1) for f in ("what", "why")]
     if kind == "changed":
         texts = (doc.get("changed") or {}).get(key) or {}
-        return [(f"changed {key} {f}", texts.get(f) or "") for f in ("title", "read")]
+        return [(f"changed {key} title", texts.get("title") or ""), (f"changed {key} read", _read(texts))]
     if kind == "earlier":
         earlier = doc.get("earlier") or {}
         return [("earlier actions_title", earlier.get("actions_title") or "")] + [
