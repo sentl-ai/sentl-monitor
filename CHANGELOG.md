@@ -25,8 +25,9 @@ Each headline of a period is labelled changed, stable or cannot tell, from the r
   are gone. `previous`, `design_changes`, `cited` (the domains cited new or lost) and `presence_sources` move to the top
   level and are set against the period before alone; `presence_sources` follows a presence headline labelled changed.
   `period` prints `Since the period of` in place of `Compared with the period of`.
-- The slide of what changed shows, for each row with a headline, the headline's own before, now and effect, the run values its
-  label is computed from, in place of the pooled figures of the record, which differ when runs answer a cell unequally. Its
+- The slide of what changed shows, for each row with a headline, the headline's own before and now, the run values its
+  label is computed from, in place of the pooled figures of the record, which differ when runs answer a cell unequally.
+  The difference on a row is that of the two figures shown, so 42% and 43% read "+1 point". Its
   basis sentence reads "The table compares only the answers asked and judged the same way in both months: 3 of 3
   questions, from 2 of 2 assistants". The cover and footer of a deck name its bucket ("December 2026", "week 2026-W49",
   "Q4 2026"), not the span from the first run to its end; a period file with no bucket keeps the span.

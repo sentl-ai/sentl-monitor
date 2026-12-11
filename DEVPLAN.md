@@ -1846,6 +1846,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - [x] Test: unit — each row of the slide of what changed shows the headline's own `before`, `now` and `effect`, the run-value figures its label is computed from, so a figure and its label never disagree; the pooled record figures stay in `record` for the chart's reader.
 - [x] Test: unit — the basis sentence reads "only the answers asked and judged the same way in both months: 3 of 3 questions, from 2 of 2 assistants", in both languages.
 - [x] Test: unit — the footer of a monthly deck names the bucket ("December 2026"), not the span from the first run to the bucket's end.
+- [x] Test: unit — the difference on a row is that of the two figures the row shows (42% and 43% read "+1 punto", never "+2 punti").
 
 **Done when:** every golden case gets the label its injected change implies, and no change is called in the weeks without one.
 

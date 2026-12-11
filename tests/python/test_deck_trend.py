@@ -320,6 +320,16 @@ class RunValueTableTest(unittest.TestCase):
         self.assertIn(">1.4<", row)
         self.assertIn('<td class="label"></td>', row)
 
+    def test_the_difference_is_that_of_the_two_figures_shown(self):
+        rec = unequal_record()
+        rec["headlines"]["project"]["favourable"] = {**headline("cannot tell"), "before": 0.416, "now": 0.434, "effect": 0.018}
+        c = {**COMPARED, "figures": rec["figures"]["project"], "headlines": rec["headlines"]["project"]}
+        html = deck._trend_table(c, {"subject": "Avenello", "fidelity": False}, deck.DECK["it"], "it")
+        row = [r for r in html.split("<tr>") if "42%" in r][0]
+        self.assertIn("43%", row)
+        self.assertIn("+1 punto", row)
+        self.assertNotIn("+2 punti", row)
+
     def test_check_accepts_the_figures_the_slide_shows(self):
         rec = unequal_record()
         decimals, percents, pairs = set(), set(), set()

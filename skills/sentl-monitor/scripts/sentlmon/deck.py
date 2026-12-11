@@ -1799,9 +1799,9 @@ def _record_allowed(rec, asked, decimals, percents, pairs):
     for metric, h in ((rec.get("headlines") or {}).get("project") or {}).items():
         a, b = _rounded(metric, h["before"]), _rounded(metric, h["now"])
         if metric == "mean":
-            decimals.update({a, b, round_half_up(abs(h["effect"]), 1)})
+            decimals.update({a, b, round_half_up(abs(b - a), 1)})
         else:
-            percents.update({a, b, int(fmt_percent(abs(h["effect"]))[:-1])})
+            percents.update({a, b, abs(b - a)})
     levels = [figures.get("project") or {}, *(figures.get("dimensions") or {}).values(), *(figures.get("questions") or {}).values()]
     for level in levels:
         for metric, f in level.items():
@@ -3126,16 +3126,9 @@ def _rounded(metric, value):
 
 
 def _shown_pair(metric, f, lang, t=None):
-    """(before, now, difference) of a figure as the slide writes them. A headline's own `effect` is the difference when it
-    has one, so a figure and its label never disagree; a pooled figure of `record` has the difference of the two values
-    shown, so the row adds up as the reader reads it."""
+    """(before, now, difference) of a figure as the slide writes them: the difference is that of the two values shown, so
+    the row adds up as the reader reads it."""
     a, b = _rounded(metric, f["before"]), _rounded(metric, f["now"])
-    if "effect" in f:
-        diff = round_half_up(f["effect"], 1) if metric == "mean" else int(fmt_percent(f["effect"])[:-1])
-        sign = "+" if diff > 0 else "\u2212" if diff < 0 else ""
-        if metric == "mean":
-            return fmt_decimal(a, lang), fmt_decimal(b, lang), sign + fmt_decimal(abs(diff), lang)
-        return f"{a}%", f"{b}%", sign + (t or DECK[lang])["points"][abs(diff) != 1].format(n=abs(diff))
     if metric == "mean":
         diff = round_half_up(b - a, 1)
         sign = "+" if diff > 0 else "\u2212" if diff < 0 else ""
