@@ -188,11 +188,11 @@ class HealthTest(StudyCase, unittest.TestCase):
         for said in ("4 completed runs", "run 9103", "stalled", "2026-W42"):
             self.assertIn(said, line)
 
-    def test_the_week_still_open_on_the_report_date_is_not_counted(self):
-        # 2026-W44 runs from 26 October to 1 November; its run is not due by the 28th.
+    def test_the_week_still_open_at_the_end_of_the_period_is_not_counted(self):
+        # 2026-W44 runs from 26 October to 1 November, so it is still open when October ends.
         self.thursdays(count=4)
-        self.build("2026-10-28")
-        self.assertEqual(self.period_file("2026-10-28")["health"]["brand"]["weeks_without_run"], ["2026-W42"])
+        self.build("2026-10-31")
+        self.assertEqual(self.period_file("2026-10-31")["health"]["brand"]["weeks_without_run"], ["2026-W42"])
 
     def test_weeks_are_not_checked_on_a_schedule_other_than_daily_or_weekly(self):
         self.thursdays()

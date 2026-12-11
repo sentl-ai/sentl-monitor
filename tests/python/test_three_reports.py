@@ -58,10 +58,17 @@ class ThreeReportsTest(StudyCase, unittest.TestCase):
                          [("2026-10-31", "final", None), ("2026-11-30", "final", "2026-10-31"),
                           ("2026-12-31", "final", "2026-11-30")])
 
-    def test_the_first_period_compares_the_two_halves_of_october(self):
-        halves = self.comparison("2026-10-31")["halves"]
-        self.assertEqual({h: (halves[h]["from"], halves[h]["to"]) for h in ("first", "second")},
-                         {"first": (OCT[0], OCT[1]), "second": (OCT[2], OCT[3])})
+    def test_each_period_is_its_calendar_month_and_records_the_month_before(self):
+        months = [("2026-10-31", "2026-10-01", "2026-11-01"), ("2026-11-30", "2026-11-01", "2026-12-01"),
+                  ("2026-12-31", "2026-12-01", "2027-01-01")]
+        for date, start, end in months:
+            self.assertEqual(self.period_file(date)["bucket"],
+                             {"size": "month", "start": f"{start}T00:00:00Z", "end": f"{end}T00:00:00Z"})
+        self.assertIsNone(self.comparison("2026-10-31")["previous"])
+        first = self.period_file("2026-10-31")["record"]["brand"]
+        self.assertEqual((first["before"]["cells"], first["figures"]), ([], None))
+        self.assertEqual([self.period_file(d)["record"]["brand"]["before"]["period"] for d in ("2026-11-30", "2026-12-31")],
+                         ["2026-10-31", "2026-11-30"])
 
     def test_the_second_period_states_the_price_move_and_the_reworded_question(self):
         c = self.comparison("2026-11-30")

@@ -72,11 +72,6 @@ def _version_max(period, key):
     return max((v for v in period["versions"].get(key, []) if v is not None), default=0)
 
 
-def _version_min(period, key):
-    """The version of a period's first run; 0 for a run older than every version."""
-    return min((v or 0 for v in period["versions"].get(key, [])), default=0)
-
-
 class _History:
     """The recorded versions of one project, read for what changed between two periods."""
 
@@ -137,11 +132,9 @@ def dimension_entries(comparison):
     return out
 
 
-def compare(study, current, prevs, versions, answers, owned, within=None):
+def compare(study, current, prevs, versions, answers, owned):
     """`prevs`: the earlier periods, latest first. `answers(period, key, q, m)` lists the
-    judged responses of a pair in a period, each with its run's start. `within`, when the two
-    halves of one period are compared: that whole `period`, whose design changes are those made
-    inside it rather than between the two halves."""
+    judged responses of a pair in a period, each with its run's start."""
     out = {"previous": None, "previous_period": None, "range_of": [], "dimensions": {}, "projects": {},
            "verdict_changes": [], "domains": {"new": [], "lost": []}, "design_changes": []}
     if not prevs:
@@ -163,7 +156,7 @@ def compare(study, current, prevs, versions, answers, owned, within=None):
         mine = out["dimensions"][key] = {}
         history = _History(versions.get(key, []))
         upto = _version_max(current, key)
-        since = _since(within["period"] if within else current, key, history)
+        since = _since(current, key, history)
         if pblock is None:
             for dkey in block["dimensions"]:
                 mine[dkey] = {"project": key, "status": "new"}
@@ -197,13 +190,10 @@ def compare(study, current, prevs, versions, answers, owned, within=None):
         measured = history.measured(upto)
         archived = {dkey for dkey, pdim in pblock["dimensions"].items()
                     if dkey not in block["dimensions"] and dkey not in measured and _asked(pdim)}
-        if within:
-            # Archived inside the period, before either half's latest version.
-            archived |= history.measured(_version_min(within["period"], key)) - measured - set(block["dimensions"])
         dims_design += [{"project": key, "change": "dimension_archived", "dimension": dkey,
                          "name": names.get(dkey, dkey)} for dkey in sorted(archived)]
         new_dims = {d["dimension"] for d in dims_design if d["change"] == "dimension_added"}
-        changes = history.changes(_version_min(within["period"], key) if within else _version_max(prev, key), upto)
+        changes = history.changes(_version_max(prev, key), upto)
         replaced = {c.get("replaces") for _, c in changes}
         for number, c in changes:
             kind, q = c["change"], c.get("question")
@@ -223,15 +213,7 @@ def compare(study, current, prevs, versions, answers, owned, within=None):
             if kind != "retired":
                 item["since"] = since(number)
             design.append(item)
-        if within:
-            # Inside one period: the models changes detect recorded, and, for runs older than every
-            # version, whose model lists are only who answered, the second half against the first.
-            added = {m for _, c in changes if c["change"] == "models" for m in c["added"]}
-            removed = {m for _, c in changes if c["change"] == "models" for m in c["removed"]}
-            if None in within["period"]["versions"].get(key, []):
-                added, removed = added | (now_models - prev_models), removed | (prev_models - now_models)
-        else:
-            added, removed = now_models - prev_models, prev_models - now_models
+        added, removed = now_models - prev_models, prev_models - now_models
         if added or removed:
             design.append({"project": key, "change": "models", "added": sorted(added), "removed": sorted(removed),
                            "basis": sorted(basis)})

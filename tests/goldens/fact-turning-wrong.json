@@ -2,9 +2,10 @@
   "case": "fact-turning-wrong",
   "change": "prezzo-1 records the price 2,10 €, formerly 1,90 €; from week 7 one assistant states the outdated price, with the score it gave the current one.",
   "periods": {
-    "2026-10-10": {
+    "2026-11-30": {
+      "bucket": {"size": "month", "start": "2026-11-01T00:00:00Z", "end": "2026-12-01T00:00:00Z"},
       "health.brand": {"completed": 4, "ended": [], "weeks_without_run": [], "schedule": "weekly"},
-      "comparison.previous": "2026-09-10",
+      "comparison.previous": "2026-10-31",
       "comparison.dimensions.brand.salute.status": "compared",
       "comparison.dimensions.brand.salute.models": ["acme/chat-large", "orbit/reason-pro"],
       "comparison.dimensions.brand.salute.compared_questions": ["salute-1", "salute-2"],
@@ -20,9 +21,10 @@
       "projects.brand.dimensions.prezzo.questions.prezzo-1.facts.total": {"given": 8, "stating": 8, "current_only": 8, "outdated_only": 0, "both": 0, "current_share": 1.0},
       "comparison.dimensions.brand.prezzo.questions.prezzo-1.current_share": {"now": 1.0, "previous": 1.0, "delta": 0.0, "range": [1.0, 1.0], "periods": 1, "changed": false}
     },
-    "2026-11-21": {
-      "health.brand": {"completed": 6, "ended": [], "weeks_without_run": [], "schedule": "weekly"},
-      "comparison.previous": "2026-10-10",
+    "2026-12-31": {
+      "bucket": {"size": "month", "start": "2026-12-01T00:00:00Z", "end": "2027-01-01T00:00:00Z"},
+      "health.brand": {"completed": 5, "ended": [], "weeks_without_run": [], "schedule": "weekly"},
+      "comparison.previous": "2026-11-30",
       "comparison.dimensions.brand.salute.status": "compared",
       "comparison.dimensions.brand.salute.models": ["acme/chat-large", "orbit/reason-pro"],
       "comparison.dimensions.brand.salute.compared_questions": ["salute-1", "salute-2"],
@@ -35,7 +37,7 @@
       "comparison.dimensions.brand.prezzo.presence.changed": false,
       "comparison.verdict_changes": [],
       "comparison.design_changes": [],
-      "projects.brand.dimensions.prezzo.questions.prezzo-1.facts.total": {"given": 12, "stating": 12, "current_only": 6, "outdated_only": 6, "both": 0, "current_share": 0.5},
+      "projects.brand.dimensions.prezzo.questions.prezzo-1.facts.total": {"given": 10, "stating": 10, "current_only": 5, "outdated_only": 5, "both": 0, "current_share": 0.5},
       "comparison.dimensions.brand.prezzo.questions.prezzo-1.current_share": {"now": 0.5, "previous": 1.0, "delta": -0.5, "range": [1.0, 1.0], "periods": 2, "changed": true}
     }
   }

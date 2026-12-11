@@ -5,7 +5,8 @@ week 7, and what `period` must write at two report dates, kept in tests/goldens/
 A golden file holds an extract of the two period files: each dotted path a case lists (`Case.paths`) mapped to its
 value, `<absent>` where the period holds nothing at that path. A path segment in square brackets is one key that may
 hold dots (`domains.[rivista.example]`); a segment of digits indexes a list. A case lists only the paths whose value is
-the right reading of its change today; a later milestone adds its own paths and writes the file again.
+the right reading of its change today; a later milestone adds its own paths and writes the file again. A criteria hash
+is written as `criteria-<n>`, numbered in the order the hashes first appear in the case.
 
 A golden file is written only on request, after reading what changed:
 
@@ -27,16 +28,18 @@ from fixtures import ANSWERS, GEM, GPT, HOME, NAMESAKE, StudyCase, project, run,
 GOLDENS = Path(__file__).resolve().parents[1] / "goldens"
 ABSENT = "<absent>"
 
-# Week n of the series runs on WEEKS[n - 1], a Thursday. The study is adopted the day after week 6's run, with the
-# project's earlier runs as its history.
-WEEKS = weekly("2026-09-03", 12)
-ADOPTED = "2026-10-09T12:00:00Z"
-# The report dates: the Saturday after week 6's run, and the one after week 12's. The study reports monthly, so the first
-# period holds weeks 3 to 6, rebuilt from history against weeks 1 and 2, and the second holds weeks 7 to 12.
-DATES = ("2026-10-10", "2026-11-21")
+# Week n of the series runs on WEEKS[n - 1], a Thursday: weeks 1 and 2 in October, weeks 3 to 6 in November, weeks 7 to
+# 11 in December, week 12 in January. The study is adopted the day after week 6's run, with the project's earlier runs as
+# its history.
+WEEKS = weekly("2026-10-22", 12)
+ADOPTED = "2026-11-27T12:00:00Z"
+# The report dates: the last days of November and December. The study's bucket is the month, so the first period holds
+# November, weeks 3 to 6, against October, weeks 1 and 2, rebuilt from history; the second holds December, weeks 7 to 11,
+# against November. Week 12 starts after the second date and is never ingested.
+DATES = ("2026-11-30", "2026-12-31")
 CHANGE = 7
 # When a case edits the project in Sentl: after the first report, before week 7's run.
-EDITED = "2026-10-12T09:00:00Z"
+EDITED = "2026-12-01T09:00:00Z"
 # The model that replaces GPT from week 7, of the same vendor.
 GPT_NEXT = "acme/chat-xl"
 STRICTER = {"1": "Lo sconsiglia", "2": "Dubbi prevalenti", "3": "Positiva senza fonti",
@@ -84,6 +87,12 @@ def question(dkey, qkey, rest):
     return f"projects.brand.dimensions.{dkey}.questions.{qkey}.{rest}"
 
 
+def recorded():
+    """The record of the period's bucket against the bucket before: the bucket before and the period file it was read
+    from, the cells both buckets hold, and each bucket's figures on those cells."""
+    return [f"record.brand.{field}" for field in ("before.start", "before.period", "common", "figures", "statement")]
+
+
 class Case:
     """The plain series: twelve weekly runs, the project unchanged, no fact and no namesake recorded."""
 
@@ -107,7 +116,7 @@ class Case:
         """study.json once the operator has answered `adopt`'s questions."""
 
     def paths(self, date):
-        return ["health.brand", *compared(), *called()]
+        return ["bucket", "health.brand", *compared(), *called()]
 
 
 class ModelReplaced(Case):
@@ -136,12 +145,12 @@ class ModelReplaced(Case):
         # The comparison reads only the model both periods share, so the new model's scores call no change and open no
         # episode.
         return [*super().paths(date), "settings.brand.models", "comparison.projects.brand.mean.changed",
-                *(question(d, q, "episodes") for d, q in QUESTIONS)]
+                *(question(d, q, "episodes") for d, q in QUESTIONS), *recorded()]
 
 
 class RubricEdited(Case):
     name = "rubric-edited"
-    change = ("On 2026-10-12 salute-2's rubric is made stricter in Sentl; from week 7 its answers are judged under it, "
+    change = ("On 2026-12-01 salute-2's rubric is made stricter in Sentl; from week 7 its answers are judged under it, "
               "and one assistant's score falls from 5 to 3.")
 
     def answers(self, week):
@@ -163,7 +172,8 @@ class RubricEdited(Case):
         # The edited question starts a new baseline: no run loses it, the dimension compares the other question only, and
         # the earlier runs judged under the old rubric open no episode.
         return [*super().paths(date), "dropped", "comparison.dimensions.brand.salute.questions.salute-2.status",
-                "comparison.dimensions.brand.salute.questions.salute-2.reason", question("salute", "salute-2", "episodes")]
+                "comparison.dimensions.brand.salute.questions.salute-2.reason", question("salute", "salute-2", "episodes"),
+                *recorded()]
 
 
 class StalledWeek(Case):
@@ -178,14 +188,14 @@ class StalledWeek(Case):
 
 class OneRunFirstPeriod(Case):
     name = "one-run-first-period"
-    change = ("The project's first run is week 6's, so the first period holds that run alone; weeks 7 to 12 carry the "
+    change = ("The project's first run is week 6's, so the first period holds that run alone; weeks 7 to 11 carry the "
               "series' own variation and no change.")
     weeks = range(6, 13)
 
     def paths(self, date):
         # Today the second period calls salute-2's mean changed and a verdict change from the variation alone, against a
         # baseline of one run: neither is listed here (M49).
-        paths = ["health.brand", "runs.brand", "comparison.range_of"]
+        paths = ["bucket", "health.brand", "runs.brand", "comparison.range_of"]
         if date == DATES[0]:
             return paths + ["comparison.previous", "comparison.dimensions"]
         return paths + compared() + [f"comparison.dimensions.brand.{d}.mean.{field}" for d in DIMENSIONS
@@ -313,9 +323,28 @@ def pick(data, path):
     return data
 
 
+HASH = re.compile(r"[0-9a-f]{64}")
+
+
+def labelled(values):
+    """`values` ({date: {path: value}}) with each criteria hash replaced by `criteria-<n>`, numbered in the order the
+    hashes first appear: a golden file shows which cells share their criteria and holds no hash."""
+    seen = {}
+
+    def walk(v):
+        if isinstance(v, str) and HASH.fullmatch(v):
+            return seen.setdefault(v, f"criteria-{len(seen) + 1}")
+        if isinstance(v, list):
+            return [walk(x) for x in v]
+        if isinstance(v, dict):
+            return {k: walk(x) for k, x in v.items()}
+        return v
+    return {date: {path: walk(v) for path, v in values[date].items()} for date in values}
+
+
 def extract(name, periods):
-    """{date: {path: value}} of case `name`'s period files `periods` ({date: period})."""
-    return {date: {p: pick(periods[date], p) for p in CASES[name].paths(date)} for date in DATES}
+    """{date: {path: value}} of case `name`'s period files `periods` ({date: period}), criteria hashes labelled."""
+    return labelled({date: {p: pick(periods[date], p) for p in CASES[name].paths(date)} for date in DATES})
 
 
 def golden_file(name):

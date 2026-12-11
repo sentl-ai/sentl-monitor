@@ -6,9 +6,12 @@ report/INSIGHTS.md §Episodes)."""
 import copy
 import unittest
 
-from fixtures import CHOICE_Q, GEM, GPT, PRICE_Q, WORK_Q
+from fixtures import CHOICE_Q, GEM, GPT, PRICE_Q, WORK_Q, StudyCase
 from sentlmon import check
-from test_halves import EMPLOYER, NEW_PRICE, NOT_CHOSEN, OLD_PRICE, OLD_PRICE_LOW, REPORT, HalvesCase, day
+from test_first_period import EMPLOYER, NEW_PRICE, NOT_CHOSEN, OLD_PRICE, OLD_PRICE_LOW, day
+
+# Days 1 to 24 run from 8 to 31 October, the month the report covers.
+REPORT = "2026-10-31"
 
 # Orbit Reason gives the current price on days 7-9 (14-16 October), an episode above the 0% of the
 # six runs before, back inside on day 10 (17 October); then again on days 14 and 17 (21 and 24
@@ -28,7 +31,7 @@ def rows(n, scenario=EPISODE, unjudged=False):
     return out
 
 
-class EpisodeCloseCase(HalvesCase):
+class EpisodeCloseCase(StudyCase):
 
     def build_history(self, scenario=EPISODE, unjudged=False):
         self.adopt_market(rows(1, scenario), rounds=2 if unjudged else 1)

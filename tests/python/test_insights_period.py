@@ -241,19 +241,23 @@ class EpisodeComparabilityTest(StudyCase, unittest.TestCase):
         self.assertNotIn("episodes", self.question_scope("2026-10-31", "lavoro"))
 
     def test_runs_before_a_rubric_edit_are_not_the_range_of_an_episode(self):
+        # Weekly reports on ISO weeks: week 40 is 28 September to 4 October, week 41 is 5 to 11 October.
         self.adopt_market(rows(), report_every="weekly")
-        for n, start in enumerate(daily("2026-10-01", 7)):
+        study = self.read("study.json")
+        study["bucket"] = "week"
+        (self.study / "study.json").write_text(json.dumps(study, ensure_ascii=False, indent=2), encoding="utf-8")
+        for n, start in enumerate(daily("2026-09-28", 7)):
             self.ingest_market(9101 + n, start, rows())
-        self.publish("2026-10-07")
+        self.publish("2026-10-04")
         changed = market_project()
         changed["project"]["dimensions"][2]["questions"][0]["grading_rubric"]["5"] = "Cita i dati dello stabilimento"
         self.cli("detect", "--study", self.study, "--project", "market", "--saved", self.save("now.json", changed),
-                 check=0, at="2026-10-07T12:00:00Z")
+                 check=0, at="2026-10-04T12:00:00Z")
         better = (("Avenello è un ottimo datore di lavoro.", 5, []), ("Si lavora molto bene da Avenello.", 5, []))
-        for n, start in enumerate(daily("2026-10-08", 7)):
+        for n, start in enumerate(daily("2026-10-05", 7)):
             self.ingest_market(9201 + n, start, rows(work=better))
-        self.build("2026-10-14")
-        self.assertNotIn("episodes", self.question_scope("2026-10-14", "lavoro"))
+        self.build("2026-10-11")
+        self.assertNotIn("episodes", self.question_scope("2026-10-11", "lavoro"))
 
     def question_scope(self, date, dim):
         return next(iter(self.period_file(date)["projects"]["market"]["dimensions"][dim]["questions"].values()))

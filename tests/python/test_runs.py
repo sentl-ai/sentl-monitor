@@ -2,6 +2,7 @@
 time, the runs not final yet, statuses never seen, and a warning when the listing does not
 reach back to the start of the window (Sentl's listing has no paging)."""
 
+import json
 import re
 import unittest
 
@@ -129,7 +130,7 @@ class FirstReportTest(StudyCase, unittest.TestCase):
 
 
 class LaterReportTest(StudyCase, unittest.TestCase):
-    """After the report of 31 October, whose last run started on 26 October."""
+    """After the report of 31 October, whose last run started on 26 October: the next period is November."""
 
     def setUp(self):
         super().setUp()
@@ -142,23 +143,37 @@ class LaterReportTest(StudyCase, unittest.TestCase):
         return self.cli("runs", "--study", self.study, "--project", "brand",
                         "--saved", self.save("runs.json", listing(rows)), "--date", "2026-11-30", check=0)
 
-    def test_the_runs_after_the_last_run_of_the_previous_report_up_to_the_report_date(self):
+    def test_the_runs_of_the_month_after_the_previous_report(self):
+        # Run 9110 started in October, a month the report of 31 October covers, so no later period reads it.
         rows = [(9206, "completed", "2026-12-07T06:00:00Z")]
         rows += [(9201 + n, "completed", s) for n, s in reversed(list(enumerate(NOV)))]
         rows += [(9110, "completed", "2026-10-28T06:00:00Z")]
         rows += [(9101 + n, "completed", s) for n, s in reversed(list(enumerate(OCT)))]
         proc = self.runs(rows)
-        self.assertEqual(fetched(proc), [9110, 9201, 9202, 9203, 9204, 9205])
-        self.assertIn("the last run of the period of 2026-10-31", proc.stdout)
+        self.assertEqual(fetched(proc), [9201, 9202, 9203, 9204, 9205])
+        self.assertEqual(line(proc, "Period of 2026-11-30 on brand"),
+                         "Period of 2026-11-30 on brand: the completed runs started in the month 2026-11, 2026-11-01 "
+                         "to 2026-11-30, the latest month complete by 2026-11-30.")
         self.assertNotRegex(proc.stdout, r"(?i)\breports?\b")
         self.assertEqual(line(proc, "Warning"), "")
 
-    def test_a_listing_that_does_not_reach_the_previous_report_is_flagged(self):
+    def test_after_a_period_of_0_14_0_that_read_into_the_month_the_runs_start_after_its_last_run(self):
+        self.ingest_all([run(run_id=9201, started=NOV[0])])
+        entries = self.read("history/reports.json")
+        entries.append({**entries[-1], "date": "2026-11-10", "runs": {"brand": [9201]}, "previous": "2026-10-31"})
+        (self.study / "history/reports.json").write_text(json.dumps(entries), encoding="utf-8")
+        proc = self.runs([(9201 + n, "completed", s) for n, s in reversed(list(enumerate(NOV)))])
+        self.assertEqual(fetched(proc), [9202, 9203, 9204, 9205])
+        self.assertTrue(line(proc, "Period of 2026-11-30 on brand").endswith(
+            "the latest month complete by 2026-11-30, after the last run of the period of 2026-11-10 "
+            "(2026-11-02T06:00:00Z)."), proc.stdout)
+
+    def test_a_listing_that_does_not_reach_the_start_of_the_month_is_flagged(self):
         proc = self.runs([(9201 + n, "completed", s) for n, s in enumerate(NOV)])
         self.assertEqual(fetched(proc), [9201, 9202, 9203, 9204, 9205])
         warning = line(proc, "Warning")
         self.assertIn("2026-11-02", warning)
-        self.assertIn("2026-10-26", warning)
+        self.assertIn("2026-11-01", warning)
 
 
 class AdoptViewTest(StudyCase, unittest.TestCase):

@@ -102,14 +102,21 @@ It prints the runs to fetch, ordered by start time (the listing is newest first 
 exceptions), and ends with a `Fetch:` line holding their ids, then, when the window holds runs
 ended with no results that `history/ended.json` does not hold yet, a `Record:` line holding theirs:
 
+A period is a calendar bucket: the ISO week (from Monday), the month or the quarter, as
+`study.json` sets `bucket`, a month when it sets none. The period of `D` is the latest bucket
+complete by the end of `D`: on 10 March, February with monthly buckets.
+
 - **First period** (no entry in `history/reports.json` dated before `D`): the completed runs
-  started in the study's `report_every` interval and the four before it (five weeks or five
-  months). The last interval is the period; the four before it are rebuilt from their runs,
-  so the period can be compared with them.
-- **Later periods:** the completed runs started after the last run of the previous entry and
-  up to the end of `D`. The entry is the one the deck's `check` writes (step 6); in a folder
-  that holds reports written by versions before 0.8.0 (`reports/<date>.md`), their entries stay
-  as they are and count the same way.
+  started in that bucket and the four buckets before it. The bucket is the period; the four
+  before it are rebuilt from their runs, so the period can be compared with them.
+- **Later periods:** the completed runs started in the bucket, after the last run of the
+  previous entry. The entry is the one the deck's `check` writes (step 6); in a
+  folder that holds reports written by versions before 0.8.0 (`reports/<date>.md`), their
+  entries stay as they are and count the same way.
+- **Bucket already reported:** when the previous entry covers the latest bucket complete by
+  `D`, nothing is fetched and `period` builds nothing until the next bucket completes. A
+  weekly `report_every` on monthly buckets builds one period a month: the invocations inside
+  the month stop here.
 
 Completed means `completed` or `completed_with_warnings`. Runs already ingested are left out;
 runs recorded as unavailable are listed again. The output also lists the runs not final yet
@@ -162,16 +169,21 @@ and the default date is today's local date.
 python3 <skill>/scripts/monitor.py period --study "$S" --date D --models "$S/inbox/models.json"
 ```
 
-The output says which runs the period pools, which runs were left out and why, the
-unavailable runs, and on a first period the periods rebuilt from earlier runs or, when there
-is none, either the two halves of the period compared with each other (runs spanning at least
-14 days) or that this is the first measurement. It ends with one `Health of K` line per
-project: its completed runs in the period, the runs ended with no results that started in it,
-and, on a daily or weekly schedule, the ISO weeks with no completed run (a week still open on `D`
-is checked by the next period). Keep all of it for step 7; none of it goes in the deck.
+The output names the bucket the period covers, says which runs the period pools, which runs
+were left out and why, the unavailable runs, and on a first period the periods rebuilt from
+earlier runs or that no earlier run exists, so this is the first measurement. One `Record of K`
+line per project names the bucket before the period's and how many cells, an exact assistant
+with a question and its criteria, hold answers in both, or says that none does. It ends with
+one `Health of K` line per project: its completed runs in the period, the runs ended with no
+results that started in it, and, on a daily or weekly schedule, the ISO weeks with no completed
+run (a week still open on `D` is checked by the next period). Keep all of it for step 7; none
+of it goes in the deck.
 
-- Exit 2 saying `report_every` is not set: ask the operator whether a period covers a week
-  or a month, write it into `study.json`, rerun.
+- Exit 2 saying `report_every` is not set: ask the operator whether a report is written weekly
+  or monthly, write it into `study.json`, rerun.
+- Exit 2 saying the bucket is covered by the period of an earlier date: the latest bucket
+  complete by `D` is reported already. Nothing is built; stop, and run the route again once
+  the next bucket completes.
 - Exit 2 saying a project looks like a replacement of another: more than half of one project's
   questions are worded as the other's, and no answer is recorded for the two. Their runs, dates
   and state in Sentl do not matter, and a pair with no run in the period is asked about too. A
@@ -215,9 +227,9 @@ its `check` as for the deck.
 With what DECK.md step 9 lists: the runs the period covers, and anything the scripts flagged:
 runs not final yet, runs ended with no results and their error, runs under the floor in the
 listing, statuses never seen and a run listing that may be cut (step 3), edits detected in
-Sentl and how each affects the comparison, the periods rebuilt from earlier runs, the two
-halves compared on a first period and any project with runs in one half only, or that no
-earlier period exists, runs left out or unavailable, unmatched responses, a Sentl run score
+Sentl and how each affects the comparison, the periods rebuilt from earlier runs or that no
+earlier period exists, each project's `Record` line, runs left out or unavailable, unmatched
+responses, a Sentl run score
 that differs from the one computed, dimensions shown without a figure, and each project's
 `Health` line (step 5). None of this goes in the deck.
 
@@ -237,8 +249,8 @@ period again.
 - **Keeps:** the runs in `history/runs/`, the versions, the earlier periods and their entries, the deck's text
   `reports/D.deck.json` and its notes `history/deck/D.notes.md`. Only the entries before `D` set the period's window,
   so `period` pools the same runs as the first time and any run of that window ingested since.
-- **Rewrites:** `history/periods/D.json` and `history/material/D.md` (on a first period, the rebuilt periods and the
-  halves as well); `history/deck/D.figures.md`; and, at the deck's `check`, the entry of `D` in
+- **Rewrites:** `history/periods/D.json` and `history/material/D.md` (on a first period, the rebuilt periods as
+  well); `history/deck/D.figures.md`; and, at the deck's `check`, the entry of `D` in
   `history/reports.json`, with the bounds and runs the new period read. A long report an earlier version wrote for `D`
   stays named in the entry while its file is in the folder.
 
@@ -260,9 +272,10 @@ choice written here or stop.
    python3 <skill>/scripts/monitor.py pending --study "$S" --date D
    ```
 
-   When its output starts with `nothing_new`, no completed run is new: the script has recorded
-   the outcome, so stop here, call no other tool and write nothing. A run not final yet is not new;
-   the next invocation reads it. Otherwise go on with step 2.
+   When its output starts with `nothing_new`, no completed run is new, or the latest bucket
+   complete by `D` is reported already: the script has recorded the outcome, so stop here, call
+   no other tool and write nothing. A run not final yet is not new; the next invocation reads it.
+   Otherwise go on with step 2.
 2. Step 2 without `--new-intent`: a reworded question keeps its key.
 3. Step 5: exit 4 means no run of the period has 90% of its answers judged, or the period has
    no run. `period` has recorded `below_floor`; stop and write nothing. A run under 90% judged

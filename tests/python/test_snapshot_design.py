@@ -761,10 +761,11 @@ class FollowTest(SeveralSnapshotsCase):
                  self.save("run-8002.json", run_of(study, "category", 8002, 951, "2026-11-23T10:00:00Z", score=5,
                                                    rounds=3)),
                  check=0)
-        out = self.cli("period", "--study", self.study, "--date", "2026-11-23", "--models", self.models,
+        # November is the first month complete after the snapshot; its period starts after the snapshot's runs.
+        out = self.cli("period", "--study", self.study, "--date", "2026-11-30", "--models", self.models,
                        check=0).stdout
         self.assertIn(f"Compared with the period of {DATE}", out)
-        period = self.read("history/periods/2026-11-23.json")
+        period = self.read("history/periods/2026-11-30.json")
         self.assertEqual(period["runs"], {"brand": [8001], "category": [8002]})
         compared = [e for dims in period["comparison"]["dimensions"].values() for e in dims.values()]
         self.assertEqual(len(compared), 10)

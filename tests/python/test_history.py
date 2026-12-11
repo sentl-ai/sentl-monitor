@@ -1,6 +1,7 @@
 """Periods pool the runs since the previous report and compare with the earlier periods
 (ARCHITECTURE.md §Periods, §Comparability, §What counts as a change)."""
 
+import datetime as dt
 import unittest
 
 from fixtures import ANSWERS, GEM, GPT, NEW, RETIRED, StudyCase, project, run, weekly
@@ -44,13 +45,15 @@ class PoolingTest(StudyCase, unittest.TestCase):
         self.assertIn({"question": "salute-1", "model": GPT}, salute["total"]["unstable_pairs"])
 
     def test_daily_runs_pool_into_a_weekly_period(self):
-        self.answer_operator(report_every="weekly")
-        self.ingest_all([run(run_id=9100 + day, started=f"2026-10-{day}T06:00:00Z") for day in range(24, 32)])
-        self.build("2026-10-31")
-        p = self.period_file("2026-10-31")
+        # Daily runs from Sunday 25 October to Sunday 1 November: ISO week 44 holds the last seven.
+        self.answer_operator(report_every="weekly", bucket="week")
+        starts = [f"{dt.date(2026, 10, 25) + dt.timedelta(days=n)}T06:00:00Z" for n in range(8)]
+        self.ingest_all([run(run_id=9124 + n, started=at) for n, at in enumerate(starts)])
+        self.build("2026-11-01")
+        p = self.period_file("2026-11-01")
         self.assertEqual(p["runs"], {"brand": list(range(9125, 9132))})
         self.assertEqual(p["projects"]["brand"]["total"]["expected"], 7 * 6)
-        earlier = self.period_file("2026-10-24")
+        earlier = self.period_file("2026-10-25")
         self.assertEqual((earlier["runs"], earlier["rebuilt"]), ({"brand": [9124]}, True))
 
 

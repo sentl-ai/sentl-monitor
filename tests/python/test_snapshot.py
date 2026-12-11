@@ -371,9 +371,10 @@ class SnapshotPeriodTest(SnapshotCase):
     def test_the_period_needs_no_report_cadence_and_has_no_comparison(self):
         self.assertNotIn("report_every", self.design)
         self.period()
-        comparison = self.read(f"history/periods/{DATE}.json")["comparison"]
-        self.assertIsNone(comparison["previous"])
-        self.assertFalse(comparison.get("halves"))
+        period = self.read(f"history/periods/{DATE}.json")
+        self.assertIsNone(period["comparison"]["previous"])
+        self.assertNotIn("bucket", period)
+        self.assertNotIn("record", period)
 
     def test_a_run_under_the_judged_floor_is_still_the_snapshot(self):
         self.forget_run()
@@ -853,7 +854,8 @@ class PromoteTest(SnapshotCase):
         self.promote()
         self.ingest_run(run_id=RUN_ID + 1, started="2026-11-22T09:00:00Z",
                         scores={k: 5 for k in SCORES})
-        proc = self.cli("period", "--study", self.study, "--date", "2026-11-22", "--models", self.models, check=0)
+        # November is the first calendar month complete after the snapshot with a run in it.
+        proc = self.cli("period", "--study", self.study, "--date", "2026-11-30", "--models", self.models, check=0)
         self.assertIn(f"Compared with the period of {DATE}", proc.stdout)
 
     def test_a_native_snapshot_cannot_be_followed_and_the_message_names_brief_and_design(self):

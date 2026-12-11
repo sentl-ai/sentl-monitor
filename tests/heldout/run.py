@@ -99,7 +99,9 @@ def summarise(date, entry, proc, period):
     out.update(
         runs={key: len(ids) for key, ids in period["runs"].items()}, compared_with=c.get("previous"),
         compared_rebuilt=(c.get("previous_period") or {}).get("rebuilt"), range_of=c.get("range_of") or [],
-        halves=c.get("halves"), basis=_basis(c), called=_called(c),
+        bucket=period.get("bucket"), basis=_basis(c), called=_called(c),
+        record={k: {"before": (r["before"] or {}).get("period"), "common": len(r["common"]),
+                    "figures": (r["figures"] or {}).get("project")} for k, r in (period.get("record") or {}).items()},
         verdict_changes=[{k: v[k] for k in ("project", "dimension", "question", "model", "from", "to", "previous_mean",
                                             "mean")} for v in c.get("verdict_changes") or ()],
         domains=c.get("domains") or {"new": [], "lost": []}, design_changes=c.get("design_changes") or [],
@@ -152,7 +154,13 @@ def markdown(summary):
                 continue
             against = d["compared_with"] or "nothing"
             lines.append(f"- Runs: {', '.join(f'{k} {n}' for k, n in d['runs'].items())}. Compared with: {against}"
-                         + (" (rebuilt)" if d["compared_rebuilt"] else "") + (", the halves of the period" if d["halves"] else ""))
+                         + (" (rebuilt)" if d["compared_rebuilt"] else ""))
+            if d.get("bucket"):
+                lines.append(f"- Bucket: {d['bucket']['size']} from {d['bucket']['start'][:10]} to {d['bucket']['end'][:10]}")
+            for key, r in (d.get("record") or {}).items():
+                figures = "; ".join(f"{m} {f['before']:.3g} → {f['now']:.3g}" for m, f in (r["figures"] or {}).items())
+                lines.append(f"- Record of {key}: {r['common']} common cell(s), bucket before read from "
+                             f"{r['before'] or 'history/runs'}" + (f"; {figures}" if figures else ""))
             for key, b in d["basis"].items():
                 dims = "; ".join(f"{dkey} {e['status']}" + (f", new baseline {', '.join(f'{q} ({r})' for q, r in e['new_baseline'].items())}"
                                                              if e["new_baseline"] else "") for dkey, e in b["dimensions"].items())

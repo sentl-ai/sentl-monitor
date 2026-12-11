@@ -26,8 +26,10 @@ ANSWERS_PER_PERIOD = 3
 RUNS_PER_30_DAYS = {"daily": 30, "weekly": 4.3, "monthly": 1}
 
 # Runs of a project that fall in one report period, by schedule and report cadence.
-RUNS_PER_PERIOD = {("daily", "weekly"): 7, ("daily", "monthly"): 30, ("weekly", "weekly"): 1,
-                   ("weekly", "monthly"): 4, ("monthly", "weekly"): 0.25, ("monthly", "monthly"): 1}
+# Runs per period, by a project's schedule and the study's bucket (`period.bucket_size`, a month when unset).
+RUNS_PER_PERIOD = {("daily", "week"): 7, ("daily", "month"): 30, ("daily", "quarter"): 91, ("weekly", "week"): 1,
+                   ("weekly", "month"): 4, ("weekly", "quarter"): 13, ("monthly", "week"): 0.25,
+                   ("monthly", "month"): 1, ("monthly", "quarter"): 3}
 
 
 def compose_instructions(instructions, facts):
@@ -89,8 +91,8 @@ def namesake_anchor_problems(study):
     return out
 
 
-def runs_per_period(project, report_every):
-    return RUNS_PER_PERIOD.get((project.get("schedule"), report_every))
+def runs_per_period(project, study):
+    return RUNS_PER_PERIOD.get((project.get("schedule"), study.get("bucket") or "month"))
 
 
 def _count(n, one, many):
@@ -255,7 +257,7 @@ def _check_project(project, study, model_ids, audience, aliases, problems, warni
         warnings.append(f"{where} mixes questions that name the brand with questions that name none: Sentl's "
                         "score for it would blend two readings")
     # A snapshot's skill starts one run: its answers per question and model are its rounds.
-    runs = 1 if is_snapshot(study) else runs_per_period(project, study.get("report_every"))
+    runs = 1 if is_snapshot(study) else runs_per_period(project, study)
     if runs is not None and isinstance(rounds, int) and rounds * runs < ANSWERS_PER_PERIOD:
         where_from = "its run" if is_snapshot(study) else "a report period"
         warnings.append(f"{where} gives {_count(rounds * runs, 'answer', 'answers')} per question and model in "
@@ -452,7 +454,7 @@ def _study_credits(study, tariffs, monthly, available):
     lines, total, total_period, total_month, period_known = [], 0, 0, 0, True
     for p in study["projects"]:
         run, per_call, count = _run_credits(p, tariffs)
-        runs = runs_per_period(p, study.get("report_every"))
+        runs = runs_per_period(p, study)
         line = f"- project {p['key']}: {run:g} credits per run ({_formula(p, count, per_call)})"
         if runs is not None:
             line += f"; {run * runs:g} credits per report period ({_count(runs, 'run', 'runs')})"

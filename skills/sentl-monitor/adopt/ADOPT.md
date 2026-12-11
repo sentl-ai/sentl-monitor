@@ -146,12 +146,14 @@ the deck as written, so they are written in the deck's language:
   stating each, and the deck shows how many state today's figure.
 - **Market**: `{"country": ISO 3166 code ("GB" for the United Kingdom), "language": ISO 639
   code}`. **Deck language** (`report_language`): `it` or `en`.
-- **Period** (`report_every`: `weekly` or `monthly`). Propose `monthly` when the
-  project runs weekly or daily, so a period pools several runs. The first period covers the
-  last week or month and compares with up to four earlier weeks or months rebuilt from the
-  project's runs. When the project has no run before that last interval, the first period
-  compares its second half with the first if its runs span at least 14 days,
-  and is the first measurement otherwise. Say which applies, from the runs listed in step 4.
+- **Report schedule** (`report_every`: `weekly` or `monthly`), how often a report is written.
+  The period it reports is a calendar bucket, `bucket` (`week`, ISO from Monday, `month` or
+  `quarter`); leave `bucket` out for a month. Propose monthly reports on monthly buckets when
+  the project runs weekly or daily, so a period pools several runs. A report covers the latest
+  bucket complete on its date, and a weekly schedule on monthly buckets builds nothing until a
+  month completes. The first period compares with up to four earlier buckets rebuilt from the
+  project's runs; when the project has no run before its bucket, it is the first measurement.
+  Say which applies, from the runs listed in step 4.
 - **Where each dimension's theme came from**: one or more origins per theme, each a `kind`
   (`client_material`, `client_issue`, `client_analysis`, `search`, `probe`) and a `detail`
   (the document, the conversation, the analysis).
@@ -169,10 +171,9 @@ strings, and any field still to answer.
 
 Tell the operator: the study folder's path, the dimensions and questions adopted (archived
 dimensions are kept and not reported), how many completed runs the project has, the dates of
-the earliest and the latest (from `runs` in step 4), and that `report` builds the first period and its deck: it covers the last
-`report_every` interval and compares with the earlier intervals that have runs, up to four,
-or, when no run precedes that interval, the second half of the interval with the first once
-its runs span at least 14 days.
+the earliest and the latest (from `runs` in step 4), and that `report` builds the first period and its deck: it covers the
+latest calendar bucket complete on the report's date and compares with the earlier buckets that have runs, up to four, or,
+when no run precedes that bucket, is the first measurement.
 Runs older than this adoption are read with no recorded configuration: an answer to a
 question worded differently then is left out, and a run with too many of those is left out
 of its period; `report` lists them.

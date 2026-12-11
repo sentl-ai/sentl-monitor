@@ -222,15 +222,16 @@ For Avenello:
 | Facts that carry a figure or a name, with the current and the outdated value as answers write them | On the sugar question: Avenello Original has 3 g of sugar per 100 ml since the March 2026 recipe, and had 5 g before; current «3 g», outdated «5 g»; source avenello.example/nutrition, read on 15 September 2026 |
 | The market: country and language | United States, English |
 | The deck's language: English or Italian | English |
-| How long a period is: a week or a month | A week |
+| How often a report is written: every week or every month | Every week |
+| The calendar period a report covers: an ISO week, a month or a quarter | A week |
 | Where each dimension's theme came from | Nutrition: customer-service questions about the new recipe. Choice: Google autocomplete, United States, September 2026. Sustainability: Avenello's 2025 sustainability report |
 
 The assistant writes the answers into `avenello-study/study.json` and tells you the dimensions
 and questions it adopted and how many completed runs the project has: 14, from 1 to 14 October.
-The first period covers the last week, 8 to 14 October, and is compared with the week before,
-rebuilt from the project's earlier runs. A first period is compared with up to four earlier weeks
-or months. A first monthly period on a project younger than a month compares the second half of
-the month with the first, once its runs span 14 days.
+A report built on 14 October covers the latest week complete by then, Monday 5 to Sunday 11
+October, and is compared with the week before, rebuilt from the project's runs of 1 to 4 October. A
+first period is compared with up to four earlier weeks, months or quarters; with no run before its
+own, it is the first measurement.
 
 ### 2. Build the period and write the deck
 
@@ -375,7 +376,9 @@ that builds the period and writes the deck. Started that way, `report` is unatte
 question and Sentl is only read.
 
 - It lists each project's runs, and stops with `nothing_new` when no completed run is new since
-  the previous period. A run still open is read at the next invocation.
+  the previous period, or when the previous period already covers the latest week, month or
+  quarter complete on the day. Weekly invocations on monthly periods write one deck a month. A run
+  still open is read at the next invocation.
 - A run with under 90% of its answers judged is left out of the period; when no run is left it
   stops with `below_floor`. A dimension with under 80% of its answers judged is shown without a
   figure.

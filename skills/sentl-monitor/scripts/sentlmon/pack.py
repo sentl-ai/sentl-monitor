@@ -29,7 +29,9 @@ DATE = (1980, 1, 1, 0, 0, 0)
 # The files of a study's state, packed whenever they exist.
 STATE = ("study.json", "sentl.json", "search-demand.json", "history/reports.json", "history/unavailable.json",
          "history/ended.json", "history/last-report.json")
-PERIOD = re.compile(r"\d{4}-\d{2}-\d{2}(\.(first|second))?\.json")
+# The period files a pack holds; unpack also takes the two extra files a first period had up to 0.14.0.
+PERIOD = re.compile(r"\d{4}-\d{2}-\d{2}\.json")
+LEGACY_PERIOD = re.compile(r"\d{4}-\d{2}-\d{2}\.(first|second)\.json")
 DAY_FILE = re.compile(r"\d{4}-\d{2}-\d{2}\.json")
 DECK_FILE = re.compile(r"\d{4}-\d{2}-\d{2}\.(?:deck|quick)\.json")
 MATERIAL_FILE = re.compile(r"\d{4}-\d{2}-\d{2}\.md")
@@ -57,8 +59,8 @@ def _finals(reports):
 
 def _periods(folder, reports, full):
     """The period files a pack holds: every one with --full; else those the next report compares
-    with (the latest K among the reports' dates and the rebuilt periods, as `period` picks them)
-    and the halves of the latest report."""
+    with (the latest K among the reports' dates and the rebuilt periods, as `period` picks them),
+    the latest report's among them: its cell table is the bucket before of the next report's record."""
     folder_path = folder.path("history", "periods")
     if not folder_path.is_dir():
         return []
@@ -67,10 +69,9 @@ def _periods(folder, reports, full):
     dates = {e["date"] for e in reports}
     dates |= {p.stem for p in folder_path.glob("*.json")
               if DAY_FILE.fullmatch(p.name) and p.stem not in dates and load_json(p).get("rebuilt")}
-    names = [f"{d}.json" for d in sorted(dates, reverse=True)[:K] if (folder_path / f"{d}.json").is_file()]
-    if reports:
-        names += [n for n in (f"{reports[-1]['date']}.{h}.json" for h in ("first", "second"))
-                  if (folder_path / n).is_file()]
+    names = {f"{d}.json" for d in sorted(dates, reverse=True)[:K] if (folder_path / f"{d}.json").is_file()}
+    if reports and (folder_path / f"{reports[-1]['date']}.json").is_file():
+        names.add(f"{reports[-1]['date']}.json")
     return sorted(names)
 
 
@@ -271,7 +272,7 @@ def _allowed(path, keys):
         m = re.fullmatch(r"(.+)-\d{3}\.json", parts[2])
         return bool(m) and m.group(1) in keys
     if len(parts) == 3 and parts[:2] == ["history", "periods"]:
-        return bool(PERIOD.fullmatch(parts[2]))
+        return bool(PERIOD.fullmatch(parts[2]) or LEGACY_PERIOD.fullmatch(parts[2]))
     if len(parts) == 2 and parts[0] == "reports":
         return bool(DECK_FILE.fullmatch(parts[1]))
     if len(parts) == 3 and parts[:2] == ["history", "material"]:
@@ -557,7 +558,9 @@ def unpack(root, pack_path, skill_version="unknown"):
     lines.append((f"Latest final period: {last}. " if last else "No final period yet. ")
                  + f"Runs held: {_held(list(listed), order)}.")
     if last:
-        lines.append(f"The next period covers the runs started after the last run of the period of {last}.")
+        lines.append(f"The next period is the next calendar bucket after the period of {last} that is complete by its "
+                     "date, compared with the bucket before it.")
     else:
-        lines.append("The first period covers the last report_every interval and the four before it.")
+        lines.append("The first period is the latest calendar bucket complete by its date, compared with the four "
+                     "before it, rebuilt from the runs.")
     return "\n".join(lines)

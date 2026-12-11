@@ -20,13 +20,37 @@ Each run keeps what it measured, and each period says which runs it lacks.
   completed runs of the period, the ended runs that started in it, and, on a daily or weekly schedule, the ISO weeks
   with no completed run. The deck shows none of it.
 
+A period is a whole calendar bucket, and each project's record compares it with the bucket before on the same cells.
+
+- `study.json` takes `bucket`: `week` (ISO, Monday to Sunday), `month` or `quarter`, `month` when absent. Bucket
+  boundaries fall at UTC midnight. `period --date D` builds the latest bucket complete by D, named by D; a first period
+  rebuilds the K buckets before it, each named by its last day. A study with no `bucket` now gets monthly periods,
+  whatever its `report_every`.
+- A bucket an earlier report covers is not built again: `period` exits 2 and says when the next bucket completes, and
+  `pending` returns `nothing_new`. A weekly schedule with monthly buckets builds nothing until a month completes.
+- The period file gains `bucket: {size, start, end}` and `record`, one per project: the bucket and the bucket before,
+  the answers, mean, presence, favourable and current-fact counts per cell (exact model id, question key, criteria
+  hash) and per run, the cells common to both buckets, and the project, dimension and question figures on those cells
+  with fixed weights. With no common cell the record says so and gives no delta. `period` prints a `Record of` line
+  per project. `comparison` is kept as it was; the deck still reads it.
+- The bucket before is read from the earlier period file's cells, else from the runs in `history/runs/`. A slim pack
+  keeps the period file of the bucket before, so the next record needs no run file of that bucket.
+- A later period starts at its bucket's start, or after the last run of the previous period when that run falls
+  inside the bucket, as after a period built by 0.14.0 or earlier or after a followed snapshot. A run that started in a
+  bucket an earlier report covers is read by no later period; `runs` no longer fetches it.
+- The halves of a first period are gone: no `.first.json` or `.second.json` file is written, and the material says
+  previous period and this period. `unpack` still takes the halves files of a pack written by 0.14.0 or earlier.
+- `design` counts the runs per period by `schedule` and `bucket`.
+
 Golden studies and a held-out run test the periods of a whole series.
 
 - `tests/python/goldens.py` drives a fictional study's twelve weekly runs through `adopt`, `detect`, `ingest`,
   `period` and `check`, in seven cases that each change one thing: an assistant replaced, a rubric edited, a stalled
   run, a first period of one run, a fact's outdated term, answers about a namesake, and a page cited in one
   week. `tests/goldens/<case>.json` holds the values the two period files must hold at the paths that read the change
-  right today; `python3 tests/python/goldens.py --write <case>` writes a file again on request.
+  right today; `python3 tests/python/goldens.py --write <case>` writes a file again on request. The series runs
+  from 22 October; its two periods are November and December, and the criteria hashes in the goldens are numbered
+  labels.
 - `python3 tests/heldout/run.py --studies <folder> --out <folder>` copies study folders kept outside the repository,
   builds their periods again at the dates of their reports, in order, and writes `summary.json` and `summary.md`: per
   date, what each period was compared with, the changes it called, `health`, and what `period` printed or refused. It

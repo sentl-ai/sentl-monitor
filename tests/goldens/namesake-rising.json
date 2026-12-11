@@ -2,9 +2,10 @@
   "case": "namesake-rising",
   "change": "From week 7 one assistant's answer to salute-1 describes a furniture maker of the same name, with the score its earlier answers had, and cites the maker's site.",
   "periods": {
-    "2026-10-10": {
+    "2026-11-30": {
+      "bucket": {"size": "month", "start": "2026-11-01T00:00:00Z", "end": "2026-12-01T00:00:00Z"},
       "health.brand": {"completed": 4, "ended": [], "weeks_without_run": [], "schedule": "weekly"},
-      "comparison.previous": "2026-09-10",
+      "comparison.previous": "2026-10-31",
       "comparison.dimensions.brand.salute.status": "compared",
       "comparison.dimensions.brand.salute.models": ["acme/chat-large", "orbit/reason-pro"],
       "comparison.dimensions.brand.salute.compared_questions": ["salute-1", "salute-2"],
@@ -21,9 +22,10 @@
       "projects.brand.dimensions.salute.questions.salute-1.total.namesakes": {"given": 0, "judged": 0, "bands": {"1-2": 0, "3": 0, "4-5": 0}, "labels": {}},
       "comparison.domains": {"new": [], "lost": []}
     },
-    "2026-11-21": {
-      "health.brand": {"completed": 6, "ended": [], "weeks_without_run": [], "schedule": "weekly"},
-      "comparison.previous": "2026-10-10",
+    "2026-12-31": {
+      "bucket": {"size": "month", "start": "2026-12-01T00:00:00Z", "end": "2027-01-01T00:00:00Z"},
+      "health.brand": {"completed": 5, "ended": [], "weeks_without_run": [], "schedule": "weekly"},
+      "comparison.previous": "2026-11-30",
       "comparison.dimensions.brand.salute.status": "compared",
       "comparison.dimensions.brand.salute.models": ["acme/chat-large", "orbit/reason-pro"],
       "comparison.dimensions.brand.salute.compared_questions": ["salute-1", "salute-2"],
@@ -36,9 +38,9 @@
       "comparison.dimensions.brand.prezzo.presence.changed": false,
       "comparison.verdict_changes": [],
       "comparison.design_changes": [],
-      "projects.brand.dimensions.salute.questions.salute-1.namesake_answers": [{"run_id": 9107, "response_id": 910702, "namesake": "Avenello Arredi"}, {"run_id": 9108, "response_id": 910802, "namesake": "Avenello Arredi"}, {"run_id": 9109, "response_id": 910902, "namesake": "Avenello Arredi"}, {"run_id": 9110, "response_id": 911002, "namesake": "Avenello Arredi"}, {"run_id": 9111, "response_id": 911102, "namesake": "Avenello Arredi"}, {"run_id": 9112, "response_id": 911202, "namesake": "Avenello Arredi"}],
-      "projects.brand.dimensions.salute.questions.salute-1.total.namesakes": {"given": 6, "judged": 6, "bands": {"1-2": 6, "3": 0, "4-5": 0}, "labels": {"Avenello Arredi": 6}},
-      "comparison.domains": {"new": [{"project": "brand", "dimension": "salute", "domain": "avenelloarredi.example", "answers": 6, "owned": false}], "lost": []}
+      "projects.brand.dimensions.salute.questions.salute-1.namesake_answers": [{"run_id": 9107, "response_id": 910702, "namesake": "Avenello Arredi"}, {"run_id": 9108, "response_id": 910802, "namesake": "Avenello Arredi"}, {"run_id": 9109, "response_id": 910902, "namesake": "Avenello Arredi"}, {"run_id": 9110, "response_id": 911002, "namesake": "Avenello Arredi"}, {"run_id": 9111, "response_id": 911102, "namesake": "Avenello Arredi"}],
+      "projects.brand.dimensions.salute.questions.salute-1.total.namesakes": {"given": 5, "judged": 5, "bands": {"1-2": 5, "3": 0, "4-5": 0}, "labels": {"Avenello Arredi": 5}},
+      "comparison.domains": {"new": [{"project": "brand", "dimension": "salute", "domain": "avenelloarredi.example", "answers": 5, "owned": false}], "lost": []}
     }
   }
 }

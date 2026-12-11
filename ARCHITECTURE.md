@@ -39,8 +39,7 @@ is a new version inside the same folder, so the history stays in one place.
     runs/<project>/<run_id>.json.gz one normalized snapshot per ingested run
     unavailable.json                completed runs whose results Sentl could not return, retried at each invocation
     ended.json                      runs that ended failed or stalled with no results, named by the period they fall in
-    periods/<YYYY-MM-DD>.json       metrics of one period and its comparison
-    periods/<YYYY-MM-DD>.first.json the halves of a first period with no earlier one (and .second.json)
+    periods/<YYYY-MM-DD>.json       metrics of one period, its comparison and its record
     material/<YYYY-MM-DD>.md        the figures and every answer of the period, which the deck's writer reads
     deck/<YYYY-MM-DD>.figures.md    the figures of the deck and of the material, with the answers taken out
     deck/<YYYY-MM-DD>.notes.md      what the writer has found so far, for a session that starts again
@@ -253,8 +252,10 @@ share a label with a source to watch (exit 2).
   `review` prints it. A snapshot's `persona` is one line in plain words: who types the question and
   in what situation. `suggestion` is the Google suggestion a question starts from, as Google gave
   it; a snapshot designed with no network has none.
-- `report_every` is `weekly` or `monthly`: how often a report is written. With each
-  project's `schedule` it sets how many runs a period pools. A snapshot has none.
+- `report_every` is `weekly` or `monthly`: how often a report is written. `bucket` is `week`
+  (ISO, from Monday), `month` or `quarter`: the calendar period a report covers, a month when it is
+  left out (§Periods). With each project's `schedule` the bucket sets how many runs a period pools.
+  A snapshot has neither.
 - `kind` of a theme origin is `client_material`, `client_issue`, `client_analysis`, `search`
   or `probe` (a pilot run of questions).
 - `search_lean` is `positive`, `negative` or `none`, set from the theme's searches. A theme's
@@ -446,7 +447,8 @@ and `error` are present when Sentl gives them. No run file is written for it.
 ```json
 {
   "schema": "sentl-monitor/period@2",
-  "date": "2026-11-30", "from": "2026-11-02T06:00:00Z", "to": "2026-11-30T06:00:00Z",
+  "date": "2026-12-10", "from": "2026-11-02T06:00:00Z", "to": "2026-11-30T06:00:00Z",
+  "bucket": {"size": "month", "start": "2026-11-01T00:00:00Z", "end": "2026-12-01T00:00:00Z"},
   "names_counted_in": "prose",
   "runs": {"brand": [0, 0, 0, 0]}, "versions": {"brand": [2, 3, 3, 3]},
   "starts": {"brand": ["2026-11-02T06:00:00Z", "..."]},
@@ -473,7 +475,17 @@ and `error` are present when Sentl gives them. No run file is written for it.
                  "domains": {"new": [{"project": "brand", "dimension": "health", "domain": "example.org",
                                       "answers": 3, "owned": false}], "lost": []},
                  "design_changes": [{"project": "brand", "change": "reworded", "question": "health-2",
-                                     "text": "...", "previous_text": "...", "since": "2026-11-09"}]}
+                                     "text": "...", "previous_text": "...", "since": "2026-11-09"}]},
+  "record": {"brand": {
+     "bucket": {"size": "month", "start": "2026-11-01T00:00:00Z", "end": "2026-12-01T00:00:00Z",
+                "cells": [{"model": "<model id>", "question": "health-1", "criteria": "<hash>",
+                           "runs": [{"run": 0, "answers": 1, "judged": 1, "mean": 4.0, "present": 1,
+                                     "favourable": 1, "stating": 1, "current": 1}]}]},
+     "before": {"size": "month", "start": "2026-10-01T00:00:00Z", "end": "2026-11-01T00:00:00Z",
+                "period": "2026-10-31", "cells": []},
+     "common": [{"model": "<model id>", "question": "health-1", "criteria": "<hash>"}],
+     "figures": {"project": {"mean": {"before": 3.5, "now": 4.0, "delta": 0.5, "cells": 1}},
+                 "dimensions": {"health": {}}, "questions": {"health-1": {}}}}}
 }
 ```
 
@@ -506,13 +518,7 @@ period.
 The comparison also carries `projects`: per project, the `dimensions` compared and the
 project's `mean` entry on them. A compared question whose facts have terms carries
 `current_share`, an entry like `presence` for the share of its answers stating a current
-term. On a first report that compares the two halves of its period (§Periods), `previous`,
-`previous_period` and `range_of` are empty and `halves` holds `first` and `second`, each with
-the `from` and `to` of its runs, and the `split` time; every other entry compares the second
-half with the first, on the projects with runs in both; `first` and `second` also hold, per
-project with runs in the half, the `runs` and `answers` of the half. The halves are written beside the period as `<date>.first.json` and
-`<date>.second.json`, period files with `"half": "first"` or `"second"`, `names` and no
-comparison.
+term.
 
 `settings` holds, per project, the models, the rounds and the schedule of the period: those
 of the latest version among its runs, or, for runs older than every version, the rounds and
@@ -575,7 +581,8 @@ cite most, each counted once per answer), the period carries the `former` names 
 over the answers given and those naming the subject. A question's or a dimension's `mean` is the mean of its
 judged answers; a project's `mean` is the mean of its dimension means, the way Sentl
 computes a run's score (A4). A period rebuilt from a project's history carries
-`"rebuilt": true` and no comparison (see Periods).
+`"rebuilt": true` and no comparison (see Periods). `bucket` and `record` are described in §The
+record; a snapshot's period has neither, and a period file written by 0.14.0 or earlier has neither.
 
 ### `history/reports.json`
 
@@ -591,7 +598,7 @@ entry an earlier version wrote for its long report carries `file`, `reports/<dat
 any other: its period bounds the next one and it is the previous period. The deck's `check` keeps that `file` while the
 report is in the folder and drops it once the report is gone; a `file` that names a deck, as earlier versions wrote it,
 is dropped too. The next deck compares with the latest earlier entry whose deck passed, and a pack holds that deck's text. In a snapshot folder the deck that passes replaces the entries of the earlier dates, so the folder records one deck, the one that read every run. `previous` is the date of the period the entry's period compared with, a rebuilt one included; it is
-null on a first period, including one that compares the two halves of its period. `last-report.json` holds `{at, outcome, detail}`, where `outcome` is
+null on a first period. `last-report.json` holds `{at, outcome, detail}`, where `outcome` is
 `written`, `draft`, `nothing_new` or `below_floor`.
 
 ## The stages
@@ -708,7 +715,7 @@ The steps run in the order the report tells them:
    (the maker an id names before the slash; `validate` warns on one); at least one model that
    searches the web and cites its sources; the tariff per call. Projects of one study may ask
    different models, and `review` prints each with its tariff and the credits of one run.
-   Rounds × runs per report period (from `schedule` and `report_every`) should reach three
+   Rounds × runs per report period (from `schedule` and `bucket`) should reach three
    answers per question and model, so a period's figure does not rest on a single answer.
 
 `monitor.py validate` refuses: a schema error; a field over Sentl's limits; a dimension fed
@@ -823,9 +830,10 @@ already in the study, are worded as the other's, `adopt` asks at once and the op
 1. `list-runs-tool` for each project in `sentl.json`, saved; `monitor.py runs` prints the
    runs to fetch, ordered by start time, never by their position in the listing, which is
    newest first with exceptions. New runs: completed (`completed` or
-   `completed_with_warnings`) and not in `history/runs/`, started after the last run of the
-   previous period and up to the end of the period's date; on the first period, those started
-   in the last `report_every` interval and the K = 4 intervals before it. Runs in
+   `completed_with_warnings`) and not in `history/runs/`, started in the latest bucket complete by
+   the period's date and after the last run of the previous period; on the
+   first period, those started in that bucket and the K = 4 buckets before it; none when the
+   previous period covers that bucket. Runs in
    `history/unavailable.json` are requested again. Runs not final yet, runs ended with no
    results, runs the listing shows under the floor and statuses never seen are listed apart and
    not fetched (§Responses from Sentl); the runs ended with no results that `history/ended.json`
@@ -849,12 +857,12 @@ already in the study, are worded as the other's, `adopt` asks at once and the op
    against coverage. A run whose results come back as a server error goes to
    `history/unavailable.json`. A run on the `Record:` line is fetched the same way, and `ingest`
    records it in `history/ended.json` and writes no run file.
-4. `monitor.py period` builds the period: the runs since the previous period, pooled; on the
-   first period, the rebuilt periods as well, or the two halves of the period when there is
-   no earlier one (see Periods). It computes the cells, the
-   comparison with the previous period and the range of the K periods before (K = 4), and
-   writes `history/periods/<date>.json` and `history/material/<date>.md`. It refuses a study
-   without `report_every`.
+4. `monitor.py period` builds the period: the runs of the latest calendar bucket complete by the
+   date, pooled; on the first period, the K buckets before it rebuilt as well (see Periods). It
+   computes the cells, the comparison with the previous period and the range of the K periods
+   before (K = 4), the record of the bucket against the bucket before, and writes
+   `history/periods/<date>.json` and `history/material/<date>.md`. It refuses a study without
+   `report_every`, and a date whose latest complete bucket an earlier report covers.
 5. The route goes on into the deck, `report/DECK.md`, with the same date (§The deck): `monitor.py deck`
    writes the figures file and the text to fill, the agent writes `reports/<date>.deck.json`, and
    `monitor.py check` on it records the period in `history/reports.json` with status `final` and
@@ -1089,47 +1097,63 @@ window and those with no start time, so a run left open long ago is not reported
 
 ### Periods
 
-A report covers the completed runs started after the last run of the previous report. With a
-weekly schedule and a monthly report, a period pools about four runs; with matching
-cadences, a period is one run and the comparison is run against run. Pooling gives each
-question–model pair several answers, which a single run with one round cannot.
+A period is a calendar bucket: the ISO week from Monday, the month or the quarter, as `study.json`
+sets `bucket`, a month when it sets none. A bucket starts and ends at UTC midnight. The period of a
+report dated `D` is the latest bucket complete by the end of `D`: on 10 March, February; on 31
+March, March. `report_every` says how often a report is written and `bucket` what it covers. With
+weekly reports on monthly buckets, a report inside a month whose bucket the previous report covers
+builds nothing: `period` exits 2 naming the next bucket's last day, `runs` fetches nothing, and
+`pending` records `nothing_new`. With a weekly Sentl schedule and monthly buckets, a period pools
+four or five runs. Pooling gives each question–model pair several answers, which a single run with
+one round cannot.
 
-The first report covers the runs started in the last `report_every` interval before it: the
-seven days, or the month, that end with the report's date (a monthly report dated the last
-day of a month covers that calendar month). When the project has earlier runs (an adopted
-project), the first report also rebuilds the K intervals before that one from them, one
-period per interval, dated the interval's last day, written to `history/periods/` with
-`"rebuilt": true` and given no report of their own. The first report then compares with them
-as a later report compares with earlier periods. Runs Sentl cannot return are left out of a
-rebuilt period and listed; so are runs under the run floor; an interval with no run left
-gets no period.
+The first report covers the runs started in its bucket. When the project has earlier runs (an
+adopted project), the first report also rebuilds the K buckets before that one from them, one
+period per bucket, dated the bucket's last day, written to `history/periods/` with `"rebuilt":
+true` and given no report of their own. The first report then compares with them as a later
+report compares with earlier periods. Runs Sentl cannot return are left out of a rebuilt period
+and listed; so are runs under the run floor; a bucket with no run left gets no period. With no
+earlier run, `period` tells the operator there is no earlier period and the material says this
+period is the first measurement. Building the first period again replaces the rebuilt periods.
 
-With no earlier period at all, a monitor started less than one interval before its first
-report, the first report compares the two halves of its own period when its runs span at
-least 14 days. `period` splits the period's runs, as the period keeps them (§Comparability:
-the runs of the latest criteria), at the midpoint between the first run's start and the end
-of the report's date, and compares the second half with the first by §Comparability and §What
-counts as a change, with the thresholds for a single previous period. A project with runs in
-one half only is not compared, and the report says so; when no project has runs in both
-halves, the report is the first measurement. The design changes stated are those made inside
-the whole period, between its first run and its last, wherever they fall, a dimension archived
-before either half's latest version included; assistants added or removed come from the
-versions `detect` recorded and, for runs older than every version, whose model lists only say
-who answered, from the second half against the first. The halves are
-written beside the period with `"half": "first"` and `"second"` and get no report. The
-insights the findings are written from (episodes, fact currency, presence by run) still read
-the whole period; an episode is given beside a change between the halves, with its first
-date, when it lies on the side of the range the change moves to and its last run starts after
-the split; the material notes it once, under its question.
-When the runs span less than 14 days, `period` tells the operator there is no earlier period
-and the material says this period is the first measurement. Building the first
-period again replaces the rebuilt periods and that date's halves; the halves of another date
-stay with its report.
+A later report covers, for each project, the completed runs started in its bucket after the last
+run of the previous report. That run falls before the bucket unless the previous period was built
+by 0.14.0 or earlier, or was the snapshot the study follows. The periods it compares with are those
+of the earlier reports in `history/reports.json` and the rebuilt ones, the latest K. A period file
+written by 0.14.0 or earlier has no `bucket`: its bucket is the latest complete by its date.
 
-A later report covers, for each project, the completed runs started after the last run of
-the previous report and up to the end of the report's date. The periods it compares with are
-those of the earlier reports in `history/reports.json` and the rebuilt ones, the latest K.
-The second report compares with the whole first period, never with its halves.
+### The record
+
+Every period built from runs, a rebuilt one included, holds `bucket` (`size`, `start`, `end`, the
+end left out) and `record`: per project it measures, the comparison of its bucket with the bucket
+before, on the cells both hold.
+
+- A cell is an exact model id, a question key and the criteria the answers were judged under: the
+  `criteria_hash` of the version `judged_under` gives for the run, or of `study.json` for a
+  version that records none. A replaced project carried on (`continue`) puts its runs in its
+  successor's cells, under the successor's keys and its own criteria.
+- `bucket.cells` and `before.cells` are the cell tables of the two buckets: per cell, one row per
+  run, its rounds pooled, with the `answers` given, the answers `judged` and their `mean`, the
+  answers naming the subject (`present`) and those scored 4 or 5 (`favourable`), and, on a
+  question with fact terms, the answers `stating` a term and those stating a current one
+  (`current`, alone or beside an outdated one).
+- `before` also holds `period`, the date of the period file its cells were read from, or null when
+  they were read from the bucket's runs in `history/runs/`. A period built in the same invocation
+  is read first, then an earlier period file of that bucket with a `record`, then the runs. A slim
+  pack holds the latest report's period file, so the next report reads its bucket before without
+  that bucket's runs. A project whose replacement was answered otherwise since that file was built
+  is read from its runs.
+- `common` lists the cells both tables hold.
+- `figures` gives each bucket's figure on the common cells with fixed weights, at `project`
+  level, per key under `dimensions` and per key under `questions`: the mean over the cells of
+  each cell's value pooled over its runs. A cell's `mean` is its judged answers' mean score,
+  `presence` the share of its answers naming the subject, `favourable` the share of its judged
+  answers scored 4 or 5, and `current` the share of its answers stating a term that state a
+  current one. Each metric holds `before`, `now`, `delta` and `cells`, the cells valued in both
+  buckets; a metric with no such cell is left out.
+- With no common cell, `figures` is null and `statement` says there is no delta.
+
+`period` prints one `Record of K` line per project for the operator. The deck reads none of it.
 
 ### Replaced projects
 
@@ -1149,7 +1173,7 @@ continues into (`exclude` of several projects into one successor is allowed).
   stops asking about the pair.
 
 - `exclude`: every period dated on or after `D` leaves OLD out, with its last runs; the rebuilt
-  periods and halves dated before `D` keep it. `runs --project OLD` for such a date prints
+  periods dated before `D` keep it. `runs --project OLD` for such a date prints
   `Fetch: none`, `pending` reads no listing of it, and `pack` holds only its runs read by the
   latest report when that report is dated on or after `D`. Its runs and versions stay in
   `history/`.
@@ -1236,8 +1260,8 @@ and the models present in both.
 - **Verdict.** Each question–model pair has a band from its unrounded mean in the period:
   unfavourable (below 2.5), mixed (2.5 and above, below 3.5), favourable (3.5 and above). A
   pair whose band changed is a verdict change when its mean also moved by at least the step
-  a change of the question's figure needs (0.3 points, 0.5 with a single previous period or
-  between the two halves), so a mean of 3.4 that becomes 3.5 is not one. It is listed with
+  a change of the question's figure needs (0.3 points, 0.5 with a single previous period), so
+  a mean of 3.4 that becomes 3.5 is not one. It is listed with
   the two answers that show it: in each period, the pair's answer whose score is nearest the
   pair's mean, the latest on a tie.
 - **Sources.** Per dimension, a domain is new when at least two answers cite it in this
@@ -1587,7 +1611,7 @@ next report reads:
 | `search-demand.json`, when the study has one | `validate` checks each question's Google suggestion against it |
 | `history/versions/` | `ingest` matches each run against the version in force when it started; `detect` compares with the latest |
 | `history/reports.json`, `history/unavailable.json`, `history/ended.json`, `history/last-report.json` | the cut after the latest report's last run and the report order; the runs to request again; the runs ended with no results, which the next period names; the last outcome |
-| the period files of the latest K = 4 dates among the reports and the rebuilt periods, and the halves of the latest report | the earlier periods `period` compares with and takes the range from |
+| the period files of the latest K = 4 dates among the reports and the rebuilt periods, the latest report's among them | the earlier periods `period` compares with and takes the range from; the cell table of the bucket before, for the next period's record |
 | the deck the entry names, `reports/<date>.deck.json` or `.quick.json`, of each entry whose deck passed `check` | the next deck's second edition, which reads only a full deck |
 | the deck of the latest entry when it has not passed `check` (an unattended draft), and `history/material/<date>.md` of its period | fixing the draft after `unpack`: `deck` builds its figures file from the material, which a slim pack cannot build again |
 | the runs of the latest report's period, as `reports.json` and its period file list them, those it left out under the judged floor included, and every run started after its last run | the previous period's answers (verdict changes, episodes, presence sources) and the runs of the next period |
@@ -1597,9 +1621,8 @@ earlier periods from them. `--full` holds every run and every period file, to mo
 a CLI host or archive it. `inbox/`, `reports/` other than the decks above, and `history/material/` other than
 the draft's are never packed: the inbox and the material are built again, and each deck's PDF is downloaded on its own. A pack
 without `--full` serves the next report. Building the latest report's period again from it
-gives the same file when that report was the first one compared on the two halves of its
-period; any other latest report also reads the runs of the period before it, or rebuilds the
-periods before a first report from their runs, which only `--full` holds. `period` refuses to
+needs the runs of the period before it, or the runs the periods before a first report are
+rebuilt from, which only `--full` holds. `period` refuses to
 build such a period again (exit 2) when a run it reads, or a rebuilt period it would replace
 lists, is missing from `history/runs/`, and says to unpack a pack written with `--full`. The
 deck's `check` reads the runs of its own period only, which the pack holds for the latest period. A pack

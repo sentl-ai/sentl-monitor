@@ -1,19 +1,21 @@
 {
   "case": "one-run-first-period",
-  "change": "The project's first run is week 6's, so the first period holds that run alone; weeks 7 to 12 carry the series' own variation and no change.",
+  "change": "The project's first run is week 6's, so the first period holds that run alone; weeks 7 to 11 carry the series' own variation and no change.",
   "periods": {
-    "2026-10-10": {
+    "2026-11-30": {
+      "bucket": {"size": "month", "start": "2026-11-01T00:00:00Z", "end": "2026-12-01T00:00:00Z"},
       "health.brand": {"completed": 1, "ended": [], "weeks_without_run": [], "schedule": "weekly"},
       "runs.brand": [9106],
       "comparison.range_of": [],
       "comparison.previous": null,
       "comparison.dimensions": {}
     },
-    "2026-11-21": {
-      "health.brand": {"completed": 6, "ended": [], "weeks_without_run": [], "schedule": "weekly"},
-      "runs.brand": [9107, 9108, 9109, 9110, 9111, 9112],
-      "comparison.range_of": ["2026-10-10"],
-      "comparison.previous": "2026-10-10",
+    "2026-12-31": {
+      "bucket": {"size": "month", "start": "2026-12-01T00:00:00Z", "end": "2027-01-01T00:00:00Z"},
+      "health.brand": {"completed": 5, "ended": [], "weeks_without_run": [], "schedule": "weekly"},
+      "runs.brand": [9107, 9108, 9109, 9110, 9111],
+      "comparison.range_of": ["2026-11-30"],
+      "comparison.previous": "2026-11-30",
       "comparison.dimensions.brand.salute.status": "compared",
       "comparison.dimensions.brand.salute.models": ["acme/chat-large", "orbit/reason-pro"],
       "comparison.dimensions.brand.salute.compared_questions": ["salute-1", "salute-2"],
@@ -24,7 +26,7 @@
       "comparison.dimensions.brand.salute.mean.changed": false,
       "comparison.dimensions.brand.prezzo.mean.periods": 1,
       "comparison.dimensions.brand.prezzo.mean.changed": false,
-      "comparison.dimensions.brand.salute.questions.salute-2.mean.now": 4.0,
+      "comparison.dimensions.brand.salute.questions.salute-2.mean.now": 4.1,
       "comparison.dimensions.brand.salute.questions.salute-2.mean.previous": 3.5
     }
   }

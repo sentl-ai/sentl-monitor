@@ -32,7 +32,7 @@ class HeldOutTest(unittest.TestCase):
         (self.studies / "notes").mkdir()
         (self.studies / "notes" / "readme.txt").write_text("not a study", encoding="utf-8")
         # An entry an earlier version wrote: its period read the first run only. The chain is rebuilt, so the second
-        # period still starts after week 6's run.
+        # period still holds December's runs from week 7.
         reports = self.studies / "fact" / "history" / "reports.json"
         entries = json.loads(reports.read_text(encoding="utf-8"))
         entries[0]["runs"] = {"brand": [goldens.run_id(1)]}
@@ -56,15 +56,15 @@ class HeldOutTest(unittest.TestCase):
 
         first, second = summary["studies"]["stalled"]["dates"]
         self.assertEqual([first["date"], second["date"]], list(goldens.DATES))
-        self.assertEqual((first["exit"], first["refused"], first["compared_with"]), (0, None, "2026-09-10"))
+        self.assertEqual((first["exit"], first["refused"], first["compared_with"]), (0, None, "2026-10-31"))
         self.assertEqual(first["health"]["brand"]["ended"][0]["run_id"], goldens.run_id(5))
-        self.assertEqual(first["health"]["brand"]["weeks_without_run"], ["2026-W40"])
+        self.assertEqual(first["health"]["brand"]["weeks_without_run"], ["2026-W47"])
         self.assertTrue(any(line.startswith("Health of brand") for line in first["printed"]))
         self.assertEqual(first["basis"]["brand"]["models"], [GPT, GEM])
         self.assertEqual(first["called"], [])
 
         first, second = summary["studies"]["fact"]["dates"]
-        self.assertEqual((second["compared_with"], second["runs"]), ("2026-10-10", {"brand": 6}))
+        self.assertEqual((second["compared_with"], second["runs"]), ("2026-11-30", {"brand": 5}))
         self.assertEqual(second["basis"]["brand"]["dimensions"]["prezzo"],
                          {"status": "compared", "compared_questions": ["prezzo-1"], "new_baseline": {}})
         self.assertEqual(second["called"], [{"project": "brand", "dimension": "prezzo", "question": "prezzo-1",
@@ -73,7 +73,7 @@ class HeldOutTest(unittest.TestCase):
         self.assertEqual([e["runs"]["brand"][0] for e in entries], [goldens.run_id(3), goldens.run_id(7)])
 
         text = (self.out / "summary.md").read_text(encoding="utf-8")
-        for said in ("## fact", "## stalled", *goldens.DATES, "2026-W40", "current_share"):
+        for said in ("## fact", "## stalled", *goldens.DATES, "2026-W47", "current_share", "Record of brand"):
             self.assertIn(said, text)
 
     def test_a_refused_period_is_recorded_and_the_chain_goes_on(self):
@@ -86,7 +86,7 @@ class HeldOutTest(unittest.TestCase):
         self.assertEqual([d["date"] for d in dates], ["2026-08-01", *goldens.DATES])
         self.assertEqual(dates[0]["exit"], 4)
         self.assertIn("no run in the period", dates[0]["refused"])
-        self.assertEqual((dates[1]["exit"], dates[1]["compared_with"]), (0, "2026-09-10"))
+        self.assertEqual((dates[1]["exit"], dates[1]["compared_with"]), (0, "2026-10-31"))
 
     def test_an_out_folder_under_the_studies_or_holding_a_copy_is_refused(self):
         before = tree(self.studies)

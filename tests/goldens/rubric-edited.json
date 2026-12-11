@@ -1,10 +1,11 @@
 {
   "case": "rubric-edited",
-  "change": "On 2026-10-12 salute-2's rubric is made stricter in Sentl; from week 7 its answers are judged under it, and one assistant's score falls from 5 to 3.",
+  "change": "On 2026-12-01 salute-2's rubric is made stricter in Sentl; from week 7 its answers are judged under it, and one assistant's score falls from 5 to 3.",
   "periods": {
-    "2026-10-10": {
+    "2026-11-30": {
+      "bucket": {"size": "month", "start": "2026-11-01T00:00:00Z", "end": "2026-12-01T00:00:00Z"},
       "health.brand": {"completed": 4, "ended": [], "weeks_without_run": [], "schedule": "weekly"},
-      "comparison.previous": "2026-09-10",
+      "comparison.previous": "2026-10-31",
       "comparison.dimensions.brand.salute.status": "compared",
       "comparison.dimensions.brand.salute.models": ["acme/chat-large", "orbit/reason-pro"],
       "comparison.dimensions.brand.salute.compared_questions": ["salute-1", "salute-2"],
@@ -20,11 +21,17 @@
       "dropped": {},
       "comparison.dimensions.brand.salute.questions.salute-2.status": "compared",
       "comparison.dimensions.brand.salute.questions.salute-2.reason": "<absent>",
-      "projects.brand.dimensions.salute.questions.salute-2.episodes": "<absent>"
+      "projects.brand.dimensions.salute.questions.salute-2.episodes": "<absent>",
+      "record.brand.before.start": "2026-10-01T00:00:00Z",
+      "record.brand.before.period": "2026-10-31",
+      "record.brand.common": [{"model": "acme/chat-large", "question": "prezzo-1", "criteria": "criteria-1"}, {"model": "orbit/reason-pro", "question": "prezzo-1", "criteria": "criteria-1"}, {"model": "acme/chat-large", "question": "salute-1", "criteria": "criteria-2"}, {"model": "orbit/reason-pro", "question": "salute-1", "criteria": "criteria-2"}, {"model": "acme/chat-large", "question": "salute-2", "criteria": "criteria-3"}, {"model": "orbit/reason-pro", "question": "salute-2", "criteria": "criteria-3"}],
+      "record.brand.figures": {"project": {"mean": {"before": 3.1666666667, "now": 3.1666666667, "delta": 0.0, "cells": 6}, "presence": {"before": 0.6666666667, "now": 0.6666666667, "delta": 0.0, "cells": 6}, "favourable": {"before": 0.4166666667, "now": 0.4166666667, "delta": 0.0, "cells": 6}}, "dimensions": {"salute": {"mean": {"before": 3.5, "now": 3.5, "delta": 0.0, "cells": 4}, "presence": {"before": 0.75, "now": 0.75, "delta": 0.0, "cells": 4}, "favourable": {"before": 0.625, "now": 0.625, "delta": 0.0, "cells": 4}}, "prezzo": {"mean": {"before": 2.5, "now": 2.5, "delta": 0.0, "cells": 2}, "presence": {"before": 0.5, "now": 0.5, "delta": 0.0, "cells": 2}, "favourable": {"before": 0.0, "now": 0.0, "delta": 0.0, "cells": 2}}}, "questions": {"prezzo-1": {"mean": {"before": 2.5, "now": 2.5, "delta": 0.0, "cells": 2}, "presence": {"before": 0.5, "now": 0.5, "delta": 0.0, "cells": 2}, "favourable": {"before": 0.0, "now": 0.0, "delta": 0.0, "cells": 2}}, "salute-1": {"mean": {"before": 3.0, "now": 3.0, "delta": 0.0, "cells": 2}, "presence": {"before": 1.0, "now": 1.0, "delta": 0.0, "cells": 2}, "favourable": {"before": 0.5, "now": 0.5, "delta": 0.0, "cells": 2}}, "salute-2": {"mean": {"before": 4.0, "now": 4.0, "delta": 0.0, "cells": 2}, "presence": {"before": 0.5, "now": 0.5, "delta": 0.0, "cells": 2}, "favourable": {"before": 0.75, "now": 0.75, "delta": 0.0, "cells": 2}}}},
+      "record.brand.statement": "<absent>"
     },
-    "2026-11-21": {
-      "health.brand": {"completed": 6, "ended": [], "weeks_without_run": [], "schedule": "weekly"},
-      "comparison.previous": "2026-10-10",
+    "2026-12-31": {
+      "bucket": {"size": "month", "start": "2026-12-01T00:00:00Z", "end": "2027-01-01T00:00:00Z"},
+      "health.brand": {"completed": 5, "ended": [], "weeks_without_run": [], "schedule": "weekly"},
+      "comparison.previous": "2026-11-30",
       "comparison.dimensions.brand.salute.status": "compared",
       "comparison.dimensions.brand.salute.models": ["acme/chat-large", "orbit/reason-pro"],
       "comparison.dimensions.brand.salute.compared_questions": ["salute-1"],
@@ -36,11 +43,16 @@
       "comparison.dimensions.brand.prezzo.mean.changed": false,
       "comparison.dimensions.brand.prezzo.presence.changed": false,
       "comparison.verdict_changes": [],
-      "comparison.design_changes": [{"project": "brand", "change": "criteria", "question": "salute-2", "text": "Il latte d'avena Avenello fa bene alla salute?", "since": "2026-10-15"}],
+      "comparison.design_changes": [{"project": "brand", "change": "criteria", "question": "salute-2", "text": "Il latte d'avena Avenello fa bene alla salute?", "since": "2026-12-03"}],
       "dropped": {},
       "comparison.dimensions.brand.salute.questions.salute-2.status": "new_baseline",
       "comparison.dimensions.brand.salute.questions.salute-2.reason": "criteria",
-      "projects.brand.dimensions.salute.questions.salute-2.episodes": "<absent>"
+      "projects.brand.dimensions.salute.questions.salute-2.episodes": "<absent>",
+      "record.brand.before.start": "2026-11-01T00:00:00Z",
+      "record.brand.before.period": "2026-11-30",
+      "record.brand.common": [{"model": "acme/chat-large", "question": "prezzo-1", "criteria": "criteria-1"}, {"model": "orbit/reason-pro", "question": "prezzo-1", "criteria": "criteria-1"}, {"model": "acme/chat-large", "question": "salute-1", "criteria": "criteria-2"}, {"model": "orbit/reason-pro", "question": "salute-1", "criteria": "criteria-2"}],
+      "record.brand.figures": {"project": {"mean": {"before": 2.75, "now": 2.75, "delta": 0.0, "cells": 4}, "presence": {"before": 0.75, "now": 0.75, "delta": 0.0, "cells": 4}, "favourable": {"before": 0.25, "now": 0.25, "delta": 0.0, "cells": 4}}, "dimensions": {"salute": {"mean": {"before": 3.0, "now": 3.0, "delta": 0.0, "cells": 2}, "presence": {"before": 1.0, "now": 1.0, "delta": 0.0, "cells": 2}, "favourable": {"before": 0.5, "now": 0.5, "delta": 0.0, "cells": 2}}, "prezzo": {"mean": {"before": 2.5, "now": 2.5, "delta": 0.0, "cells": 2}, "presence": {"before": 0.5, "now": 0.5, "delta": 0.0, "cells": 2}, "favourable": {"before": 0.0, "now": 0.0, "delta": 0.0, "cells": 2}}}, "questions": {"prezzo-1": {"mean": {"before": 2.5, "now": 2.5, "delta": 0.0, "cells": 2}, "presence": {"before": 0.5, "now": 0.5, "delta": 0.0, "cells": 2}, "favourable": {"before": 0.0, "now": 0.0, "delta": 0.0, "cells": 2}}, "salute-1": {"mean": {"before": 3.0, "now": 3.0, "delta": 0.0, "cells": 2}, "presence": {"before": 1.0, "now": 1.0, "delta": 0.0, "cells": 2}, "favourable": {"before": 0.5, "now": 0.5, "delta": 0.0, "cells": 2}}}},
+      "record.brand.statement": "<absent>"
     }
   }
 }

@@ -333,9 +333,13 @@ class UnansweredPairTest(StudyCase, unittest.TestCase):
         self.period("2026-10-31")
 
     def weekly_reports_side_by_side_then_paused(self):
+        """Weekly reports on ISO weeks, each dated the Sunday that ends the week of its runs."""
         self.adopt_market(rows(), report_every="weekly")
         market, trade = weekly("2026-10-05", 5, "06"), weekly("2026-10-05", 5, "07")
         self.adopt_trade(trade[0])
+        study = self.read("study.json")
+        study["bucket"] = "week"
+        (self.study / "study.json").write_text(json.dumps(study, ensure_ascii=False, indent=2), encoding="utf-8")
         self.ingest_market(9101, market[0], rows())
         for n in range(1, 5):
             self.ingest_market(9101 + n, market[n], rows())
@@ -343,14 +347,14 @@ class UnansweredPairTest(StudyCase, unittest.TestCase):
             if n == 4:
                 self.set_state(601, is_active=False)
                 self.set_state(603, is_active=False)
-            self.period((dt.date.fromisoformat(market[n][:10]) + dt.timedelta(days=1)).isoformat())
+            self.period((dt.date.fromisoformat(market[n][:10]) + dt.timedelta(days=6)).isoformat())
 
     def daily_project_beside_a_new_weekly_one(self):
         self.adopt_market(rows())
         for n, at in enumerate(daily("2026-10-01", 14)):
             self.ingest_market(9101 + n, at, rows())
         self.adopt_trade("2026-10-10T07:00:00Z")
-        self.period("2026-10-15")
+        self.period("2026-10-31")
 
     def weekly_project_whose_first_run_was_started_by_hand(self):
         self.adopt_market(rows())
@@ -359,7 +363,7 @@ class UnansweredPairTest(StudyCase, unittest.TestCase):
         self.adopt_trade("2026-10-09T07:00:00Z")
         self.trade(9202, "2026-10-10T07:00:00Z")
         self.trade(9203, "2026-10-17T07:00:00Z")
-        self.period("2026-10-20")
+        self.period("2026-10-31")
 
     def run_started_by_hand_before_the_market_projects_last(self):
         self.adopt_market(rows())
@@ -368,10 +372,10 @@ class UnansweredPairTest(StudyCase, unittest.TestCase):
         self.set_state(601)
         self.adopt_trade("2026-10-10T07:00:00Z", name="Avenello · Mercato 2026")
         self.trade(9202, "2026-10-21T07:00:00Z")
-        self.period("2026-10-21", publish=True)
-        for n, at in enumerate(daily("2026-10-22", 30, "07")):
+        self.period("2026-10-31", publish=True)
+        for n, at in enumerate(daily("2026-11-01", 20, "07")):
             self.trade(9203 + n, at)
-        self.asks("2026-11-21") if self.answer is None else self.build("2026-11-21")
+        self.asks("2026-11-30") if self.answer is None else self.build("2026-11-30")
 
     def test_two_projects_that_ran_side_by_side_and_were_both_archived_are_asked_about(self):
         self.both_ran_all_month_then_archived()
@@ -434,8 +438,12 @@ class ExcludeTest(ReplaceCase, unittest.TestCase):
         self.assertIn("market is left out of the period: successor replaced it on 2026-10-19", out)
 
     def test_a_period_dated_before_the_replacement_keeps_the_replaced_project(self):
-        self.build("2026-10-15")
-        self.assertEqual(self.period_file("2026-10-15")["runs"], {"market": [9101, 9102]})
+        study = self.read("study.json")
+        study.update(report_every="weekly", bucket="week")
+        (self.study / "study.json").write_text(json.dumps(study, ensure_ascii=False, indent=2), encoding="utf-8")
+        self.build("2026-10-18")
+        self.assertEqual(self.period_file("2026-10-18")["runs"], {"market": [9102]})
+        self.assertEqual(self.period_file("2026-10-11")["runs"], {"market": [9101]})
 
     def test_the_deck_counts_only_the_successors_questions(self):
         self.build(DATE)
@@ -485,12 +493,21 @@ class ContinueTest(ReplaceCase, unittest.TestCase):
         [continued] = period["continued"]
         self.assertEqual((continued["project"], continued["by"], continued["date"]), ("market", "successor", CHANGE))
 
-    def test_the_halves_compare_the_successor_with_the_replaced_project(self):
+    def test_the_month_before_is_rebuilt_from_the_replaced_project_s_runs_read_as_the_successor_s(self):
+        for n, at in enumerate(("2026-09-07T06:00:00Z", "2026-09-14T06:00:00Z")):
+            self.ingest_market(9091 + n, at, rows())
+        self.build(DATE)
+        self.assertEqual(self.period_file("2026-09-30")["runs"], {"market": [9091, 9092]})
         comparison = self.period_file(DATE)["comparison"]
+        self.assertEqual(comparison["previous"], "2026-09-30")
+        # The replaced project's October runs still ask Lavoro, so it is measured in both months.
         self.assertEqual({d: e["status"] for d, e in comparison["dimensions"]["successor"].items()},
-                         {"prezzo-2": "compared", "scelta-2": "compared", "gusto": "new"})
-        self.assertIn({"project": "successor", "change": "dimension_archived", "dimension": "lavoro", "name": "Lavoro"},
+                         {"prezzo-2": "compared", "scelta-2": "compared", "gusto": "new", "lavoro": "compared"})
+        self.assertIn({"project": "successor", "change": "dimension_added", "dimension": "gusto", "name": "Gusto"},
                       comparison["design_changes"])
+        common = self.period_file(DATE)["record"]["successor"]["common"]
+        self.assertEqual(sorted((c["model"], c["question"]) for c in common),
+                         sorted((m, q) for m in (GPT, GEM) for q in ("lavoro-1", "prezzo-2-1", "scelta-2-1")))
 
     def test_a_question_asked_by_both_is_one_question_with_their_answers_pooled(self):
         block = self.period_file(DATE)["projects"]["successor"]

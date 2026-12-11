@@ -6,7 +6,7 @@ Revised 2026-10-24 against Sentl's MCP as its tool descriptions read that day, o
 instruction: M9 (the statuses, ids, filters and error codes Sentl documents today), M10 (a live
 snapshot, promoted), R6 (release 0.2.0), R3e re-ordered with claude.ai first, M11 (`compare`, moved
 out of M8). Order: M9, M13 (added 2026-10-29), M10, R6, R3e, M11 when a second snapshot of one subject exists. M15 and R6 done 2026-10-29 (v0.2.0 released).
-Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data.
+Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data. M47 done 2026-12-11.
 Rescoped 2026-12-11: aggregation at any granularity, comparisons against any range, change markers, round reliability and an aggregate read tool were asked of Sentl the same day. The skill keeps what one report needs: M47 loses `--against` and partial buckets, and its record carries no label until M49.
 
 **Decisions of 2026-10-16:** MIT licence, public repository at
@@ -1757,7 +1757,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 
 **Done when:** the seven cases pass and the held-out run has listed which earlier report errors the current version still makes.
 
-## M47: A period is a calendar bucket, and one record holds what it is compared with 🔄
+## M47: A period is a calendar bucket, and one record holds what it is compared with ✅
 
 **Why:** a later report's period runs from the last report's last run to the report date (`period.py:735-738`), so consecutive decks cover spans of different length. The monthly bound is a calendar month only on a month's last day (`period.py:31-35`). The deck computes its own comparison with a 20-point step (`deck._change`, `deck.py:599-602`), apart from `compare.called()`, so the two can disagree.
 
@@ -1773,13 +1773,19 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - `_halves` is removed. The existing `comparison` stays until M49 replaces it; `record` carries no label before M49.
 
 **Tasks:**
-- [ ] Test: unit — `period --date 2026-03-10` builds February, compared with January; `--date 2026-03-31` builds March.
-- [ ] Test: unit — `record` keeps only exact model ids × questions × criteria in both buckets; with none common it says so and gives no delta.
-- [ ] Test: unit — a slim pack of a later report holds the bucket before, and `record` is rebuilt from it with no run file of that bucket.
-- [ ] Test: unit — golden cases "model replaced" and "rubric edited" expect the record's common cells; `_halves` is gone.
-- [ ] REPORT.md (a weekly schedule with monthly buckets builds nothing until a month completes), ARCHITECTURE.md (comparison model, period file, pack), CHANGELOG; full suite green.
+- [x] Test: unit — `period --date 2026-03-10` builds February, compared with January; `--date 2026-03-31` builds March.
+- [x] Test: unit — `record` keeps only exact model ids × questions × criteria in both buckets; with none common it says so and gives no delta.
+- [x] Test: unit — a slim pack of a later report holds the bucket before, and `record` is rebuilt from it with no run file of that bucket.
+- [x] Test: unit — golden cases "model replaced" and "rubric edited" expect the record's common cells; `_halves` is gone.
+- [x] REPORT.md (a weekly schedule with monthly buckets builds nothing until a month completes), ARCHITECTURE.md (comparison model, period file, pack), CHANGELOG; full suite green.
 
 **Done when:** two consecutive monthly periods of a golden study cover two whole calendar months, and each holds one `record` per project.
+
+**Deviations:**
+- A later period also starts after the previous report's last run, so runs a period of 0.14.0 or a followed snapshot read inside the bucket are not counted twice. A bucket a report covers exits 2 and `pending` returns `nothing_new`.
+- `unpack` still accepts `.first.json` and `.second.json`, and `design` counts runs per period by `schedule` and `bucket`.
+- Building a later period again from a slim pack is still refused: `comparison` needs the previous period's runs. The record's read of the bucket before from its period file is tested end to end through the next report from a slim pack, and at function level with that bucket's run files deleted.
+- The golden series moved to 22 October so its periods are November and December; criteria hashes are written as `criteria-<n>`. `source-one-week` stays at week 9: one run is under the three an episode needs, and no score or fact changes, so a later week opens nothing either.
 
 ## M48: The deck draws each comparison as a chart from the record
 

@@ -144,7 +144,7 @@ Read the playbook of the route invoked and follow it step by step.
 - **What the operator is told goes in the chat, never in the deck:** runs covered and left
   out, unmatched responses, unavailable runs, a run score that differs from the one computed,
   dimensions shown without a figure, edits detected in Sentl, the periods rebuilt from a
-  project's earlier runs, the two halves of a first period compared with each other, or that
-  no earlier period exists.
+  project's earlier runs or that no earlier period exists, and each project's record of the
+  cells its bucket shares with the bucket before.
 - Talk to the operator in their language. The deck is written in the study's
   `report_language`.

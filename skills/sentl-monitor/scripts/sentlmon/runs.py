@@ -2,12 +2,13 @@
 runs to fetch: for a report, the completed runs of its window not yet ingested, by start time; for
 adopt, the latest completed run. Sentl's listing is newest first with exceptions."""
 
+import datetime as dt
 import json
 from collections import Counter
 
 from . import schema
 from .common import FINAL, RUN_FLOOR, Refused, Study, load_json, parse_time
-from .period import cadence, intervals, previous_cut
+from .period import bucket_name, bucket_size, buckets, cadence, nothing_to_build, previous_cut, reported
 from .replace import left_out, record
 
 
@@ -68,14 +69,20 @@ def _ingested(folder, key):
 
 def _window(folder, key, date, through=False):
     """When the report's runs start from, whether that moment is left out, when they stop, and the last
-    report it follows, if any. With `through`, a report dated `date` is the previous one."""
+    report it follows, if any. A first report reads its bucket and the K before it, rebuilt for the comparison; a later
+    one, the runs of its bucket started after the last run of the report it follows. With `through`, a report dated
+    `date` is the previous one."""
+    cadence(folder.study)
     reports = [e for e in folder.reports() if e["date"] < date or (through and e["date"] == date)]
-    bounds = intervals(date, cadence(folder.study))
+    bounds = buckets(date, bucket_size(folder.study))
     if not reports:
         return bounds[-1][0], False, bounds[0][1], None
     last, ingested = reports[-1], _ingested(folder, key)
     started = {i: parse_time(folder.run(key, i)["started_at"]) for i in last["runs"].get(key, []) if i in ingested}
-    return previous_cut(last, key, started), True, bounds[0][1], last
+    cut = previous_cut(last, key, started)
+    if cut < bounds[0][0]:
+        return bounds[0][0], False, bounds[0][1], last
+    return cut, True, bounds[0][1], last
 
 
 def _unavailable(folder, key):
@@ -87,16 +94,25 @@ def _for_report(folder, key, rows, date, through=False, complete=False):
     """The lines of the report on `key`, the runs to fetch, the count of runs already ingested inside
     the window, and the count of runs left out with no read. With `through`, a report dated `date` is
     the previous one; `complete` says the listing states its total, so nothing older can be missing."""
-    every = cadence(folder.study)
+    size = bucket_size(folder.study)
     ingested = _ingested(folder, key)
     start, later, end, last = _window(folder, key, date, through)
-    if last:
-        lines = [f"Period of {date} on {key}: the completed runs started after the last run of the period of "
-                 f"{last['date']} ({start.isoformat().replace('+00:00', 'Z')}) and up to the end of {date}."]
+    bucket = buckets(date, size, 0)[0]
+    if reported(folder, date, size, through):
+        # The bucket is reported already: nothing is read until the next one completes.
+        start, later = end, False
+        lines = [f"Period of {date} on {key}: {nothing_to_build(folder, date, size, last)}."]
+    elif last:
+        # The last run of the period before falls inside the bucket only after a period built by 0.14.0 or earlier, or
+        # after a followed snapshot.
+        after = (f", after the last run of the period of {last['date']} ({start.isoformat().replace('+00:00', 'Z')})"
+                 if later else "")
+        lines = [f"Period of {date} on {key}: the completed runs started in the {bucket_name(bucket, size)}, the "
+                 f"latest {size} complete by {date}{after}."]
     else:
-        lines = [f"First period of {date} on {key}: the completed runs started from {start.date()} to {date}, the "
-                 f"period's {'week' if every == 'weekly' else 'month'} and the four before it, rebuilt for the "
-                 "comparison."]
+        lines = [f"First period of {date} on {key}: the completed runs started from {start.date()} to "
+                 f"{(end - dt.timedelta(days=1)).date()}, the {bucket_name(bucket, size)}, the latest {size} complete by "
+                 f"{date}, and the four {size}s before it, rebuilt for the comparison."]
 
     def inside(r):
         at = _start(r)
@@ -225,7 +241,9 @@ def pending(root, date):
         return (f"{fetch} run{'s' if fetch != 1 else ''} to fetch, {already} already ingested and in no recorded period: "
                 f"build the period of {date} and its deck.")
     earlier = [e for e in folder.reports() if e["date"] <= date]
-    detail = (f"no completed run is new since the period of {earlier[-1]['date']}" if earlier
+    covered = reported(folder, date, bucket_size(folder.study), through=True)
+    detail = (nothing_to_build(folder, date, bucket_size(folder.study), covered) if covered
+              else f"no completed run is new since the period of {earlier[-1]['date']}" if earlier
               else "no completed run in the window of the first period")
     detail += f"; {waiting} not final yet" if waiting else ""
     detail += "".join(f"; {n} {what}" for what, n in left.items())

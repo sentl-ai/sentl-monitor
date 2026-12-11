@@ -17,7 +17,7 @@ from fixtures import (AVORIA, GEM, GPT, OPERATOR, PRICE_Q, PRICE_TERMS, StudyCas
                       run, weekly)
 from test_detect import ADOPTED, NEW_TEXT, edited
 from test_doctor import skill_md_version
-from test_halves import OLD_PRICE_LOW, day, rows_of
+from test_first_period import OLD_PRICE_LOW, day, rows_of
 from test_history import OCT, runs
 from test_rebuild import ADOPTED as REBUILD_ADOPTED, TEN_WEEKS
 from test_shared_keys import pack as confezione_answers
@@ -29,7 +29,6 @@ MB = 1024 * 1024
 OCT_RUNS = [f"history/runs/brand/{i}.json.gz" for i in range(9101, 9105)]
 NOV_RUNS = [f"history/runs/brand/{i}.json.gz" for i in range(9201, 9206)]
 DEC_FIRST = "history/runs/brand/9301.json.gz"
-OCT_HALVES = ["history/periods/2026-10-31.first.json", "history/periods/2026-10-31.second.json"]
 PERIODS = ["history/periods/2026-10-31.json", "history/periods/2026-11-30.json"]
 DECKS = ["reports/2026-10-31.deck.json", "reports/2026-11-30.deck.json"]
 
@@ -122,8 +121,8 @@ class ThirdReportFromPackTest(PackCase, unittest.TestCase):
         self.assertIn("search-demand.json", entries(carried))
         restored = self.tmp / "restored"
         self.unpack(carried, restored)
-        # The pack is slim: October's runs and halves stayed behind.
-        for rel in OCT_RUNS + OCT_HALVES:
+        # The pack is slim: October's runs stayed behind.
+        for rel in OCT_RUNS:
             self.assertTrue((self.study / rel).exists(), rel)
             self.assertFalse((restored / rel).exists(), rel)
 
@@ -198,7 +197,7 @@ class PackContentsTest(PackCase, unittest.TestCase):
         runs_held = sorted(p.relative_to(self.study).as_posix() for p in (self.study / "history/runs").rglob("*.json.gz"))
         periods = sorted(p.relative_to(self.study).as_posix() for p in (self.study / "history/periods").glob("*.json"))
         self.assertEqual(entries(out), sorted(["manifest.json", *self.state(), *periods, *DECKS, *runs_held]))
-        self.assertTrue(set(OCT_RUNS + OCT_HALVES) <= set(entries(out)))
+        self.assertTrue(set(OCT_RUNS) <= set(entries(out)))
         self.assertTrue(manifest(out)["full"])
 
     def test_inbox_material_and_reports_other_than_the_checked_decks_are_never_packed(self):
@@ -259,7 +258,7 @@ class PackContentsTest(PackCase, unittest.TestCase):
         self.assertFalse((restored / "manifest.json").exists())
         self.assertIn("2026-11-30", proc.stdout)
         self.assertIn("6 runs", proc.stdout)
-        self.assertIn("started after the last run of the period of 2026-11-30", proc.stdout)
+        self.assertIn("The next period is the next calendar bucket after the period of 2026-11-30", proc.stdout)
         self.assertNotRegex(proc.stdout + self.pack("--out", self.tmp / "again.zip").stdout, r"(?i)\breports?\b")
 
 
@@ -613,13 +612,18 @@ class UnpackRefusesTest(PackCase, unittest.TestCase):
         self.read_only(parent)
         self.assertIn("locked", self.refused(self.good, target=parent / "study"))
 
-    # --- the halves -------------------------------------------------------------
+    # --- the halves of a pack written up to 0.14.0 ---------------------------------
 
-    def test_the_halves_of_a_first_report_travel_with_it(self):
-        self.assertTrue(set(OCT_HALVES) <= set(entries(self.good)))
-        self.unpack(self.good, self.target)
-        for rel in OCT_HALVES:
-            self.assertEqual((self.target / rel).read_bytes(), (self.study / rel).read_bytes(), rel)
+    def test_the_halves_of_a_first_report_written_up_to_0_14_0_unpack(self):
+        names = ["history/periods/2026-10-31.first.json", "history/periods/2026-10-31.second.json"]
+
+        def change(items):
+            for name in names:
+                items = add_entry(items, name, b'{"date": "2026-10-31"}\n')
+            return items
+        self.unpack(self.tampered(change), self.target)
+        for name in names:
+            self.assertEqual((self.target / name).read_bytes(), b'{"date": "2026-10-31"}\n', name)
 
 
 class PackSizeCapsTest(PackCase, unittest.TestCase):

@@ -1,5 +1,5 @@
-"""Live tier for a first report on a monitor younger than its report interval: its period
-compares the second half with the first, and its deck passes `check`.
+"""Live tier for a first report: its period covers a whole calendar bucket, holds a record for the project, compares
+with the bucket before it when earlier runs were ingested, and its deck passes `check`.
 
 The assistant runs the report route with read-only tools; this test verifies what it left.
 Opt in with RUN_LIVE=1, SENTL_LIVE_STUDY (the study folder, outside this repository) and
@@ -27,7 +27,7 @@ def load(path):
 @unittest.skipUnless(os.environ.get("RUN_LIVE") == "1" and os.environ.get("SENTL_LIVE_STUDY")
                      and os.environ.get("SENTL_LIVE_PROJECT"),
                      "set RUN_LIVE=1, SENTL_LIVE_STUDY and SENTL_LIVE_PROJECT")
-class LiveHalvesTest(unittest.TestCase):
+class LiveFirstPeriodTest(unittest.TestCase):
 
     def setUp(self):
         self.study = Path(os.environ["SENTL_LIVE_STUDY"]).resolve()
@@ -38,23 +38,30 @@ class LiveHalvesTest(unittest.TestCase):
         self.assertTrue(reports.exists(), "no report recorded in history/reports.json")
         self.first = load(reports)[0]
         periods = self.study / "history" / "periods"
+        self.periods = periods
         self.period = load(periods / f"{self.first['date']}.json")
-        self.halves = [periods / f"{self.first['date']}.{h}.json" for h in ("first", "second")]
 
     def test_the_study_folder_is_outside_the_repository(self):
         self.assertFalse(self.study.is_relative_to(REPO))
 
-    def test_the_first_report_has_no_earlier_period_and_compares_the_two_halves(self):
+    def test_the_first_period_is_a_calendar_bucket_with_a_record_of_the_project(self):
+        bucket = self.period["bucket"]
+        self.assertIn(bucket["size"], ("week", "month", "quarter"))
+        self.assertLess(bucket["start"], bucket["end"])
+        record = self.period["record"][self.key]
+        self.assertEqual({k: record["bucket"][k] for k in ("size", "start", "end")}, bucket)
+        self.assertTrue(record["figures"] is not None or record.get("statement"), "the record has no figure and no statement")
+
+    def test_the_first_period_compares_with_the_bucket_before_when_one_was_rebuilt(self):
         comparison = self.period["comparison"]
-        self.assertIsNone(self.first["previous"])
-        self.assertIsNone(comparison["previous"])
-        self.assertIn("halves", comparison, "the first period was not split into halves")
-        for path, half in zip(self.halves, ("first", "second")):
-            self.assertTrue(path.exists(), f"the {half} half is not in history/periods/")
-            self.assertEqual(load(path)["half"], half)
+        previous = comparison["previous"]
+        self.assertEqual(self.first["previous"], previous)
+        if previous is None:
+            return
+        self.assertTrue(load(self.periods / f"{previous}.json")["rebuilt"])
         compared = [e for (key, _), e in dimension_entries(comparison).items() if key == self.key]
         self.assertTrue(compared, "no dimension of the project is in the comparison")
-        self.assertTrue(any(e["status"] == "compared" for e in compared), "no dimension is compared between the halves")
+        self.assertTrue(any(e["status"] == "compared" for e in compared), "no dimension is compared with the bucket before")
 
     def test_the_first_deck_passes_check(self):
         self.assertIn("deck", self.first, "the first period has no deck recorded in history/reports.json")

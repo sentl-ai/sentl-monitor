@@ -1,8 +1,9 @@
 """A fictional history built to contain every insight of DEVPLAN M2b (done when): two weekly
-periods of daily runs, three rounds each. The second period's material lists every insight
+periods of daily runs on ISO weeks, three rounds each. The second period's material lists every insight
 with its figures."""
 
 import datetime as dt
+import json
 import unittest
 
 from fixtures import CHOICE_Q, GEM, GPT, PRICE_Q, WORK_Q, StudyCase
@@ -17,7 +18,8 @@ NO_JOB = (NO_DATA, 3, ["https://clienti.example/avenello"])
 
 
 def day(n):
-    return f"{dt.date(2026, 10, 1) + dt.timedelta(days=n - 1)}T06:00:00Z"
+    """Day n from Monday 28 September: days 1-7 are ISO week 40, days 8-14 ISO week 41."""
+    return f"{dt.date(2026, 9, 27) + dt.timedelta(days=n)}T06:00:00Z"
 
 
 def rows_of(n):
@@ -36,11 +38,14 @@ class InsightHistoryTest(StudyCase, unittest.TestCase):
     def setUp(self):
         super().setUp()
         self.adopt_market(rows_of(1), rounds=3, report_every="weekly")
+        study = self.read("study.json")
+        study["bucket"] = "week"
+        (self.study / "study.json").write_text(json.dumps(study, ensure_ascii=False, indent=2), encoding="utf-8")
         for n in range(1, 15):
             self.ingest_market(9100 + n, day(n), rows_of(n))
-        self.publish("2026-10-07")
-        self.build("2026-10-14")
-        self.material = (self.study / "history/material/2026-10-14.md").read_text(encoding="utf-8")
+        self.publish("2026-10-04")
+        self.build("2026-10-11")
+        self.material = (self.study / "history/material/2026-10-11.md").read_text(encoding="utf-8")
 
     def test_the_material_lists_every_insight(self):
         for heading in ("##### Fact currency", "##### Sources behind the fact", "##### Sources behind the score",
