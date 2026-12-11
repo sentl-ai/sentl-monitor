@@ -1788,7 +1788,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - Building a later period again from a slim pack is still refused: `comparison` needs the previous period's runs. The record's read of the bucket before from its period file is tested end to end through the next report from a slim pack, and at function level with that bucket's run files deleted.
 - The golden series moved to 22 October so its periods are November and December; criteria hashes are written as `criteria-<n>`. `source-one-week` stays at week 9: one run is under the three an episode needs, and no score or fact changes, so a later week opens nothing either.
 
-## M48: The deck draws each comparison as a chart from the record
+## M48: The deck draws each comparison as a chart from the record 🔄
 
 **Why:** the deck has no chart over time, only bars and meters (`deck.py:2290-2385`). Its slide of what changed reads two period files through `_second` (`deck.py:625-642`) and is not drawn when the compared period has no deck (M44).
 
@@ -1806,6 +1806,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - [ ] Test: unit — a deck whose compared bucket has no deck draws the slide of what changed (M44 task 1).
 - [ ] Test: unit — `check` accepts "Sonar: 49 of 49, against 17 of 25 in October" when `record` holds both, and refuses it otherwise (M44 tasks 2, 4).
 - [ ] Test: unit — the method slide states the models and rounds the bucket's runs answered with (`observed`), never the version's `plan` (held-out: a design described from a first run of 3 rounds).
+- [ ] `runs.py` names a bucket with `period.bucket_name`; its own `_bucket_label` is removed.
 - [ ] DECK.md, CHANGELOG; full suite green; release.
 
 **Done when:** a study rebuilt under `continue` with no earlier deck gets a deck with a chart and a slide of what changed, with no hand edit.
