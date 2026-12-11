@@ -1856,7 +1856,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - Left open: the first report of a followed snapshot whose runs lie in the report's own bucket has no common cell, because the bucket before holds none of them; `comparison` used to compare it with the snapshot's period.
 - The slide's table shows each headline's `before`, `now` and `effect`, which its label is computed from; a row with no headline keeps the pooled `figures`. The footer and the cover name the bucket.
 
-## M50: Facts have dates, and an answer reporting an old figure as former counts as current
+## M50: Facts have dates, and an answer reporting an old figure as former counts as current 🔄
 
 **Why:** wrong facts were the most actionable findings of 2026-12-10, and the judge scored several of them 4 or 5. `fact_terms` (`insights.py:19-29`) pools a question's facts with no dates. An answer saying the old holder has left counts as stating only the old figure (M43), and under `continue` two facts on one question are refused (M44).
 
