@@ -246,7 +246,7 @@ class SlidesTest(SecondCase):
         slide = re.search(r'<section class="slide changed.*?</section>', self.page(), re.S).group(0)
         self.assertIn("Novembre 2026 a confronto con ottobre 2026", slide)
         self.assertIn("<svg", slide)
-        self.assertIn("La tabella confronta le risposte di 2 assistenti su 2 a 3 domande su 3", slide)
+        self.assertIn("La tabella confronta solo le risposte poste e valutate allo stesso modo nei due mesi: 3 domande su 3, da 2 assistenti su 2.", slide)
 
     def test_a_first_edition_shows_neither(self):
         self.save_doc(self.first)

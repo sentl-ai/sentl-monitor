@@ -163,9 +163,9 @@ DECK = {
         "labels": {"changed": "cambiato", "stable": "stabile", "cannot tell": "non si può dire"},
         "provisional": "provvisorio: {runs} run o meno",
         "points": ("{n} punto", "{n} punti"),
-        "trend_basis": "La tabella confronta le risposte di {models} {assistants} su {all_models} a {questions} {asked} su "
-                       "{all_questions}, poste e valutate allo stesso modo {both}; ogni domanda e ogni assistente pesano "
-                       "uguale nei due.",
+        "trend_basis": "La tabella confronta solo le risposte poste e valutate allo stesso modo {both}: {questions} "
+                       "{asked} su {all_questions}, da {models} {assistants} su {all_models}. Ogni domanda e ogni "
+                       "assistente pesano uguale.",
         "trend_assistants": ("assistente", "assistenti"),
         "trend_questions": ("domanda", "domande"),
         "in_both": {"week": "nelle due settimane", "month": "nei due mesi", "quarter": "nei due trimestri"},
@@ -174,6 +174,7 @@ DECK = {
                        "criteria": "Nessuna domanda è stata posta allo stesso assistente e valutata allo stesso modo nei "
                                    "due periodi ({then}, {now}): i due periodi non sono confrontati."},
         "week_of": "settimana del {date}",
+        "week_named": "settimana {week}",
         "quarter": "{n}° trimestre {year}",
         "quarter_short": "{n}° trim. {year}",
         "rounds_each": "{n} ripetizioni ciascuna",
@@ -323,9 +324,9 @@ DECK = {
         "labels": {"changed": "changed", "stable": "stable", "cannot tell": "cannot tell"},
         "provisional": "provisional: {runs} runs or fewer",
         "points": ("{n} point", "{n} points"),
-        "trend_basis": "The table compares the answers of {models} of {all_models} {assistants} to {questions} of "
-                       "{all_questions} {asked}, asked and rated the same way {both}; each question and each assistant "
-                       "weighs the same in both.",
+        "trend_basis": "The table compares only the answers asked and judged the same way {both}: {questions} of "
+                       "{all_questions} {asked}, from {models} of {all_models} {assistants}. Each question and each "
+                       "assistant weighs the same.",
         "trend_assistants": ("assistant", "assistants"),
         "trend_questions": ("question", "questions"),
         "in_both": {"week": "in both weeks", "month": "in both months", "quarter": "in both quarters"},
@@ -334,6 +335,7 @@ DECK = {
                        "criteria": "No question was asked of the same assistant and rated the same way in the two periods "
                                    "({then}, {now}): the two are not compared."},
         "week_of": "week of {date}",
+        "week_named": "week {week}",
         "quarter": "Q{n} {year}",
         "quarter_short": "Q{n} {year}",
         "rounds_each": "{n} rounds each",

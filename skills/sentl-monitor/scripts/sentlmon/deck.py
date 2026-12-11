@@ -1016,7 +1016,7 @@ def _comparison_plan(m, of):
         if c["none"]:
             out.append(f"- nothing is compared: {'the assistants are different models' if c['none'] == 'models' else 'no question was asked and rated the same way'} in both")
         for metric in METRICS:
-            f = c["figures"].get(metric)
+            f = _row_figure(c, metric)
             if f:
                 a, b, diff = _shown_pair(metric, f, "en")
                 out.append(f"- {metric}: {a} in {then}, {b} in {now}, difference {diff}; "
@@ -1795,6 +1795,13 @@ def _record_allowed(rec, asked, decimals, percents, pairs):
         if n["stating"]:
             _ratio(n["current"], n["stating"], percents, pairs)
     figures = rec.get("figures") or {}
+    # The table shows each headline's own figures and effect, and the pooled figures stay citable.
+    for metric, h in ((rec.get("headlines") or {}).get("project") or {}).items():
+        a, b = _rounded(metric, h["before"]), _rounded(metric, h["now"])
+        if metric == "mean":
+            decimals.update({a, b, round_half_up(abs(h["effect"]), 1)})
+        else:
+            percents.update({a, b, int(fmt_percent(abs(h["effect"]))[:-1])})
     levels = [figures.get("project") or {}, *(figures.get("dimensions") or {}).values(), *(figures.get("questions") or {}).values()]
     for level in levels:
         for metric, f in level.items():
@@ -3119,9 +3126,16 @@ def _rounded(metric, value):
 
 
 def _shown_pair(metric, f, lang, t=None):
-    """(before, now, difference) of a figure of `record` as the slide writes them; the difference is that of the two
-    values shown, so the row adds up as the reader reads it."""
+    """(before, now, difference) of a figure as the slide writes them. A headline's own `effect` is the difference when it
+    has one, so a figure and its label never disagree; a pooled figure of `record` has the difference of the two values
+    shown, so the row adds up as the reader reads it."""
     a, b = _rounded(metric, f["before"]), _rounded(metric, f["now"])
+    if "effect" in f:
+        diff = round_half_up(f["effect"], 1) if metric == "mean" else int(fmt_percent(f["effect"])[:-1])
+        sign = "+" if diff > 0 else "\u2212" if diff < 0 else ""
+        if metric == "mean":
+            return fmt_decimal(a, lang), fmt_decimal(b, lang), sign + fmt_decimal(abs(diff), lang)
+        return f"{a}%", f"{b}%", sign + (t or DECK[lang])["points"][abs(diff) != 1].format(n=abs(diff))
     if metric == "mean":
         diff = round_half_up(b - a, 1)
         sign = "+" if diff > 0 else "\u2212" if diff < 0 else ""
@@ -3143,6 +3157,19 @@ def _bucket_words(entry, lang, short=False):
     if entry["size"] == "week":
         return f"{start.day} {month[:3]}" if short else fill(t["week_of"], lang, date=fmt_date(start, lang))
     return f"{month[:3]} {start.year}" if short else f"{month} {start.year}"
+
+
+def _period_words(period, lang):
+    """What the footer and the cover name as the period: its bucket ("dicembre 2026", "settimana 2026-W49", "Q4 2026"), or
+    for a period file with none (a snapshot, an old file) the days from its first run to its last."""
+    bucket = period.get("bucket")
+    if not bucket:
+        return span(period["from"], period["to"], lang)
+    t, start = DECK[lang], parse_time(bucket["start"]).date()
+    if bucket["size"] == "week":
+        year, week = start.isocalendar()[:2]
+        return t["week_named"].format(week=f"{year}-W{week:02d}")
+    return _bucket_words(bucket, lang)
 
 
 def _model_name(model, names):
@@ -3261,13 +3288,19 @@ def _trend(c, names, t, lang):
             f'<p class="trend-cap">{esc(caption)}</p></div>')
 
 
+def _row_figure(c, metric):
+    """The figure of a row of the slide of what changed: the headline's before, now and effect, which its label is
+    computed from, else the record's pooled figure of the project. None when the record has neither."""
+    return (c.get("headlines") or {}).get(metric) or c["figures"].get(metric)
+
+
 def _trend_table(c, m, t, lang):
     """Both buckets' figures on the cells they share, the difference of each and its label."""
     then, now = _bucket_words(c["before"], lang, short=True), _bucket_words(c["bucket"], lang, short=True)
     head = "".join(f"<th>{esc(h)}</th>" for h in ("", then, now, t["trend_difference"], t["trend_label"]))
     rows = []
     for metric in METRICS:
-        f = c["figures"].get(metric)
+        f = _row_figure(c, metric)
         if not f:
             continue
         label = t["trend_rows"]["favourable_fidelity" if metric == "favourable" and m["fidelity"] else metric]
@@ -3389,7 +3422,7 @@ def _slides(study, period, doc, m, chosen):
     t = DECK[lang]
     order = _order(doc, m, t)
     subject = m["subject"]
-    days = span(period["from"], period["to"], lang)
+    days = _period_words(period, lang)
     logo = f'<img src="{html.escape(chosen["logo"], quote=True)}" alt="">' if chosen.get("logo") else ""
     who = (doc.get("opening") or {}).get("who") or ""
     by = f'<div class="cover-line">{esc(t["cover_by"].format(by=m["by"]))}</div>' if m["by"] else ""
@@ -3415,7 +3448,7 @@ def page_of(root, date=None, option=None):
     lang = study["report_language"]
     m = build_model(folder, study, period, doc)
     _, slides = _slides(study, period, doc, m, chosen)
-    days = span(period["from"], period["to"], lang)
+    days = _period_words(period, lang)
     font = f'<link rel="stylesheet" href="{html.escape(chosen["font_url"], quote=True)}">' if chosen.get("font_url") else ""
     style = sentl_theme.variables(chosen) + STYLE + (chosen.get("css") or "")
     text = (f'<!doctype html>\n<html lang="{html.escape(lang)}"><head><meta charset="utf-8"><title>{esc(m["subject"])} · {esc(days)}</title>'

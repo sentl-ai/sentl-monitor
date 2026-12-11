@@ -11,7 +11,7 @@ from unittest import mock
 
 import goldens
 from fixtures import GEM, GPT, results
-from sentlmon import deck
+from sentlmon import deck, labels, period
 from sentlmon import pdf as report_pdf
 from sentlmon.check import _figures
 from test_deck import DATE, DeckCase
@@ -198,23 +198,38 @@ class ObservedTest(InsightCase, unittest.TestCase):
 class BasisTest(unittest.TestCase):
     """The sentence under the table counts the assistants and questions it compares."""
 
-    def slide(self, lang, models, questions):
+    def slide(self, lang, models, questions, bucket=None):
         c = {**COMPARED, "key": "market", "name": "Mercato", "none": None, "models": models, "questions": questions,
              "figures": {}, "series": SERIES}
+        c.update(bucket or {})
         m = {"names": NAMES, "subject": "Avenello", "fidelity": False, "changed": [c]}
         return deck._changed_slide({}, c, m, deck.DECK[lang], lang)
 
-    def test_a_count_of_one_takes_the_singular(self):
-        self.assertIn("di 1 assistente su 3 a 1 domanda su 3", self.slide("it", (1, 3), (1, 3)))
-        self.assertIn("of 1 of 1 assistant to 1 of 1 question,", self.slide("en", (1, 1), (1, 1)))
+    def test_the_sentence_in_italian(self):
+        self.assertIn("La tabella confronta solo le risposte poste e valutate allo stesso modo nei due mesi: 3 domande su 3, "
+                      "da 2 assistenti su 2. Ogni domanda e ogni assistente pesano uguale.", self.slide("it", (2, 2), (3, 3)))
 
-    def test_counts_above_one_take_the_plural(self):
-        self.assertIn("di 2 assistenti su 3 a 4 domande su 5", self.slide("it", (2, 3), (4, 5)))
-        self.assertIn("of 1 of 3 assistants to 1 of 3 questions,", self.slide("en", (1, 3), (1, 3)))
+    def test_the_sentence_in_english(self):
+        self.assertIn("The table compares only the answers asked and judged the same way in both months: 3 of 3 questions, "
+                      "from 2 of 2 assistants. Each question and each assistant weighs the same.",
+                      self.slide("en", (2, 2), (3, 3)))
+
+    def test_a_count_of_one_takes_the_singular(self):
+        self.assertIn(": 1 domanda su 3, da 1 assistente su 2.", self.slide("it", (1, 2), (1, 3)))
+        self.assertIn(": 1 of 3 questions, from 1 of 2 assistants.", self.slide("en", (1, 2), (1, 3)))
+        self.assertIn(": 1 of 1 question, from 1 of 1 assistant.", self.slide("en", (1, 1), (1, 1)))
+
+    def test_the_period_word_is_the_one_of_the_bucket(self):
+        weeks = {"bucket": {**COMPARED["bucket"], "size": "week"}}
+        self.assertIn("nelle due settimane:", self.slide("it", (1, 1), (1, 1), weeks))
+        self.assertIn("in both weeks:", self.slide("en", (1, 1), (1, 1), weeks))
+        quarters = {"bucket": {**COMPARED["bucket"], "size": "quarter"}}
+        self.assertIn("nei due trimestri:", self.slide("it", (1, 1), (1, 1), quarters))
+        self.assertIn("in both quarters:", self.slide("en", (1, 1), (1, 1), quarters))
 
 
 def headline(label, provisional=False):
-    return {"effect": 0.4, "low": None if provisional else 0.35, "high": None if provisional else 0.45,
+    return {"before": 0.5, "now": 0.9, "effect": 0.4, "low": None if provisional else 0.35, "high": None if provisional else 0.45,
             "label": None if provisional else label, "provisional": provisional, "q": None if provisional else 0.01}
 
 
@@ -248,6 +263,68 @@ class LabelColumnTest(unittest.TestCase):
         found = self.labels("en", {m: headline(None, provisional=True) for m in FIGURES})
         self.assertEqual(found, ["provisional: 3 runs or fewer"] * 3)
         self.assertIn("provvisorio: 3 run o meno", self.table("it", {"mean": headline(None, provisional=True)}))
+
+
+def unequal_record():
+    """A project's record whose cell, in each bucket, has two runs of unequal answer counts: before, a run of 1 answer
+    scoring 5 and a run of 9 answers scoring 1 (pooled 1.4, run values 5 and 1, mean 3.0); now, 4.0 in both runs."""
+    def row(run, mean, answers):
+        return {"run": run, "answers": answers, "judged": answers, "mean": mean, "present": answers, "favourable": 0}
+
+    def cell(runs):
+        return {"model": GPT, "question": "q1", "criteria": "h", "runs": runs}
+    asked = [{"key": "d", "questions": [{"key": "q1"}]}]
+    rec = period._record(COMPARED["bucket"], COMPARED["before"], [cell([row(11, 4.0, 5), row(12, 4.0, 5)])],
+                         [cell([row(1, 5.0, 1), row(2, 1.0, 9)])], asked)
+    labels.label_record(rec, asked, labels.MARGINS)
+    return rec
+
+
+class RunValueTableTest(unittest.TestCase):
+    """M49: the table shows the figures its labels come from: the headline's before, now and effect."""
+
+    def table(self, lang="en", drop=()):
+        rec = unequal_record()
+        headlines = {k: v for k, v in rec["headlines"]["project"].items() if k not in drop}
+        c = {**COMPARED, "figures": rec["figures"]["project"], "headlines": headlines}
+        return deck._trend_table(c, {"subject": "Avenello", "fidelity": False}, deck.DECK[lang], lang), rec
+
+    def rows(self, html):
+        return {re.search(r"<td>(.*?)</td>", r).group(1): re.findall(r'<td class="[^"]*">(.*?)</td>', r)
+                for r in re.findall(r"<tr>(.*?)</tr>", html)[1:]}
+
+    def test_the_pooled_and_the_run_value_figures_differ_in_the_record(self):
+        rec = unequal_record()
+        self.assertEqual(rec["figures"]["project"]["mean"]["before"], 1.4)
+        self.assertEqual(rec["headlines"]["project"]["mean"]["before"], 3.0)
+
+    def test_a_row_with_a_headline_shows_its_before_now_and_effect(self):
+        html, _ = self.table()
+        mean = [r for r in self.rows(html).values()][0]
+        self.assertEqual(mean[:3], ["3.0", "4.0", "+1.0"])
+
+    def test_the_pooled_figure_is_not_shown(self):
+        html, _ = self.table()
+        self.assertNotIn(">1.4<", html)
+        self.assertNotIn("+2.6", html)
+
+    def test_a_share_row_shows_the_headline_in_points(self):
+        html, rec = self.table()
+        presence = rec["headlines"]["project"]["presence"]
+        self.assertEqual(presence["before"], 1.0)
+        self.assertIn("<td class=\"num\">100%</td>", html)
+
+    def test_a_row_with_no_headline_keeps_the_pooled_figures_and_no_label(self):
+        html, _ = self.table(drop=("mean",))
+        row = html.split("<tr>")[2]
+        self.assertIn(">1.4<", row)
+        self.assertIn('<td class="label"></td>', row)
+
+    def test_check_accepts_the_figures_the_slide_shows(self):
+        rec = unequal_record()
+        decimals, percents, pairs = set(), set(), set()
+        deck._record_allowed(rec, [], decimals, percents, pairs)
+        self.assertTrue({3.0, 4.0, 1.0} <= decimals, decimals)
 
 
 class TrendWordTest(unittest.TestCase):
@@ -315,3 +392,40 @@ class PrintTest(NoEarlierDeckCase, unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FooterTest(unittest.TestCase):
+    """The footer of a deck names its bucket; a period with none keeps the span of its runs."""
+
+    def days(self, lang, bucket, start="2026-10-12T00:00:00Z", end="2026-12-31T00:00:00Z"):
+        p = {"from": start, "to": end}
+        if bucket:
+            p["bucket"] = bucket
+        return deck._period_words(p, lang)
+
+    def test_a_month(self):
+        bucket = {"size": "month", "start": "2026-12-01T00:00:00Z", "end": "2027-01-01T00:00:00Z"}
+        self.assertEqual(self.days("it", bucket), "dicembre 2026")
+        self.assertEqual(self.days("en", bucket), "December 2026")
+
+    def test_a_week(self):
+        bucket = {"size": "week", "start": "2026-11-30T00:00:00Z", "end": "2026-12-07T00:00:00Z"}
+        self.assertEqual(self.days("it", bucket), "settimana 2026-W49")
+        self.assertEqual(self.days("en", bucket), "week 2026-W49")
+
+    def test_a_quarter(self):
+        bucket = {"size": "quarter", "start": "2026-10-01T00:00:00Z", "end": "2027-01-01T00:00:00Z"}
+        self.assertEqual(self.days("it", bucket), "4\u00b0 trimestre 2026")
+        self.assertEqual(self.days("en", bucket), "Q4 2026")
+
+    def test_a_period_with_no_bucket_keeps_the_span(self):
+        self.assertEqual(self.days("en", None), "12 October – 31 December 2026")
+
+
+class FooterDeckTest(NoEarlierDeckCase, unittest.TestCase):
+
+    def test_the_footers_and_the_cover_name_the_bucket(self):
+        self.save_doc(self.complete())
+        page = deck.page_of(self.study, DATE)[0]
+        self.assertIn("Avenello · ottobre 2026</span>", page)
+        self.assertNotIn("1\u201331 ottobre", page)

@@ -1819,7 +1819,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - A period built under another answer to a replacement is compared on the cells the record rebuilds from its runs, where `_second` drew no row.
 - `deck` moves a title and a read filled under `earlier` to the first project's `changed` entry, so a deck in progress keeps its text.
 
-## M49: Changes are labelled from run-level intervals against a margin 🔄
+## M49: Changes are labelled from run-level intervals against a margin ✅
 
 **Why:** `compare.called()` (`compare.py:24-31`) ignores sample size: over six weeks with no change in one study, it called 10 of 55 per-question comparisons. The rounds of one run repeat each other (intraclass correlation up to 0.78 in the studies read), so answers are not independent.
 
@@ -1843,9 +1843,9 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - [x] Test: unit — `screen` lists cells by effect without a label; BH adjusts only the headline family.
 - [x] ARCHITECTURE.md (comparison model), DECK.md, CHANGELOG; full suite green.
 
-- [~] Test: unit — each row of the slide of what changed shows the headline's own `before`, `now` and `effect`, the run-value figures its label is computed from, so a figure and its label never disagree; the pooled record figures stay in `record` for the chart's reader.
-- [~] Test: unit — the basis sentence reads "only the answers asked and judged the same way in both months: 3 of 3 questions, from 2 of 2 assistants", in both languages.
-- [~] Test: unit — the footer of a monthly deck names the bucket ("December 2026"), not the span from the first run to the bucket's end.
+- [x] Test: unit — each row of the slide of what changed shows the headline's own `before`, `now` and `effect`, the run-value figures its label is computed from, so a figure and its label never disagree; the pooled record figures stay in `record` for the chart's reader.
+- [x] Test: unit — the basis sentence reads "only the answers asked and judged the same way in both months: 3 of 3 questions, from 2 of 2 assistants", in both languages.
+- [x] Test: unit — the footer of a monthly deck names the bucket ("December 2026"), not the span from the first run to the bucket's end.
 
 **Done when:** every golden case gets the label its injected change implies, and no change is called in the weeks without one.
 
@@ -1853,7 +1853,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - `comparison` goes with its verdict changes, which the screen replaces; `previous`, `design_changes`, `cited` and `presence_sources` move to the period's top level (`since.py`), set against the period before alone, and `presence_sources` follows the project's presence label. `K` survives as `period.REBUILT`: the buckets a first period rebuilds and the period files a slim pack keeps.
 - `compare` labels snapshots from per-run values, so a one-run side is provisional; the trend-word check works per project slide, with Italian trend words added. A replacement answered otherwise now leaves out design changes and cited domains only, and the operator line says so.
 - Left open: the first report of a followed snapshot whose runs lie in the report's own bucket has no common cell, because the bucket before holds none of them; `comparison` used to compare it with the snapshot's period.
-- Left open: the slide's table shows `figures` (each cell's runs pooled) beside labels from `headlines` (the mean of run values); the two differ when runs give a cell unequal numbers of answers.
+- The slide's table shows each headline's `before`, `now` and `effect`, which its label is computed from; a row with no headline keeps the pooled `figures`. The footer and the cover name the bucket.
 
 ## M50: Facts have dates, and an answer reporting an old figure as former counts as current
 

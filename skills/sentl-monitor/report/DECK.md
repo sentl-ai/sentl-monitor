@@ -424,14 +424,18 @@ against <bucket before>". The code draws the rest of the slide from the period's
   where a bucket has no answer, a ring and the model's name where a maker answers with a model it did not answer with
   before, and the two buckets compared shaded;
 - a table of both buckets' figures on the answers they share (the same assistant, question and rating criteria), the
-  difference of each and its label: **changed** when the whole 95% interval of the difference lies beyond the study's
+  difference of each and its label. A row with a label shows the figures the label is computed from (the mean of each
+  bucket's run values and their difference); a row with none shows the pooled figures of the record. The label is: **changed** when the whole 95% interval of the difference lies beyond the study's
   margin (0.3 points on the mean rating and 10 points on a share unless `study.json` sets `margins`), **stable** when it
   lies within it, **cannot tell** otherwise (in Italian cambiato, stabile, non si può dire). A row whose bucket holds 3
   runs or fewer reads "provisional: 3 runs or fewer", with no label;
-- a sentence saying how many assistants and questions the table compares, of all those that answered. With no answer
-  shared, the sentence says why and the slide shows no table and no difference.
+- a sentence saying how many questions and assistants the table compares, of all those that answered ("The table
+  compares only the answers asked and judged the same way in both months: 3 of 3 questions, from 2 of 2 assistants. Each
+  question and each assistant weighs the same."). With no answer shared, the sentence says why and the slide shows no table and no difference.
 
-The slide is drawn whether or not the bucket before has a deck. Fill:
+The slide is drawn whether or not the bucket before has a deck. The cover and the footer of every slide name the
+report's bucket ("December 2026", "week 2026-W49", "Q4 2026"); a period file with no bucket, a snapshot's for one, shows
+the days from its first run to its last. Fill:
 
 - `changed.<key>.title`: what the table shows, as a sentence, or that the two buckets are not compared;
 - `changed.<key>.read`: the one or two figures that matter, with the counts of both buckets. The figures file lists each
