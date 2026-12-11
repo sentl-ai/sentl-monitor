@@ -1,5 +1,5 @@
-"""`period`: the runs of one calendar bucket pooled, compared with the buckets before it, the record of that comparison
-on the cells both buckets share, and the material the report is written from."""
+"""`period`: the runs of one calendar bucket pooled, the record of its comparison with the bucket before on the cells both
+buckets share, each headline of that record labelled (labels.py), and the material the report is written from."""
 
 import datetime as dt
 import re
@@ -12,7 +12,8 @@ from . import schema
 from .adopt import criteria_hash
 from .replace import applied, changed_since, left_out, pair_question, record, unanswered, without
 from .ingest import resettle
-from .compare import K, compare, dimension_entries
+from . import labels
+from .since import changes as since_changes
 from .insights import (EPS, TOP_SOURCES, classify, episodes, fact_cell, fact_terms, page_of, readings, reset,
                        says_missing, top_sources)
 
@@ -27,6 +28,9 @@ BUCKETS = ("week", "month", "quarter")
 DEFAULT_BUCKET = "month"
 # The figures `record` gives on the cells two buckets share.
 METRICS = ("mean", "presence", "favourable", "current")
+# A first report rebuilds this many buckets before its own from the project's runs: the record's bucket before is the
+# latest of them, and the chart of the record draws them all.
+REBUILT = 4
 
 
 class BelowFloor(Exception):
@@ -60,7 +64,7 @@ def _midnight(day):
     return dt.datetime.combine(day, dt.time(), dt.timezone.utc)
 
 
-def buckets(date, size, count=K):
+def buckets(date, size, count=REBUILT):
     """[start, end) of the latest bucket of `size` complete by the end of the day `date`, then of the `count` buckets
     before it, as times at UTC midnight."""
     end = _start_of(dt.date.fromisoformat(date) + dt.timedelta(days=1), size)
@@ -929,7 +933,20 @@ def _record_line(key, rec):
     head = f"Record of {key}: the {name(rec['bucket'])}, against the {name(before)} read from {source}."
     if not rec["common"]:
         return f"{head} {rec['statement']}"
-    return f"{head} {len(rec['common'])} cell(s) hold answers in both."
+    found = rec.get("headlines") or {}
+    held = [("project", m, h) for m, h in (found.get("project") or {}).items()] + \
+        [(f"dimension {d}", m, h) for d, hs in (found.get("dimensions") or {}).items() for m, h in hs.items()]
+    if any(h["provisional"] for _, _, h in held):
+        told = (f"Provisional: a bucket holds {labels.PROVISIONAL_RUNS} runs or fewer on those cells, so no headline is "
+                "labelled.")
+    else:
+        scopes = {}
+        for scope, metric, h in held:
+            if h["label"] == labels.CHANGED:
+                scopes.setdefault(scope, []).append(metric)
+        told = ("Labelled changed: " + "; ".join(f"{scope} {', '.join(ms)}" for scope, ms in scopes.items()) + "."
+                if scopes else "No headline is labelled changed.")
+    return f"{head} {len(rec['common'])} cell(s) hold answers in both. {told}"
 
 
 def _left_out(period, where):
@@ -960,7 +977,8 @@ def build(root, date, models_file=None):
         _require_choice(study, root)
     folds = _folds(study)
     reports = [] if snapshot else [e for e in folder.reports() if e["date"] < date]
-    # The period's bucket, then the K before it, which a first report rebuilds and the record's bucket before is one of.
+    # The period's bucket, then the REBUILT before it, which a first report rebuilds and the record's bucket before is one
+    # of.
     bounds = None if snapshot else buckets(date, size)
     periods_dir = folder.path("history", "periods")
 
@@ -1065,6 +1083,7 @@ def build(root, date, models_file=None):
                 tables[bounds_before[0]] = before_cells(study, earlier_files, bounds_before, size, from_runs)
             return tables[bounds_before[0]]
 
+        given = labels.margins(study)
         for b, one, _ in measured:
             before = (_midnight(_shift(b[0].date(), size, -1)), b[0])
             cells, source = table(before)
@@ -1072,6 +1091,7 @@ def build(root, date, models_file=None):
             one["record"] = {k: _record(one["bucket"], {**bucket_entry(before, size), "period": source},
                                         tables[b[0]][0][k], cells.get(k, []), one["asked"][k])
                              for k in one["projects"]}
+            labels.label_records(one["record"], one["asked"], given)
         # The chart of the report's period: each project's points over the buckets in history.
         started = [parse_time(r["started_at"]) for k in keys for r in runs[k] if r.get("started_at")]
         first = _midnight(_start_of(min(started).date(), size)) if started else bounds[0][0]
@@ -1097,21 +1117,21 @@ def build(root, date, models_file=None):
 
     dates = {e["date"] for e in reports}
     dates |= {p.stem for p in periods_dir.glob("*.json") if p.stem < date and load_json(p).get("rebuilt")}
-    prevs = [load_json(periods_dir / f"{d}.json") for d in sorted(dates, reverse=True)[:K]
+    # The period before: its answers open the episodes and its design and cited domains are set against this one's.
+    prevs = [load_json(periods_dir / f"{d}.json") for d in sorted(dates, reverse=True)[:1]
              if (periods_dir / f"{d}.json").exists()]
-    # The answers of the previous period are read.
-    folder.require_runs(prevs[:1], date)
-    # A period built under another answer to a replacement holds another series for the projects concerned.
+    folder.require_runs(prevs, date)
+    # A period built under another answer to a replacement holds another series for the projects concerned: their design
+    # and cited domains are not set against it. The record reads that bucket again from its runs (`before_cells`).
     broken = [changed_since(study, p) for p in prevs]
-    lines += [f"{k} is not compared with the period of {p['date']}: that period was built under another answer for {old} "
-              f"({_answer(was)}; now {_answer(now)}) (tell the operator)."
+    lines += [f"The design changes and cited domains of {k} are not set against the period of {p['date']}: that period "
+              f"was built under another answer for {old} ({_answer(was)}; now {_answer(now)}) (tell the operator)."
               for p, found in zip(prevs, broken) for k, (old, was, now) in sorted(found.items())]
     prevs = [without(p, found) for p, found in zip(prevs, broken)]
-    older = sorted(p["date"] for p in prevs if p.get("names_counted_in") != NAMES_IN)
-    if older:
-        lines.append(f"The period{'s' if len(older) > 1 else ''} of {', '.join(older)} counted the names in the whole answer, "
-                     "links included, and this one counts them in the answers' text, without link addresses: presence can "
-                     "differ by a few answers for that alone (tell the operator).")
+    if prevs and prevs[0].get("names_counted_in") != NAMES_IN:
+        lines.append(f"The period of {prevs[0]['date']} counted the names in the whole answer, links included, and this "
+                     "one counts them in the answers' text, without link addresses: presence can differ by a few answers "
+                     "for that alone (tell the operator).")
     cache = {(k, r["run_id"]): r for k in keys for r in runs[k]}
     # A run listed under a project that carries on another's series may be the other's: it is read from its own folder.
     owner = {r["run_id"]: k for k in keys for r in runs[k]}
@@ -1122,23 +1142,18 @@ def build(root, date, models_file=None):
             cache[(key, run_id)] = folder.run(key, run_id)
         return cache[(key, run_id)]
 
-    def answers(period, key, q, m):
-        out = []
-        for run, gone in _runs_of(period, key, run_of):
-            if q in gone:
-                continue
-            out += [(run["started_at"], run["run_id"], r) for r in run["responses"]
-                    if (r["question"], r["model"]) == (q, m) and r["match"] != "unmatched" and r["score"] is not None]
-        return out
-
     earlier = {k: _runs_of(prevs[0], k, run_of) if prevs and k not in broken[0] else [] for k in keys}
     matched = _resolved(folds, chosen, versions, study)
     now = {k: [(run, ()) for run in _pooled(chosen, k, matched)] for k in keys}
-    current["comparison"] = compare(study, current, prevs, versions, answers, reader.owned)
+    current["previous"] = prevs[0]["date"] if prevs else None
+    current.update(since_changes(study, current, prevs[0] if prevs else None, versions, reader.owned))
     # The insights the findings are written from read the whole period.
     _add_episodes(study, current, earlier, now, versions)
-    current["comparison"]["presence_sources"] = _presence_sources(current, earlier, now, reader)
+    current["presence_sources"] = _presence_sources(current, earlier, now, reader)
     seen = {m for p in [current, *prevs] for b in p["projects"].values() for m in b["by_model"]}
+    for rec in (current.get("record") or {}).values():
+        seen |= {c["model"] for side in ("bucket", "before") for c in rec[side]["cells"]}
+        seen |= {m for e in rec.get("series") or () for v in e["vendors"].values() for m in v["models"]}
     current["names"] = {m: public_name(m, names) for m in sorted(seen)}
     write_json(periods_dir / f"{date}.json", current)
 
@@ -1149,19 +1164,14 @@ def build(root, date, models_file=None):
             responses = [{**r, "run": run["run_id"]} for run in kept for r in run["responses"] if r["match"] != "unmatched"]
             material += _material(proj, current["asked"][proj["key"]], current["projects"][proj["key"]],
                                   responses, kept, names, reader, study.get("report_language") or "en")
-    material += _changes_material(study, current, versions, names, lambda key, ref: next(
-        r for r in run_of(key, ref["run_id"])["responses"] if r["response_id"] == ref["response_id"]))
+    material += _changes_material(study, current, versions, names)
     write_text(folder.path("history", "material", f"{date}.md"), "\n".join(material) + "\n")
 
-    c = current["comparison"]
     head = [f"Period {date}: " + "; ".join(f"{k} runs {v}" for k, v in current["runs"].items()) + "."]
-    if c["previous"]:
-        called = sum(bool((e.get(m) or {}).get("changed")) for e in dimension_entries(c).values()
-                     for m in ("mean", "presence"))
-        lines.append(f"Compared with the period of {c['previous']}: {called} dimension change(s) called, "
-                     f"{len(c['verdict_changes'])} verdict change(s), "
-                     f"{len(c['domains']['new']) + len(c['domains']['lost'])} domain(s) new or lost, "
-                     f"{len(c['design_changes'])} design change(s).")
+    if current["previous"]:
+        cited = current["cited"]
+        lines.append(f"Since the period of {current['previous']}: {len(cited['new']) + len(cited['lost'])} domain(s) "
+                     f"cited new or lost, {len(current['design_changes'])} design change(s).")
     for k, rec in (current.get("record") or {}).items():
         lines.append(_record_line(k, rec))
     for k, block in current["projects"].items():
@@ -1323,14 +1333,23 @@ def _dated(episode):
 
 
 def _presence_sources(period, earlier, now, reader):
-    """For each question whose presence changed, the domains cited by the answers naming the
-    subject in one period and by no answer to the question in the other."""
+    """For a project whose presence the record labels changed, per question where the presence of a cell both buckets
+    hold moved, the domains cited by the answers naming the subject in one period and by no answer to the question in
+    the other."""
     out = []
-    for (key, dkey), e in dimension_entries(period["comparison"]).items():
-        for q, qe in (e.get("questions") or {}).items():
-            if qe.get("status") != "compared" or not (qe.get("presence") or {}).get("changed"):
-                continue
-            models = set(e["models"])
+    dimension = {(key, q["key"]): d["key"] for key, asked in period["asked"].items() for d in asked for q in d["questions"]}
+    for key, rec in (period.get("record") or {}).items():
+        presence = ((rec.get("headlines") or {}).get("project") or {}).get("presence") or {}
+        if presence.get("label") != labels.CHANGED:
+            continue
+        # The questions where the presence of a cell both buckets hold moved, with the models of their common cells.
+        moved_in = {c["question"] for c in (rec.get("screen") or {}).get("presence") or () if abs(c["effect"]) > EPS}
+        shared = {}
+        for c in rec["common"]:
+            if c["question"] in moved_in:
+                shared.setdefault(c["question"], set()).add(c["model"])
+        for q, models in shared.items():
+            dkey = dimension.get((key, q))
             this = [r for r in _answers_to(now[key], q, models) if r["answer"] is not None]
             last = [r for r in _answers_to(earlier[key], q, models) if r["answer"] is not None]
 
@@ -1539,20 +1558,48 @@ def _material(proj, dims, block, responses, runs, names, reader, lang):
     return out + [""]
 
 
-def _metric_line(kind, m, lang):
-    label = "share stating a current term" if kind == "current_share" else kind
-    if m is None:
-        return f"{label}: not compared"
-    sign = "-" if m["delta"] < 0 else "+"
-    if kind in ("presence", "current_share"):
-        shown = {k: fmt_percent(m[k]) for k in ("now", "previous")}
-        lo, hi = fmt_percent(m["range"][0]), fmt_percent(m["range"][1])
-        delta = f"{sign}{fmt_percent(abs(m['delta']))[:-1]} points"
+# How the material names each metric of a headline.
+HEADLINE_NAMES = {"mean": "mean rating", "presence": "presence", "favourable": "favourable share",
+                  "current": "share stating a current term"}
+# Of the screen, how many cells per metric the material lists.
+SCREENED = 5
+
+
+def _signed(value, lang, places):
+    text = fmt_decimal(abs(value), lang, places)
+    return ("+" if value > 0 else "-" if value < 0 else "") + text if text.strip("0,.") else text
+
+
+def _headline_line(scope, metric, h, lang):
+    """A headline as the material lists it: each bucket's mean of run values, the difference, its interval and the runs
+    of each bucket, then the label; a provisional headline with no interval and no label."""
+    if metric == "mean":
+        a, b = fmt_decimal(h["before"], lang, 2), fmt_decimal(h["now"], lang, 2)
+        diff, unit = _signed(h["effect"], lang, 2), ""
+        low, high = (None, None) if h["low"] is None else (_signed(h["low"], lang, 2), _signed(h["high"], lang, 2))
     else:
-        shown = {k: _fmt(m[k], lang) for k in ("now", "previous")}
-        lo, hi, delta = _fmt(m["range"][0], lang), _fmt(m["range"][1], lang), sign + _fmt(abs(m["delta"]), lang)
-    return (f"{label}: now {shown['now']}, previous {shown['previous']}, delta {delta}, range {lo} to {hi} over "
-            f"{m['periods']} earlier period(s): " + ("CHANGE CALLED" if m["changed"] else "unchanged"))
+        a, b = (fmt_decimal(v * 100, lang) + "%" for v in (h["before"], h["now"]))
+        diff, unit = _signed(h["effect"] * 100, lang, 1), " points"
+        low, high = (None, None) if h["low"] is None else (_signed(h["low"] * 100, lang, 1),
+                                                          _signed(h["high"] * 100, lang, 1))
+    runs = f"on {h['runs']['before']} and {h['runs']['now']} runs"
+    head = f"- {scope} {HEADLINE_NAMES[metric]}: {a} before, {b} now, difference {diff}{unit}, "
+    if h["provisional"]:
+        return head + f"{runs}: provisional, {labels.PROVISIONAL_RUNS} runs or fewer, no label"
+    return head + f"95% interval {low} to {high}{unit}, {runs}: {h['label']}"
+
+
+def _screen_line(entry, metric, text, name, lang):
+    """One cell of the screen: its question, its assistant, its difference and its run counts, with no label."""
+    unit = "" if metric == "mean" else " points"
+    scale = 1 if metric == "mean" else 100
+    places = 2 if metric == "mean" else 1
+    shown = f"difference {_signed(entry['effect'] * scale, lang, places)}{unit}"
+    if entry["low"] is not None:
+        shown += (f", 95% interval {_signed(entry['low'] * scale, lang, places)} to "
+                  f"{_signed(entry['high'] * scale, lang, places)}{unit}")
+    return (f"- {HEADLINE_NAMES[metric]}: «{text}», {name}: {shown}, on {entry['runs']['before']} and "
+            f"{entry['runs']['now']} runs")
 
 
 def episodes_behind(episodes, measure, delta, later_from):
@@ -1573,31 +1620,26 @@ def _episode_notes(scope, measure, text, delta, later_from):
             for e in episodes_behind(scope.get("episodes"), measure, delta, later_from)]
 
 
-def _changes_material(study, period, versions, names, answer_of):
+def _changes_material(study, period, versions, names):
     def name(model):
         return public_name(model, names)
 
     lang = study.get("report_language") or "en"
-    c = period["comparison"]
-    write = ("Write the changes called, the verdict changes with their two answers, and the domains new or lost; the "
-             "rest is unchanged. Where an episode is listed beside a change called, state its first date in the same "
-             "sentence.")
-    before, after = "in the previous period", "in this one"
-
-    def metric(kind, m):
-        return _metric_line(kind, m, lang)
-    out = ["## Changes since the previous period", ""]
-    if c["previous"] is None:
-        return out + ["There is no earlier period: this period is the first measurement.", ""]
-    pp = c["previous_period"]
-    out += [f"Compared with the period of {c['previous']}, runs started {pp['from']} to {pp['to']}"
-            + (", rebuilt from the project's earlier runs" if pp["rebuilt"] else "")
-            + f". The range is made of the earlier periods {', '.join(c['range_of'])}.",
-            "A change is called when the value lies outside the range and moves at least 0.3 points from the "
-            "previous period (presence and the share stating a current term: 10 points); 0.5 and 20 points with a "
-            "single earlier period. " + write, ""]
-    # Names and wordings as the period asked them; an earlier period's from the versions. Two
-    # projects may share a dimension key, and so a question key: both are read with the project.
+    out = ["## Changes since the bucket before", ""]
+    records = period.get("record") or {}
+    if not any(rec["before"]["cells"] for rec in records.values()):
+        return out + ["There is no bucket before: this period is the first measurement.", ""]
+    given = labels.margins(study)
+    out += ["Each headline compares the mean of the runs' values in this bucket with the bucket before, on the answers "
+            "both hold: the same model, question and rating criteria, each question and assistant weighing the same. "
+            f"Its label: changed when the whole 95% interval lies beyond the margin ({fmt_decimal(given['mean'], lang)} "
+            f"points on the mean rating, {fmt_decimal(given['share'] * 100, lang)} points on a share) and the "
+            f"Benjamini-Hochberg test over the period's headlines holds it at {fmt_decimal(labels.FDR * 100, lang)}%; "
+            "stable when the whole interval lies within the margin; cannot tell otherwise. A bucket of "
+            f"{labels.PROVISIONAL_RUNS} runs or fewer is provisional: the difference with no interval and no label. Write "
+            "that a figure rose or fell only for a headline labelled changed; give a stable one as held, and the others "
+            "with both figures and no direction. Where an episode is listed beside a changed headline, state its first "
+            "date in the same sentence.", ""]
     dims = {(key, d["key"]): d for key, asked in period["asked"].items() for d in asked}
     texts = {(key, q["key"]): q["text"] for (key, _), d in dims.items() for q in d["questions"]}
     for key, vs in versions.items():
@@ -1605,88 +1647,85 @@ def _changes_material(study, period, versions, names, answer_of):
             dims.setdefault((key, d["key"]), d)
             texts.update({(key, q["key"]): q["text"] for q in d["questions"] if (key, q["key"]) not in texts})
     projects = {p["key"]: p["name"] for p in study["projects"]}
-    entries = dimension_entries(c)
-    shared_keys = Counter(dkey for _, dkey in entries)
-    shared_names = Counter(dims[e]["name"] for e in entries)
+
+    def bucket(entry):
+        return bucket_name((parse_time(entry["start"]), parse_time(entry["end"])), entry["size"])
+    for key, rec in records.items():
+        out += [f"### Project {projects.get(key, key)}: the {bucket(rec['bucket'])} against the {bucket(rec['before'])}", ""]
+        if not rec["common"]:
+            out += [rec["statement"], ""]
+            continue
+        models = sorted({c["model"] for c in rec["common"]})
+        questions = list(dict.fromkeys(c["question"] for c in rec["common"]))
+        out += [f"Compared on the answers of {', '.join(name(m) for m in models)} to "
+                + "; ".join(f"«{texts.get((key, q), q)}»" for q in questions) + ".", ""]
+        found = rec.get("headlines") or {}
+        scopes = period["projects"].get(key, {}).get("dimensions", {})
+        for metric, h in (found.get("project") or {}).items():
+            out.append(_headline_line("project", metric, h, lang))
+            if metric == "current" and h["label"] == labels.CHANGED:
+                for dkey, scope in scopes.items():
+                    for q in questions:
+                        if q in scope.get("questions", {}):
+                            out += _episode_notes(scope["questions"][q], "current_share", texts[(key, q)], h["effect"],
+                                                  period["from"])
+        for dkey, hs in (found.get("dimensions") or {}).items():
+            for metric, h in hs.items():
+                out.append(_headline_line(f"dimension {dims[(key, dkey)]['name']}", metric, h, lang))
+                if h["label"] == labels.CHANGED:
+                    for q in questions:
+                        if q in scopes.get(dkey, {}).get("questions", {}):
+                            out += _episode_notes(scopes[dkey]["questions"][q], "mean", texts[(key, q)], h["effect"],
+                                                  period["from"])
+        # The cells whose value moved, the largest first; a cell that held is not one of the largest differences.
+        moved = [(metric, entry) for metric in labels.METRICS
+                 for entry in [e for e in (rec.get("screen") or {}).get(metric) or () if abs(e["effect"]) > EPS][:SCREENED]]
+        if moved:
+            out += ["", "#### The largest differences, question by question and assistant by assistant", "",
+                    "Ranked by size, with no label: cite one only as one of the largest differences.", ""]
+            out += [_screen_line(entry, metric, texts.get((key, entry["question"]), entry["question"]),
+                                 name(entry["model"]), lang) for metric, entry in moved]
+        out.append("")
+    previous = period.get("previous")
+    if previous is None:
+        return out
+    shared_names = Counter(d["name"] for d in dims.values())
 
     def dim_name(key, dkey):
-        """The dimension's name, with its project's when another project's dimension shares the key or the name."""
+        """The dimension's name, with its project's when another project's dimension has the same name."""
         found = dims[(key, dkey)]["name"]
-        return f"{found} ({projects.get(key, key)})" if shared_keys[dkey] > 1 or shared_names[found] > 1 else found
-    for key, pe in c.get("projects", {}).items():
-        out += [f"### Project {projects.get(key, key)}: compared on the dimensions "
-                + ", ".join(dims[(key, d)]["name"] for d in pe["dimensions"]), metric("mean", pe["mean"]), ""]
-    for (key, dkey), e in entries.items():
-        status = {"compared": "compared", "new": "new: no earlier figure", "no_figure": "not compared: no figure",
-                  "new_baseline": "not compared: no question comparable with the previous period"}[e["status"]]
-        out += [f"### Dimension {dim_name(key, dkey)}: {status}", ""]
-        scopes = period["projects"].get(key, {}).get("dimensions", {}).get(dkey, {}).get("questions", {})
-        if e["status"] == "compared":
-            out += [f"Compared on the answers of {', '.join(name(m) for m in e['models'])} to "
-                    + "; ".join(f"«{texts[(key, q)]}»" for q in e["compared_questions"]),
-                    metric("mean", e["mean"]), metric("presence", e["presence"])]
-        dimension_moved = (e.get("mean") or {}).get("changed") and e["mean"]["delta"]
-        for q, qe in e.get("questions", {}).items():
-            if qe["status"] == "compared":
-                out.append(f"- «{texts[(key, q)]}»: {metric('mean', qe['mean'])}; {metric('presence', qe['presence'])}"
-                           + (f"; {metric('current_share', qe['current_share'])}" if qe.get("current_share") else ""))
-                # An episode is noted once, under its question, for the question's change or its dimension's.
-                for measure in ("mean", "current_share"):
-                    own = qe.get(measure) or {}
-                    delta = own["delta"] if own.get("changed") else \
-                        dimension_moved if measure == "mean" and q in e["compared_questions"] else None
-                    if delta:
-                        out += _episode_notes(scopes.get(q, {}), measure, texts[(key, q)], delta, period["from"])
-            else:
-                out.append(f"- «{texts[(key, q)]}»: {qe['status'].replace('_', ' ')}"
-                           + (f" ({qe['reason']})" if qe.get("reason") else ""))
-        out.append("")
-    out += ["### Verdict changes", ""]
-    for v in c["verdict_changes"] or []:
-        out.append(f"- {dim_name(v['project'], v['dimension'])}, «{texts[(v['project'], v['question'])]}», "
-                   f"{name(v['model'])}: "
-                   f"{v['from']} (mean {_fmt(v['previous_mean'], lang)}) {before}, {v['to']} "
-                   f"(mean {_fmt(v['mean'], lang)}) {after}.")
-        for label, ref in zip(("Previous period", "This period"), (v["previous_answer"], v["answer"])):
-            r = answer_of(v["project"], ref)
-            out += ["", f"{label}, score {r['score']}, sources: " + (", ".join(s["domain"] for s in r["sources"]) or "none"),
-                    "", "~~~~", r["answer"], "~~~~"]
-        out.append("")
-    if not c["verdict_changes"]:
-        out += ["None.", ""]
-    out += ["### Domains", ""]
+        return f"{found} ({projects.get(key, key)})" if shared_names[found] > 1 else found
+    out += [f"### Domains cited since the period of {previous}", ""]
     for kind, label in (("new", "New"), ("lost", "Lost")):
         items = [f"{d['domain']} in {dim_name(d['project'], d['dimension'])} ({_n_answers(d['answers'])}"
-                 + (f" {before}" if kind == "lost" else "") + (", owned" if d["owned"] else "") + ")"
-                 for d in c["domains"][kind]]
+                 + (" in the previous period" if kind == "lost" else "") + (", owned" if d["owned"] else "") + ")"
+                 for d in period["cited"][kind]]
         out.append(f"{label}: " + ("; ".join(items) or "none"))
-    if c.get("presence_sources"):
-        out += ["### Presence changes", ""]
-        for entry in c["presence_sources"]:
+    if period.get("presence_sources"):
+        out += ["", "### Sites behind a change of presence", ""]
+        for entry in period["presence_sources"]:
             parts = []
             if entry["new"]:
                 parts.append("cited by the answers naming the subject now and by no answer before: " + ", ".join(
                     f"{d['domain']} ({_n_answers(d['answers'])})" for d in entry["new"]))
             if entry["lost"]:
                 parts.append("cited by the answers naming the subject before and by no answer now: " + ", ".join(
-                    f"{d['domain']} ({_n_answers(d['answers'])} {before})" for d in entry["lost"]))
+                    f"{d['domain']} ({_n_answers(d['answers'])} in the previous period)" for d in entry["lost"]))
             key = entry["project"]
             out.append(f"- «{texts[(key, entry['question'])]}» ({dim_name(key, entry['dimension'])}): " + "; ".join(parts))
-        out.append("")
-    out += ["", "### Design changes", ""]
-    for d in c["design_changes"]:
+    out += ["", f"### Design changes since the period of {previous}", ""]
+    for d in period["design_changes"]:
         kind = d["change"].replace("_", " ")
         if d["change"] == "models":
             listed = {k: ", ".join(name(m) for m in d[k]) or "none" for k in ("added", "removed", "basis")}
             out.append(f"- models: added {listed['added']}; removed {listed['removed']}; "
-                       f"compared on {listed['basis']}")
+                       f"in both {listed['basis']}")
         elif "name" in d:
             out.append(f"- {kind}: {d['name']}")
         else:
             out.append(f"- {kind}: «{d.get('text') or d['previous_text']}»"
                        + (f", earlier wording «{d['previous_text']}»" if d.get("text") and d.get("previous_text") else "")
                        + (f", from {d['since']}" if d.get("since") else ""))
-    if not c["design_changes"]:
+    if not period["design_changes"]:
         out.append("None.")
     return out + [""]
-

@@ -213,6 +213,91 @@ class BasisTest(unittest.TestCase):
         self.assertIn("of 1 of 3 assistants to 1 of 3 questions,", self.slide("en", (1, 3), (1, 3)))
 
 
+def headline(label, provisional=False):
+    return {"effect": 0.4, "low": None if provisional else 0.35, "high": None if provisional else 0.45,
+            "label": None if provisional else label, "provisional": provisional, "q": None if provisional else 0.01}
+
+
+FIGURES = {"mean": {"before": 3.0, "now": 3.4}, "presence": {"before": 0.5, "now": 0.5},
+           "favourable": {"before": 0.4, "now": 0.5}}
+
+
+class LabelColumnTest(unittest.TestCase):
+    """M49: each row of the slide of what changed carries its label, or says it is provisional."""
+
+    def table(self, lang, headlines):
+        c = {**COMPARED, "figures": FIGURES, "headlines": headlines}
+        return deck._trend_table(c, {"subject": "Avenello", "fidelity": False}, deck.DECK[lang], lang)
+
+    def labels(self, lang, headlines):
+        """The last cell of each row of the table."""
+        return [re.findall(r"<td[^>]*>(.*?)</td>", r)[-1] for r in re.findall(r"<tr>(.*?)</tr>", self.table(lang, headlines))[1:]]
+
+    def test_each_row_ends_with_its_label(self):
+        found = self.labels("en", {"mean": headline("changed"), "presence": headline("stable"),
+                                   "favourable": headline("cannot tell")})
+        self.assertEqual(found, ["changed", "stable", "cannot tell"])
+        self.assertIn("<th>Change</th>", self.table("en", {}))
+
+    def test_the_labels_in_italian(self):
+        found = self.labels("it", {"mean": headline("changed"), "presence": headline("stable"),
+                                   "favourable": headline("cannot tell")})
+        self.assertEqual(found, ["cambiato", "stabile", "non si può dire"])
+
+    def test_a_provisional_row_says_so(self):
+        found = self.labels("en", {m: headline(None, provisional=True) for m in FIGURES})
+        self.assertEqual(found, ["provisional: 3 runs or fewer"] * 3)
+        self.assertIn("provvisorio: 3 run o meno", self.table("it", {"mean": headline(None, provisional=True)}))
+
+
+class TrendWordTest(unittest.TestCase):
+    """M49: check refuses a word saying a figure moved on a slide none of whose rows is labelled changed."""
+
+    def problems(self, title, *labelled):
+        m = {"changed": [{"key": "market", "headlines": {"mean": headline(labelled[0]) if labelled else
+                                                         headline(None, provisional=True)}}], "earlier": None}
+        doc = {"changed": {"market": {"title": title, "read": "Una frase."}}}
+        return "\n".join(deck._comparison(doc, m))
+
+    def test_a_trend_word_on_a_provisional_slide_is_refused(self):
+        self.assertIn("(salita)", self.problems("La presenza di Avenello è salita da settembre"))
+        self.assertIn("(fell)", self.problems("Avenello's rating fell since September"))
+
+    def test_a_trend_word_on_a_slide_labelled_stable_or_cannot_tell_is_refused(self):
+        self.assertIn("no row of market is labelled changed", self.problems("Il voto è migliorato", "stable"))
+        self.assertIn("(peggiorato)", self.problems("Il voto è peggiorato", "cannot tell"))
+
+    def test_a_trend_word_on_a_slide_with_a_changed_row_passes(self):
+        self.assertEqual(self.problems("Il voto è migliorato", "changed"), "")
+
+    def test_both_figures_with_no_direction_pass(self):
+        self.assertEqual(self.problems("Voto medio 3,0 a settembre e 3,4 a ottobre"), "")
+
+    def test_a_better_option_is_no_trend_word(self):
+        self.assertEqual(self.problems("Avenello è la migliore scelta per 2 risposte su 3"), "")
+
+
+class LabelledFixtureTest(NoEarlierDeckCase, unittest.TestCase):
+    """The fixture compares October (one run) with September (one run): provisional."""
+
+    def test_the_figures_file_gives_each_row_its_label(self):
+        text = (self.study / "history" / "deck" / f"{DATE}.figures.md").read_text(encoding="utf-8")
+        self.assertIn("- mean: ", text)
+        self.assertIn("; provisional: 3 runs or fewer", text)
+        self.assertIn("only when a row of the project is labelled changed", text)
+
+    def test_the_slide_says_the_rows_are_provisional(self):
+        self.save_doc(self.complete())
+        page = deck.page_of(self.study, DATE)[0]
+        slide = re.search(r'<section class="slide changed.*?</section>', page, re.S).group(0)
+        self.assertIn("provvisorio: 3 run o meno", slide)
+
+    def test_check_refuses_a_trend_word_there(self):
+        doc = self.complete()
+        doc["changed"]["market"]["title"] = "Avenello è salito nelle risposte di Acme Chat"
+        self.assertIn("changed market title says a figure moved (salito)", self.problems(doc))
+
+
 class PrintTest(NoEarlierDeckCase, unittest.TestCase):
 
     def test_the_pdf_holds_the_chart(self):

@@ -61,19 +61,21 @@ class HeldOutTest(unittest.TestCase):
         self.assertEqual(first["health"]["brand"]["weeks_without_run"], ["2026-W47"])
         self.assertTrue(any(line.startswith("Health of brand") for line in first["printed"]))
         self.assertEqual(first["basis"]["brand"]["models"], [GPT, GEM])
-        self.assertEqual(first["called"], [])
+        # November holds 3 runs of the stalled study: every headline is provisional and none is labelled.
+        self.assertTrue(first["labelled"])
+        self.assertEqual({(h["provisional"], h["label"]) for h in first["labelled"]}, {(True, None)})
 
         first, second = summary["studies"]["fact"]["dates"]
         self.assertEqual((second["compared_with"], second["runs"]), ("2026-11-30", {"brand": 5}))
-        self.assertEqual(second["basis"]["brand"]["dimensions"]["prezzo"],
-                         {"status": "compared", "compared_questions": ["prezzo-1"], "new_baseline": {}})
-        self.assertEqual(second["called"], [{"project": "brand", "dimension": "prezzo", "question": "prezzo-1",
-                                             "metric": "current_share", "now": 0.5, "previous": 1.0, "delta": -0.5}])
+        self.assertIn("prezzo-1", second["basis"]["brand"]["questions"])
+        changed = [(h["project"], h.get("dimension"), h["metric"], h["before"], h["now"]) for h in second["labelled"]
+                   if h["label"] == "changed"]
+        self.assertEqual(changed, [("brand", None, "current", 1.0, 0.5)])
         entries = json.loads((self.out / "fact" / "history" / "reports.json").read_text(encoding="utf-8"))
         self.assertEqual([e["runs"]["brand"][0] for e in entries], [goldens.run_id(3), goldens.run_id(7)])
 
         text = (self.out / "summary.md").read_text(encoding="utf-8")
-        for said in ("## fact", "## stalled", *goldens.DATES, "2026-W47", "current_share", "Record of brand"):
+        for said in ("## fact", "## stalled", *goldens.DATES, "2026-W47", "brand current 1 → 0.5", "Record of brand"):
             self.assertIn(said, text)
 
     def test_a_refused_period_is_recorded_and_the_chain_goes_on(self):

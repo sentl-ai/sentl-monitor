@@ -16,12 +16,12 @@ question. The skill reads Sentl through Sentl's MCP server and makes no model ca
 | Route | What it does |
 |---|---|
 | `adopt <project>` | Takes a project that already exists in Sentl into a study folder on your computer, and asks you for what Sentl does not hold: the research question, the competitors, the facts to track, the market, the deck's language and how long a period is |
-| `report` | Reads the runs completed since the previous period, compares the period with up to four earlier ones and goes on into the deck: one short slide deck for the client's marketing manager, with what was found and three to five actions (fewer when the evidence slides allow fewer), printed as a PDF in Sentl's look or your own ([make it yours](#make-it-yours)); started by a scheduler it runs [unattended](#scheduled-reports). `report --quick` writes a quick deck in its place: a summary, each topic's figure with one sentence and one passage of an answer, and one to three actions on the subject's own pages (`report/QUICK.md`); the `deck` route (`report/DECK.md`) writes the deck of a period already built: one a session left unfinished, or one written again after the period was rebuilt |
+| `report` | Reads the runs completed since the previous period, compares the period with the one before on the answers both share, labelling each headline changed, stable or cannot tell, and goes on into the deck: one short slide deck for the client's marketing manager, with what was found and three to five actions (fewer when the evidence slides allow fewer), printed as a PDF in Sentl's look or your own ([make it yours](#make-it-yours)); started by a scheduler it runs [unattended](#scheduled-reports). `report --quick` writes a quick deck in its place: a summary, each topic's figure with one sentence and one passage of an answer, and one to three actions on the subject's own pages (`report/QUICK.md`); the `deck` route (`report/DECK.md`) writes the deck of a period already built: one a session left unfinished, or one written again after the period was rebuilt |
 | `brief <subject>` | Lists the themes to monitor, each with its origin (the client's material, the issues the client raised, Google searches), and the personas who ask about the subject, each with its situation, its decision and the Google suggestions that show it searches; keeps regulators, consumer associations and the press apart as sources to watch; collects how people search and writes `brief.md` for your review |
 | `design` | Turns the approved themes into dimensions, projects, questions as people type them and a 1–5 rubric for each, ties each question to a persona of the brief, checks them against Sentl's limits and the design rules, and writes `study.json` and `study-review.md`, with the credit estimate, for your review |
 | `setup` | Creates the study's projects in Sentl, paused, and later saves changed questions without cutting the link between a question and its past results; records the ids in `sentl.json`, shows Sentl's credit estimate, and starts a run or activates a schedule only on your explicit go |
 | `snapshot <subject>` | Runs a study of a subject on Sentl once, in a folder of its own: designed as a study is, through `brief` and `design` (themes with their origins, five to seven dimensions per project, two or three questions each, personas, models of two families or more), each project run as one snapshot in Sentl, which takes none of the plan's project slots, one run per snapshot on your go after Sentl's credit estimate, and one deck from every run; then you keep each snapshot, delete it, or follow the subject on the same design with a schedule added. Invoked again in the same folder, it resumes where it stopped |
-| `compare <folder> <folder>` | Writes what changed between two snapshots of one subject with the same questions, neither promoted, one snapshot per folder: each dimension's score and presence on both sides. It reads the two folders only and spends nothing. |
+| `compare <folder> <folder>` | Writes what changed between two snapshots of one subject with the same questions, neither promoted, one snapshot per folder: each dimension's score and presence on both sides, each difference labelled or, on 3 runs or fewer a side, given with no label. It reads the two folders only and spends nothing. |
 
 `adopt` and `report` only read from Sentl: they create and change nothing in your account and
 spend no credits. `brief` does not call Sentl at all, and `design` reads only the list of models
@@ -230,8 +230,8 @@ The assistant writes the answers into `avenello-study/study.json` and tells you 
 and questions it adopted and how many completed runs the project has: 14, from 1 to 14 October.
 A report built on 14 October covers the latest week complete by then, Monday 5 to Sunday 11
 October, and is compared with the week before, rebuilt from the project's runs of 1 to 4 October. A
-first period is compared with up to four earlier weeks, months or quarters; with no run before its
-own, it is the first measurement.
+first period rebuilds up to four earlier weeks, months or quarters and is compared with the latest; with no run before
+its own, it is the first measurement. A bucket of 3 runs or fewer gives both figures and their difference with no label.
 
 ### 2. Build the period and write the deck
 
@@ -296,9 +296,9 @@ runs not final yet, runs left out, edits found in Sentl, and what the reader and
 ### 3. The next periods
 
 A week later, `sentl-monitor report` again. It reads the runs started after the last run of the
-previous period, compares the new week with up to four earlier ones, and the deck adds two slides
-after what was found: each block's figure on both dates, and the earlier actions with their figure
-then and now. The deck does not say an action moved a figure, because it does not know whether the
+previous period, compares the new week with the week before, and the deck adds two slides
+after what was found: each project's figures on both dates with the label of each difference, and the earlier actions
+with their figure then and now. The deck does not say an action moved a figure, because it does not know whether the
 client acted.
 
 ### A project replaced by another

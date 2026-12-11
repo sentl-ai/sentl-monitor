@@ -3,6 +3,31 @@
 Each release of sentl-monitor, newest first. The version is `metadata.version` in
 `skills/sentl-monitor/SKILL.md`.
 
+## Unreleased
+
+Each headline of a period is labelled changed, stable or cannot tell, from the runs of both buckets.
+
+- A run is the unit. A run's value of a metric is the mean over the cells both buckets hold of each cell's value in that
+  run, its rounds pooled first, each cell weighing the same. A headline compares the mean of the run values of the two
+  buckets, with a Welch 95% interval.
+- `study.json` takes `margins`, `{"mean": 0.3, "share": 0.10}` when left out; `validate` refuses a value that is not a
+  positive number. A headline is changed when its whole interval lies beyond the margin and the Benjamini–Hochberg
+  procedure at 0.10 holds it over the period's headlines, stable when the interval lies within the margin, and cannot
+  tell otherwise. A bucket of 3 runs or fewer, on either side, is provisional: both figures and the difference, with no
+  label.
+- Each project's `record` gains `headlines` (the project's mean, presence, favourable and current shares, and each
+  dimension's mean) and `screen` (the cells ranked by their difference, unlabelled). The material lists both, and
+  `period`'s `Record of` line names the headlines labelled changed or says the record is provisional.
+- The slide of what changed shows each row's label, or "provisional: 3 runs or fewer". `check` refuses "rose", "fell",
+  "improved", "worsened" and their Italian equivalents on a project with no row labelled changed.
+- `compare` labels each row of two snapshots the same way, on their runs' values; a snapshot of one run is provisional.
+- The period file loses `comparison`: the range of four earlier periods, the change thresholds and the verdict changes
+  are gone. `previous`, `design_changes`, `cited` (the domains cited new or lost) and `presence_sources` move to the top
+  level and are set against the period before alone; `presence_sources` follows a presence headline labelled changed.
+  `period` prints `Since the period of` in place of `Compared with the period of`.
+- A project whose replacement was answered otherwise since the period before was built has its design changes and cited
+  domains left out, and `period` says so; its record reads that bucket again from its runs.
+
 ## 0.15.0 (2026-12-11)
 
 Each run keeps what it measured, and each period says which runs it lacks.

@@ -15,9 +15,6 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 MONITOR = REPO / "skills" / "sentl-monitor" / "scripts" / "monitor.py"
-sys.path.insert(0, str(MONITOR.parent))
-
-from sentlmon.compare import dimension_entries  # noqa: E402
 
 
 def load(path):
@@ -53,15 +50,16 @@ class LiveFirstPeriodTest(unittest.TestCase):
         self.assertTrue(record["figures"] is not None or record.get("statement"), "the record has no figure and no statement")
 
     def test_the_first_period_compares_with_the_bucket_before_when_one_was_rebuilt(self):
-        comparison = self.period["comparison"]
-        previous = comparison["previous"]
+        previous = self.period["previous"]
         self.assertEqual(self.first["previous"], previous)
         if previous is None:
             return
         self.assertTrue(load(self.periods / f"{previous}.json")["rebuilt"])
-        compared = [e for (key, _), e in dimension_entries(comparison).items() if key == self.key]
-        self.assertTrue(compared, "no dimension of the project is in the comparison")
-        self.assertTrue(any(e["status"] == "compared" for e in compared), "no dimension is compared with the bucket before")
+        record = self.period["record"][self.key]
+        self.assertTrue(record["common"], "no cell of the project is common to both buckets")
+        project = record["headlines"]["project"]
+        for metric, h in project.items():
+            self.assertTrue(h["provisional"] or h["label"] in ("changed", "stable", "cannot tell"), (metric, h))
 
     def test_the_first_deck_passes_check(self):
         self.assertIn("deck", self.first, "the first period has no deck recorded in history/reports.json")

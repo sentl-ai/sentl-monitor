@@ -94,11 +94,10 @@ class RenumberedComparisonTest(StudyCase, unittest.TestCase):
         for n, start in enumerate(NOV):
             self.ingest(run(run_id=9201 + n, started=start), name=f"run-{9201 + n}.json")
         self.build("2026-11-30")
-        c = self.period_file("2026-11-30")["comparison"]
-        salute = c["dimensions"]["brand"]["salute"]
-        self.assertEqual((salute["status"], salute["compared_questions"]), ("compared", ["salute-1", "salute-2"]))
-        self.assertEqual(salute["questions"]["salute-2"]["status"], "compared")
-        self.assertEqual(c["design_changes"], [])
+        p = self.period_file("2026-11-30")
+        self.assertLessEqual({"salute-1", "salute-2"}, {c["question"] for c in p["record"]["brand"]["common"]})
+        self.assertIn("salute", p["record"]["brand"]["headlines"]["dimensions"])
+        self.assertEqual(p["design_changes"], [])
 
 
 if __name__ == "__main__":

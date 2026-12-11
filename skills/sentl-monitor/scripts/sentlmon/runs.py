@@ -8,7 +8,8 @@ from collections import Counter
 
 from . import schema
 from .common import FINAL, RUN_FLOOR, Refused, Study, load_json, parse_time
-from .period import bucket_name, bucket_size, buckets, cadence, nothing_to_build, previous_cut, reported
+from .period import (REBUILT, bucket_name, bucket_size, buckets, cadence, nothing_to_build, previous_cut,
+                     reported)
 from .replace import left_out, record
 
 
@@ -69,7 +70,7 @@ def _ingested(folder, key):
 
 def _window(folder, key, date, through=False):
     """When the report's runs start from, whether that moment is left out, when they stop, and the last
-    report it follows, if any. A first report reads its bucket and the K before it, rebuilt for the comparison; a later
+    report it follows, if any. A first report reads its bucket and the REBUILT before it, rebuilt for its record; a later
     one, the runs of its bucket started after the last run of the report it follows. With `through`, a report dated
     `date` is the previous one."""
     cadence(folder.study)
@@ -112,7 +113,7 @@ def _for_report(folder, key, rows, date, through=False, complete=False):
     else:
         lines = [f"First period of {date} on {key}: the completed runs started from {start.date()} to "
                  f"{(end - dt.timedelta(days=1)).date()}, the {bucket_name(bucket, size)}, the latest {size} complete by "
-                 f"{date}, and the four {size}s before it, rebuilt for the comparison."]
+                 f"{date}, and the {REBUILT} {size}s before it, rebuilt for its record."]
 
     def inside(r):
         at = _start(r)

@@ -1,6 +1,6 @@
 """A first period compared with the month before it, rebuilt from the project's runs (ARCHITECTURE.md §Periods), in
-the period file and in its material; the rules every comparison shares with it: a change needs the thresholds of a
-single previous period, a verdict change needs a move of the pair's mean, and the domain lists keep five each."""
+the period file and in its material: each headline of the record labelled on the runs of both months, the screen of the
+largest differences, the design changes, and the domain lists of five each."""
 
 import datetime as dt
 import json
@@ -77,11 +77,16 @@ class FirstPeriodCase(StudyCase):
             self.cli("detect", "--study", self.study, "--project", key, "--saved", self.save(f"edit-{hour}.json", saved),
                      check=0, at=series_day(n).replace("T06", f"T{hour}"))
 
-    def comparison(self, date=REPORT):
-        return self.period_file(date)["comparison"]
+    def record(self, date=REPORT):
+        return self.period_file(date)["record"]["market"]
 
-    def question(self, dim, date=REPORT):
-        return next(iter(self.comparison(date)["dimensions"]["market"][dim]["questions"].values()))
+    def headlines(self, date=REPORT):
+        return self.record(date)["headlines"]
+
+    def margins(self, **given):
+        study = self.read("study.json")
+        study["margins"] = given
+        (self.study / "study.json").write_text(json.dumps(study, ensure_ascii=False), encoding="utf-8")
 
 
 class FirstPeriodTest(FirstPeriodCase, unittest.TestCase):
@@ -92,76 +97,76 @@ class FirstPeriodTest(FirstPeriodCase, unittest.TestCase):
         self.assertEqual(self.period_file(REPORT)["runs"], {"market": [9100 + n for n in NOVEMBER]})
         october = self.period_file("2026-10-31")
         self.assertEqual((october["runs"], october["rebuilt"]), ({"market": [9100 + n for n in OCTOBER]}, True))
-        c = self.comparison()
-        self.assertEqual((c["previous"], c["range_of"]), ("2026-10-31", ["2026-10-31"]))
-        self.assertEqual((c["previous_period"]["from"], c["previous_period"]["to"]), (series_day(1), series_day(12)))
+        p = self.period_file(REPORT)
+        self.assertEqual((p["previous"], p["record"]["market"]["before"]["period"]), ("2026-10-31", "2026-10-31"))
         self.assertEqual(sorted(p.name for p in (self.study / "history/material").glob("*.md")), [f"{REPORT}.md"])
         self.assertFalse((self.study / "history/reports.json").exists())
         self.assertNotIn("first measurement", proc.stdout)
         self.assertNotRegex(proc.stdout, r"(?i)\breports?\b")
 
-    def test_a_dimension_moving_half_a_point_is_a_change_and_one_moving_less_is_not(self):
+    def test_a_dimension_moving_half_a_point_every_run_is_changed_and_one_whose_interval_reaches_the_margin_is_not(self):
+        # Every run of October rates the employer question 3.0 and every run of November 3.5. On the choice question the
+        # November runs give 3.0 twice and 3.5 ten times: a difference of 0.42 whose interval starts below 0.3.
         self.history()
         self.build(REPORT)
-        lavoro, scelta = (self.comparison()["dimensions"]["market"][d]["mean"] for d in ("lavoro", "scelta"))
-        self.assertEqual((lavoro["previous"], lavoro["now"], lavoro["periods"]), (3.0, 3.5, 1))
-        self.assertAlmostEqual(lavoro["delta"], 0.5)
-        self.assertTrue(lavoro["changed"])
-        self.assertEqual(scelta["previous"], 3.0)
-        self.assertAlmostEqual(scelta["now"], 82 / 24)
-        self.assertFalse(scelta["changed"])
+        lavoro, scelta = (self.headlines()["dimensions"][d]["mean"] for d in ("lavoro", "scelta"))
+        self.assertEqual((lavoro["before"], lavoro["now"], lavoro["low"], lavoro["label"]), (3.0, 3.5, 0.5, "changed"))
+        self.assertEqual(lavoro["runs"], {"before": 12, "now": 12})
+        self.assertAlmostEqual(scelta["effect"], 41 / 12 - 3)
+        self.assertLess(scelta["low"], 0.3)
+        self.assertEqual(scelta["label"], "cannot tell")
 
-    def test_a_question_gaining_the_subject_by_20_points_is_a_change_and_one_by_10_is_not(self):
+    def test_the_screen_ranks_the_cells_by_their_difference_and_labels_none(self):
         self.history()
         self.build(REPORT)
-        choice, work = self.question("scelta")["presence"], self.question("lavoro")["presence"]
-        self.assertEqual(choice["previous"], 0.0)
-        self.assertAlmostEqual(choice["now"], 5 / 24)
-        self.assertTrue(choice["changed"])
-        self.assertEqual(work["previous"], 0.5)
-        self.assertAlmostEqual(work["now"], 15 / 24)
-        self.assertFalse(work["changed"])
+        screen = self.record()["screen"]
+        top = screen["mean"][0]
+        self.assertEqual((top["question"], top["model"], top["runs"]), ("prezzo-1", GEM, {"before": 12, "now": 12}))
+        self.assertAlmostEqual(top["effect"], 56 / 12 - 2.5)
+        self.assertFalse({"label", "q", "p"} & set(top))
+        presence = [(c["question"], c["model"]) for c in screen["presence"][:2]]
+        self.assertEqual(presence, [("scelta-1", GEM), ("lavoro-1", GEM)])
+        self.assertAlmostEqual(screen["presence"][0]["effect"], 5 / 12)
 
-    def test_a_fact_whose_current_share_moves_is_a_change(self):
+    def test_a_fact_whose_current_share_moves_is_changed(self):
         self.history()
         self.build(REPORT)
-        share = self.question("prezzo")["current_share"]
-        self.assertEqual((share["previous"], share["periods"]), (0.0, 1))
+        share = self.headlines()["project"]["current"]
+        self.assertEqual(share["before"], 0.0)
         self.assertAlmostEqual(share["now"], 10 / 24)
-        self.assertTrue(share["changed"])
-        self.assertNotIn("current_share", self.question("scelta"))
+        self.assertEqual(share["label"], "changed")
+        self.assertLess(share["q"], 0.1)
 
     def test_the_project_mean_of_each_month_is_compared(self):
         self.history()
         self.build(REPORT)
-        project = self.comparison()["projects"]["market"]
-        self.assertEqual(project["dimensions"], ["lavoro", "prezzo", "scelta"])
-        self.assertAlmostEqual(project["mean"]["previous"], (72 / 24 + 3.0 + 3.0) / 3)
-        self.assertAlmostEqual(project["mean"]["now"], (97 / 24 + 82 / 24 + 3.5) / 3)
-        self.assertTrue(project["mean"]["changed"])
-
-    def test_a_verdict_change_needs_the_pair_s_mean_to_move_by_the_threshold(self):
-        self.history()
-        self.build(REPORT)
-        c = self.comparison()
-        self.assertEqual(sorted((v["dimension"], v["model"], v["from"], v["to"]) for v in c["verdict_changes"]),
-                         [("lavoro", GEM, "mixed", "favourable"), ("prezzo", GEM, "mixed", "favourable"),
-                          ("scelta", GEM, "mixed", "favourable")])
-        price = self.period_file(REPORT)["projects"]["market"]["dimensions"]["prezzo"]["questions"]
-        self.assertEqual(len(price), 1)
+        mean = self.headlines()["project"]["mean"]
+        self.assertAlmostEqual(mean["before"], (72 / 24 + 3.0 + 3.0) / 3)
+        self.assertAlmostEqual(mean["now"], (97 / 24 + 82 / 24 + 3.5) / 3)
+        self.assertEqual(mean["label"], "changed")
 
     def test_the_new_domains_are_the_five_cited_by_most_answers_ties_broken_by_name(self):
         self.history()
         self.build(REPORT)
-        c = self.comparison()
-        self.assertEqual([(d["dimension"], d["domain"], d["answers"]) for d in c["domains"]["new"]],
+        p = self.period_file(REPORT)
+        self.assertEqual([(d["dimension"], d["domain"], d["answers"]) for d in p["cited"]["new"]],
                          [("prezzo", "avenello.example", 10), ("prezzo", "listino.example", 10),
                           ("lavoro", "contratti.example", 9), ("lavoro", "paghe.example", 9),
                           ("scelta", "classifica.example", 5)])
-        [moved] = c["presence_sources"]
-        self.assertEqual(moved["dimension"], "scelta")
-        self.assertEqual(moved["new"], [{"domain": "classifica.example", "answers": 5}]
+        # Presence rises by 11 points, with an interval from 6 to 16: not changed at the margin of 10 points.
+        self.assertEqual(self.headlines()["project"]["presence"]["label"], "cannot tell")
+        self.assertEqual(p["presence_sources"], [])
+
+    def test_a_presence_labelled_changed_lists_the_sites_behind_it_on_the_questions_whose_presence_moved(self):
+        self.history()
+        self.margins(share=0.05)
+        self.build(REPORT)
+        self.assertEqual(self.headlines()["project"]["presence"]["label"], "changed")
+        moved = {e["dimension"]: e for e in self.period_file(REPORT)["presence_sources"]}
+        self.assertEqual(sorted(moved), ["lavoro", "scelta"])
+        self.assertEqual(moved["scelta"]["new"], [{"domain": "classifica.example", "answers": 5}]
                          + [{"domain": f"voto{n}.example", "answers": 1} for n in range(20, 24)])
+        self.assertEqual(moved["lavoro"]["new"], [{"domain": "carriere.example", "answers": 3}])
 
     def test_the_insights_for_the_findings_read_the_period_against_the_runs_of_the_month_before(self):
         self.history()
@@ -177,8 +182,8 @@ class FirstPeriodTest(FirstPeriodCase, unittest.TestCase):
     def test_with_no_run_before_the_month_the_period_is_the_first_measurement(self):
         self.history(days=NOVEMBER)
         proc = self.build(REPORT)
-        c = self.comparison()
-        self.assertEqual((c["previous"], c["range_of"]), (None, []))
+        p = self.period_file(REPORT)
+        self.assertEqual((p["previous"], p["record"]["market"]["headlines"]), (None, None))
         self.assertIn("There is no earlier period", proc.stdout)
         self.assertIn("first measurement", (self.study / f"history/material/{REPORT}.md").read_text(encoding="utf-8"))
         self.assertFalse((self.study / "history/periods/2026-10-31.json").exists())
@@ -194,9 +199,10 @@ class FirstPeriodTest(FirstPeriodCase, unittest.TestCase):
         self.build(REPORT)
         whole = self.period_file(REPORT)["projects"]["market"]
         self.assertEqual(whole["dimensions"]["prezzo"]["total"]["received"], 7 * 2)
-        c = self.comparison()
-        self.assertEqual(c["dimensions"]["market"]["prezzo"]["status"], "new_baseline")
-        self.assertEqual([(d["change"], d.get("since")) for d in c["design_changes"]], [("criteria", "2026-11-24")])
+        p = self.period_file(REPORT)
+        self.assertNotIn("prezzo-1", {c["question"] for c in p["record"]["market"]["common"]})
+        self.assertNotIn("prezzo", p["record"]["market"]["headlines"]["dimensions"])
+        self.assertEqual([(d["change"], d.get("since")) for d in p["design_changes"]], [("criteria", "2026-11-24")])
 
     def test_a_question_reworded_between_the_months_is_stated(self):
         reworded = "Quale bevanda all'avena conviene comprare oggi?"
@@ -209,7 +215,7 @@ class FirstPeriodTest(FirstPeriodCase, unittest.TestCase):
                 self.ingest_market(9100 + n, series_day(n),
                                    [(reworded if q == CHOICE_Q else q, *rest) for q, *rest in rows_of(n)])
             self.build(REPORT)
-        [change] = self.comparison()["design_changes"]
+        [change] = self.period_file(REPORT)["design_changes"]
         self.assertEqual((change["change"], change["text"], change["previous_text"], change["since"]),
                          ("reworded", reworded, CHOICE_Q, "2026-11-19"))
 
@@ -221,7 +227,7 @@ class FirstPeriodTest(FirstPeriodCase, unittest.TestCase):
         for n in NOVEMBER:
             self.ingest_market(9100 + n, series_day(n), [r for r in rows_of(n) if r[0] != WORK_Q])
         self.build(REPORT)
-        self.assertEqual([(d["change"], d.get("dimension")) for d in self.comparison()["design_changes"]],
+        self.assertEqual([(d["change"], d.get("dimension")) for d in self.period_file(REPORT)["design_changes"]],
                          [("dimension_archived", "lavoro")])
 
     def test_an_assistant_silent_in_the_last_run_before_any_version_is_not_said_to_stop(self):
@@ -229,8 +235,8 @@ class FirstPeriodTest(FirstPeriodCase, unittest.TestCase):
         for n in range(1, 25):
             self.ingest_market(9100 + n, series_day(n), [r for r in rows_of(n) if n < 24 or r[1] != GEM])
         self.build(REPORT)
-        self.assertEqual(self.comparison()["previous"], "2026-10-31")
-        self.assertEqual(self.comparison()["design_changes"], [])
+        self.assertEqual(self.period_file(REPORT)["previous"], "2026-10-31")
+        self.assertEqual(self.period_file(REPORT)["design_changes"], [])
 
     def test_an_assistant_added_between_the_months_is_stated(self):
         self.history(days=OCTOBER)
@@ -241,7 +247,7 @@ class FirstPeriodTest(FirstPeriodCase, unittest.TestCase):
             self.ingest_market(9100 + n, series_day(n), rows_of(n) + [(PRICE_Q, NEW, *OLD_PRICE),
                                                                       (CHOICE_Q, NEW, *NOT_CHOSEN), (WORK_Q, NEW, *EMPLOYER)])
         self.build(REPORT)
-        changes = [d for d in self.comparison()["design_changes"] if d["change"] == "models"]
+        changes = [d for d in self.period_file(REPORT)["design_changes"] if d["change"] == "models"]
         self.assertEqual([(d["added"], d["removed"], d["basis"]) for d in changes], [([NEW], [], [GPT, GEM])])
 
 
@@ -251,41 +257,42 @@ class FirstPeriodMaterialTest(FirstPeriodCase, unittest.TestCase):
     def setUp(self):
         super().setUp()
         self.history()
+        # At a margin of 5 points the rise of presence is labelled changed, and the material lists the sites behind it.
+        self.margins(share=0.05)
         self.build(REPORT)
         self.material = (self.study / f"history/material/{REPORT}.md").read_text(encoding="utf-8")
 
     def changes(self):
-        return self.material.split("## Changes since the previous period", 1)[1]
+        return self.material.split("## Changes since the bucket before", 1)[1]
 
-    def material_block(self, dimension):
-        return self.changes().split(f"### Dimension {dimension}:", 1)[1].split("\n### ", 1)[0]
+    def notes(self, line):
+        """The episode notes listed under the headline line that starts with `line`."""
+        after = self.changes().split(line, 1)[1].split("\n")[1:]
+        return [n for n in after[:next((i for i, n in enumerate(after) if not n.startswith("  - ")), len(after))]]
 
     def test_the_material_states_an_episode_s_first_date_beside_the_change_it_explains(self):
-        self.assertIn("episode", self.material_block("Prezzo"))
-        self.assertIn("2026-11-21", self.material_block("Prezzo"))
-        self.assertIn("2026-11-19", self.material_block("Lavoro"))
-        self.assertNotIn("episode", self.material_block("Scelta"))
+        self.assertTrue(any("2026-11-21" in n for n in self.notes("- dimension Prezzo mean rating:")))
+        self.assertTrue(any("2026-11-19" in n for n in self.notes("- dimension Lavoro mean rating:")))
+        self.assertEqual(self.notes("- dimension Scelta mean rating:"), [])
+        self.assertTrue(any("2026-11-21" in n for n in self.notes("- project share stating a current term:")))
 
-    def test_the_material_names_the_rebuilt_month_it_compares_with(self):
-        header = self.changes().split("\n### ", 1)[0]
-        self.assertIn("Compared with the period of 2026-10-31", header)
-        self.assertIn("rebuilt from the project's earlier runs", header)
+    def test_the_material_names_the_two_months_it_compares(self):
+        self.assertIn("### Project ", self.changes())
+        self.assertIn("against the month 2026-10", self.changes())
 
-    def test_an_episode_note_is_printed_once_under_its_question(self):
-        block = self.material_block("Lavoro")
-        self.assertEqual(block.count("episode behind"), 1)
-        self.assertLess(block.index("- «"), block.index("episode behind"))
+    def test_an_episode_note_is_printed_once_under_its_headline(self):
+        self.assertEqual(len(self.notes("- dimension Lavoro mean rating:")), 1)
 
-    def test_the_material_s_metric_lines_give_the_previous_period_and_the_range(self):
-        lines = self.changes().split("### Verdict", 1)[0]
-        self.assertIn("mean: now 3,5, previous 3,0, delta +0,5, range 3,0 to 3,0 over 1 earlier period(s): CHANGE CALLED",
-                      lines)
+    def test_the_material_s_headline_lines_give_both_months_the_interval_and_the_label(self):
+        self.assertIn("- dimension Lavoro mean rating: 3,00 before, 3,50 now, difference +0,50, 95% interval +0,50 to "
+                      "+0,50, on 12 and 12 runs: changed", self.changes())
+        self.assertIn("- dimension Scelta mean rating: 3,00 before, 3,42 now, difference +0,42, 95% interval +0,29 to "
+                      "+0,54, on 12 and 12 runs: cannot tell", self.changes())
 
-    def test_the_material_says_previous_period_and_this_period(self):
-        changes = self.changes()
-        self.assertIn("Previous period, score", changes)
-        self.assertIn("This period, score", changes)
-        self.assertIn("mixed (mean 2,5) in the previous period, favourable (mean 4,7) in this one", changes)
+    def test_the_material_lists_the_largest_differences_unlabelled(self):
+        screen = self.changes().split("#### The largest differences", 1)[1]
+        self.assertIn("mean rating: «", screen)
+        self.assertNotIn(": changed", screen.split("\n### ", 1)[0])
 
     def test_a_domain_cited_by_one_answer_is_written_as_one_answer(self):
         self.assertIn("voto20.example (1 answer)", self.material)
@@ -309,9 +316,10 @@ class AddedBeforeAdoptionTest(FirstPeriodCase, unittest.TestCase):
         for d in range(1, 31):
             self.ingest_market(9600 + d, f"2026-11-{d:02d}T06:00:00Z", plain(True))
         self.build(REPORT)
-        c = self.comparison()
-        self.assertEqual((c["previous"], c["dimensions"]["market"]["lavoro"]["status"]), ("2026-10-31", "new"))
-        self.assertEqual([(d["change"], d.get("dimension")) for d in c["design_changes"]],
+        p = self.period_file(REPORT)
+        self.assertEqual(p["previous"], "2026-10-31")
+        self.assertNotIn("lavoro", p["record"]["market"]["headlines"]["dimensions"])
+        self.assertEqual([(d["change"], d.get("dimension")) for d in p["design_changes"]],
                          [("dimension_added", "lavoro")])
 
 
@@ -326,7 +334,6 @@ class OneMonthProjectTest(FirstPeriodCase, unittest.TestCase):
         self.build(REPORT)
         built = self.period_file(REPORT)
         self.assertEqual(set(built["runs"]), {"market"})
-        self.assertEqual(set(self.comparison()["dimensions"]), {"market"})
         self.assertEqual(set(built["record"]), {"market"})
         self.assertEqual(self.period_file("2026-10-31")["runs"]["brand"], [9401, 9402])
 
@@ -376,31 +383,6 @@ class DocsTest(unittest.TestCase):
         self.assertIn("five per list across all dimensions and projects", text)
 
 
-class VerdictMoveTest(StudyCase, unittest.TestCase):
-
-    def test_with_two_earlier_periods_a_verdict_change_needs_a_move_of_0_3(self):
-        """Weekly reports on ISO weeks, daily runs from Monday 5 October: the first report on Sunday 25 October compares
-        with two rebuilt weeks. Acme Chat's employer mean goes from 22/7 to 25/7 (0.43), Orbit Reason's from 24/7 to
-        25/7 (0.14); both cross into favourable."""
-        def rows(d):
-            week, i = divmod(d - 1, 7)
-            gpt = 4 if (week < 2 and i == 0) or (week == 2 and i < 4) else 3
-            gem = 4 if (week < 2 and i < 3) or (week == 2 and i < 4) else 3
-            return [(PRICE_Q, m, *OLD_PRICE) for m in (GPT, GEM)] + [(CHOICE_Q, m, *NOT_CHOSEN) for m in (GPT, GEM)] + [
-                (WORK_Q, GPT, EMPLOYER[0], gpt, EMPLOYER[2]), (WORK_Q, GEM, EMPLOYER[0], gem, EMPLOYER[2])]
-        self.adopt_market(rows(1), report_every="weekly")
-        study = self.read("study.json")
-        study["bucket"] = "week"
-        (self.study / "study.json").write_text(json.dumps(study, ensure_ascii=False), encoding="utf-8")
-        for d in range(1, 22):
-            self.ingest_market(9300 + d, f"2026-10-{d + 4:02d}T06:00:00Z", rows(d))
-        self.build("2026-10-25")
-        c = self.period_file("2026-10-25")["comparison"]
-        self.assertEqual(c["range_of"], ["2026-10-11", "2026-10-18"])
-        self.assertEqual([(v["dimension"], v["model"], v["from"], v["to"]) for v in c["verdict_changes"]],
-                         [("lavoro", GPT, "mixed", "favourable")])
-
-
 class SecondReportTest(FirstPeriodCase, unittest.TestCase):
 
     def test_the_second_report_compares_with_the_first_period_and_the_month_rebuilt_before_it(self):
@@ -412,12 +394,9 @@ class SecondReportTest(FirstPeriodCase, unittest.TestCase):
         self.assertIn("The period is the month 2026-12, 2026-12-01 to 2026-12-31, the latest month complete by "
                       "2026-12-31.", said)
         self.assertNotRegex(said, r"(?i)\breports?\b")
-        c = self.comparison("2026-12-31")
-        self.assertEqual((c["previous"], c["range_of"]), (REPORT, ["2026-10-31", REPORT]))
-        self.assertEqual(c["previous_period"]["from"], series_day(13))
+        self.assertEqual(self.period_file("2026-12-31")["previous"], REPORT)
         whole = self.period_file(REPORT)["projects"]["market"]["dimensions"]["lavoro"]["total"]["mean"]
-        self.assertEqual(c["dimensions"]["market"]["lavoro"]["mean"]["previous"], whole)
-        self.assertEqual(c["dimensions"]["market"]["lavoro"]["mean"]["periods"], 2)
+        self.assertEqual(self.headlines("2026-12-31")["dimensions"]["lavoro"]["mean"]["before"], whole)
         self.assertEqual(self.read("history/reports.json")[0]["previous"], "2026-10-31")
         self.assertEqual(self.period_file("2026-12-31")["record"]["market"]["before"]["period"], REPORT)
 

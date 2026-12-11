@@ -24,7 +24,7 @@ def line(proc, start):
 
 class FirstReportTest(StudyCase, unittest.TestCase):
     """A monthly first report dated 31 October reads the runs started from 1 June: its own month
-    and the four before it, rebuilt for the comparison."""
+    and the four before it, rebuilt for its record."""
 
     ROWS = [(9106, "completed", "2026-11-02T06:00:00Z"),
             (9104, "completed", "2026-10-26T06:00:00Z"),

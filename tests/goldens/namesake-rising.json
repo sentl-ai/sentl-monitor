@@ -5,42 +5,24 @@
     "2026-11-30": {
       "bucket": {"size": "month", "start": "2026-11-01T00:00:00Z", "end": "2026-12-01T00:00:00Z"},
       "health.brand": {"completed": 4, "ended": [], "weeks_without_run": [], "schedule": "weekly"},
-      "comparison.previous": "2026-10-31",
-      "comparison.dimensions.brand.salute.status": "compared",
-      "comparison.dimensions.brand.salute.models": ["acme/chat-large", "orbit/reason-pro"],
-      "comparison.dimensions.brand.salute.compared_questions": ["salute-1", "salute-2"],
-      "comparison.dimensions.brand.prezzo.status": "compared",
-      "comparison.dimensions.brand.prezzo.models": ["acme/chat-large", "orbit/reason-pro"],
-      "comparison.dimensions.brand.prezzo.compared_questions": ["prezzo-1"],
-      "comparison.dimensions.brand.salute.mean.changed": false,
-      "comparison.dimensions.brand.salute.presence.changed": false,
-      "comparison.dimensions.brand.prezzo.mean.changed": false,
-      "comparison.dimensions.brand.prezzo.presence.changed": false,
-      "comparison.verdict_changes": [],
-      "comparison.design_changes": [],
+      "previous": "2026-10-31",
+      "record.brand.headlines": {"project": {"mean": {"before": 3.1666666667, "now": 3.1666666667, "effect": 0.0, "low": null, "high": null, "p": null, "provisional": true, "runs": {"before": 2, "now": 4}, "label": null, "q": null}, "presence": {"before": 0.6666666667, "now": 0.6666666667, "effect": 0.0, "low": null, "high": null, "p": null, "provisional": true, "runs": {"before": 2, "now": 4}, "label": null, "q": null}, "favourable": {"before": 0.4166666667, "now": 0.4166666667, "effect": 0.0, "low": null, "high": null, "p": null, "provisional": true, "runs": {"before": 2, "now": 4}, "label": null, "q": null}}, "dimensions": {"salute": {"mean": {"before": 3.5, "now": 3.5, "effect": 0.0, "low": null, "high": null, "p": null, "provisional": true, "runs": {"before": 2, "now": 4}, "label": null, "q": null}}, "prezzo": {"mean": {"before": 2.5, "now": 2.5, "effect": 0.0, "low": null, "high": null, "p": null, "provisional": true, "runs": {"before": 2, "now": 4}, "label": null, "q": null}}}},
+      "record.brand.screen.mean.0": {"model": "acme/chat-large", "question": "prezzo-1", "criteria": "criteria-1", "before": 3.0, "now": 3.0, "effect": 0.0, "low": null, "high": null, "runs": {"before": 2, "now": 4}},
+      "design_changes": [],
       "projects.brand.dimensions.salute.questions.salute-1.namesake_answers": [],
       "projects.brand.dimensions.salute.questions.salute-1.total.namesakes": {"given": 0, "judged": 0, "bands": {"1-2": 0, "3": 0, "4-5": 0}, "labels": {}},
-      "comparison.domains": {"new": [], "lost": []}
+      "cited": {"new": [], "lost": []}
     },
     "2026-12-31": {
       "bucket": {"size": "month", "start": "2026-12-01T00:00:00Z", "end": "2027-01-01T00:00:00Z"},
       "health.brand": {"completed": 5, "ended": [], "weeks_without_run": [], "schedule": "weekly"},
-      "comparison.previous": "2026-11-30",
-      "comparison.dimensions.brand.salute.status": "compared",
-      "comparison.dimensions.brand.salute.models": ["acme/chat-large", "orbit/reason-pro"],
-      "comparison.dimensions.brand.salute.compared_questions": ["salute-1", "salute-2"],
-      "comparison.dimensions.brand.prezzo.status": "compared",
-      "comparison.dimensions.brand.prezzo.models": ["acme/chat-large", "orbit/reason-pro"],
-      "comparison.dimensions.brand.prezzo.compared_questions": ["prezzo-1"],
-      "comparison.dimensions.brand.salute.mean.changed": false,
-      "comparison.dimensions.brand.salute.presence.changed": false,
-      "comparison.dimensions.brand.prezzo.mean.changed": false,
-      "comparison.dimensions.brand.prezzo.presence.changed": false,
-      "comparison.verdict_changes": [],
-      "comparison.design_changes": [],
+      "previous": "2026-11-30",
+      "record.brand.headlines": {"project": {"mean": {"before": 3.1666666667, "now": 3.2, "effect": 0.0333333333, "low": -0.271046121, "high": 0.3377127876, "p": 0.7999888972, "provisional": false, "runs": {"before": 4, "now": 5}, "label": "cannot tell", "q": 1.0}, "presence": {"before": 0.6666666667, "now": 0.6666666667, "effect": 0.0, "low": 0.0, "high": 0.0, "p": 1.0, "provisional": false, "runs": {"before": 4, "now": 5}, "label": "stable", "q": 1.0}, "favourable": {"before": 0.4166666667, "now": 0.4333333333, "effect": 0.0166666667, "low": -0.1355230605, "high": 0.1688563938, "p": 0.7999888972, "provisional": false, "runs": {"before": 4, "now": 5}, "label": "cannot tell", "q": 1.0}}, "dimensions": {"salute": {"mean": {"before": 3.5, "now": 3.55, "effect": 0.05, "low": -0.4065691814, "high": 0.5065691814, "p": 0.7999888972, "provisional": false, "runs": {"before": 4, "now": 5}, "label": "cannot tell", "q": 1.0}}, "prezzo": {"mean": {"before": 2.5, "now": 2.5, "effect": 0.0, "low": 0.0, "high": 0.0, "p": 1.0, "provisional": false, "runs": {"before": 4, "now": 5}, "label": "stable", "q": 1.0}}}},
+      "record.brand.screen.mean.0": {"model": "orbit/reason-pro", "question": "salute-2", "criteria": "criteria-2", "before": 3.0, "now": 3.2, "effect": 0.2, "low": -1.6262767257, "high": 2.0262767257, "runs": {"before": 4, "now": 5}},
+      "design_changes": [],
       "projects.brand.dimensions.salute.questions.salute-1.namesake_answers": [{"run_id": 9107, "response_id": 910702, "namesake": "Avenello Arredi"}, {"run_id": 9108, "response_id": 910802, "namesake": "Avenello Arredi"}, {"run_id": 9109, "response_id": 910902, "namesake": "Avenello Arredi"}, {"run_id": 9110, "response_id": 911002, "namesake": "Avenello Arredi"}, {"run_id": 9111, "response_id": 911102, "namesake": "Avenello Arredi"}],
       "projects.brand.dimensions.salute.questions.salute-1.total.namesakes": {"given": 5, "judged": 5, "bands": {"1-2": 5, "3": 0, "4-5": 0}, "labels": {"Avenello Arredi": 5}},
-      "comparison.domains": {"new": [{"project": "brand", "dimension": "salute", "domain": "avenelloarredi.example", "answers": 5, "owned": false}], "lost": []}
+      "cited": {"new": [{"project": "brand", "dimension": "salute", "domain": "avenelloarredi.example", "answers": 5, "owned": false}], "lost": []}
     }
   }
 }

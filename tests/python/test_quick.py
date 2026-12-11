@@ -133,7 +133,7 @@ class PassTest(QuickCase, unittest.TestCase):
         self.ingest_market(9102, LATER, rows())
         self.build(NOV)
         later = self.period_file(NOV)
-        self.assertEqual((later["runs"], later["comparison"]["previous"]), ({"market": [9102]}, DATE))
+        self.assertEqual((later["runs"], later["previous"]), ({"market": [9102]}, DATE))
 
     def test_an_unattended_deck_that_passes_records_written(self):
         self.save_doc(self.filled())

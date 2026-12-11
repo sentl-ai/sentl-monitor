@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The held-out run (DEVPLAN M46): study folders kept outside the repository have their periods built again by the
 current version at the dates of their reports, and a summary says, per study and date, what each period was compared
-with and on which models, which changes it called, the health of each project, and what `period` printed or refused.
+with and on which models, how it labelled each headline, the health of each project, and what `period` printed or
+refused.
 The operator reads it against the decks sent on those dates.
 
     python3 tests/heldout/run.py --studies <folder of study folders> --out <folder>
@@ -29,7 +30,6 @@ sys.path.insert(0, str(SCRIPTS))
 from sentlmon.common import Study, load_json, write_json  # noqa: E402
 
 KEPT = ("status", "deck", "file")
-METRICS = ("mean", "presence", "current_share")
 
 
 class Refused(Exception):
@@ -56,36 +56,25 @@ def _check_places(studies, out):
     return found
 
 
-def _called(comparison):
-    """The figures the comparison calls changed, project, dimension and question by question."""
+def _labelled(record):
+    """Each headline of each project's record: where it is, its effect and interval, its label or that it is
+    provisional."""
     out = []
-
-    def add(where, metrics):
-        for kind in METRICS:
-            m = metrics.get(kind) or {}
-            if m.get("changed"):
-                out.append({**where, "metric": kind, "now": m["now"], "previous": m["previous"], "delta": m["delta"]})
-    for key, p in (comparison.get("projects") or {}).items():
-        add({"project": key}, p)
-    for key, dims in (comparison.get("dimensions") or {}).items():
-        for dkey, e in dims.items():
-            add({"project": key, "dimension": dkey}, e)
-            for q, qe in (e.get("questions") or {}).items():
-                add({"project": key, "dimension": dkey, "question": q}, qe)
+    for key, rec in (record or {}).items():
+        found = rec.get("headlines") or {}
+        scopes = [({"project": key}, found.get("project") or {})]
+        scopes += [({"project": key, "dimension": d}, hs) for d, hs in (found.get("dimensions") or {}).items()]
+        for where, headlines in scopes:
+            out += [{**where, "metric": m, **{k: h[k] for k in ("before", "now", "effect", "low", "high", "label",
+                                                                 "provisional", "q", "runs")}}
+                    for m, h in headlines.items()]
     return out
 
 
-def _basis(comparison):
-    """Per project, the models both periods share and, per dimension, its status, the questions compared and those on a
-    new baseline with the reason."""
-    out = {}
-    for key, dims in (comparison.get("dimensions") or {}).items():
-        out[key] = {"models": sorted({m for e in dims.values() for m in e.get("models") or ()}),
-                    "dimensions": {dkey: {"status": e["status"], "compared_questions": e.get("compared_questions") or [],
-                                          "new_baseline": {q: qe.get("reason") for q, qe in (e.get("questions") or {}).items()
-                                                           if qe.get("status") == "new_baseline"}}
-                                   for dkey, e in dims.items()}}
-    return out
+def _basis(record):
+    """Per project, the models and the questions of the cells both buckets hold."""
+    return {key: {"models": sorted({c["model"] for c in rec["common"]}),
+                  "questions": sorted({c["question"] for c in rec["common"]})} for key, rec in (record or {}).items()}
 
 
 def summarise(date, entry, proc, period):
@@ -95,16 +84,13 @@ def summarise(date, entry, proc, period):
            "refused": proc.stderr.strip() or f"exit {proc.returncode}" if proc.returncode else None}
     if period is None:
         return out
-    c = period.get("comparison") or {}
+    record = period.get("record") or {}
     out.update(
-        runs={key: len(ids) for key, ids in period["runs"].items()}, compared_with=c.get("previous"),
-        compared_rebuilt=(c.get("previous_period") or {}).get("rebuilt"), range_of=c.get("range_of") or [],
-        bucket=period.get("bucket"), basis=_basis(c), called=_called(c),
+        runs={key: len(ids) for key, ids in period["runs"].items()}, compared_with=period.get("previous"),
+        bucket=period.get("bucket"), basis=_basis(record), labelled=_labelled(record),
         record={k: {"before": (r["before"] or {}).get("period"), "common": len(r["common"]),
-                    "figures": (r["figures"] or {}).get("project")} for k, r in (period.get("record") or {}).items()},
-        verdict_changes=[{k: v[k] for k in ("project", "dimension", "question", "model", "from", "to", "previous_mean",
-                                            "mean")} for v in c.get("verdict_changes") or ()],
-        domains=c.get("domains") or {"new": [], "lost": []}, design_changes=c.get("design_changes") or [],
+                    "figures": (r["figures"] or {}).get("project")} for k, r in record.items()},
+        cited=period.get("cited") or {"new": [], "lost": []}, design_changes=period.get("design_changes") or [],
         health=period.get("health") or {})
     return out
 
@@ -129,9 +115,12 @@ def rebuild(source, copy):
     return {"dates": dates}
 
 
-def _line(c):
-    where = " ".join(c[k] for k in ("project", "dimension", "question") if k in c)
-    return f"{where} {c['metric']} {c['previous']:.3g} → {c['now']:.3g}"
+def _line(h):
+    where = " ".join(h[k] for k in ("project", "dimension") if k in h)
+    shown = f"{where} {h['metric']} {h['before']:.3g} → {h['now']:.3g}"
+    if h["provisional"]:
+        return f"{shown}, provisional ({h['runs']['before']} and {h['runs']['now']} runs)"
+    return f"{shown}, interval {h['low']:+.3g} to {h['high']:+.3g}: {h['label']}"
 
 
 def _design(x):
@@ -153,8 +142,7 @@ def markdown(summary):
                 lines += [f"- Refused, exit {d['exit']}: {' '.join(d['refused'].split())}", ""]
                 continue
             against = d["compared_with"] or "nothing"
-            lines.append(f"- Runs: {', '.join(f'{k} {n}' for k, n in d['runs'].items())}. Compared with: {against}"
-                         + (" (rebuilt)" if d["compared_rebuilt"] else ""))
+            lines.append(f"- Runs: {', '.join(f'{k} {n}' for k, n in d['runs'].items())}. Period before: {against}")
             if d.get("bucket"):
                 lines.append(f"- Bucket: {d['bucket']['size']} from {d['bucket']['start'][:10]} to {d['bucket']['end'][:10]}")
             for key, r in (d.get("record") or {}).items():
@@ -162,16 +150,12 @@ def markdown(summary):
                 lines.append(f"- Record of {key}: {r['common']} common cell(s), bucket before read from "
                              f"{r['before'] or 'history/runs'}" + (f"; {figures}" if figures else ""))
             for key, b in d["basis"].items():
-                dims = "; ".join(f"{dkey} {e['status']}" + (f", new baseline {', '.join(f'{q} ({r})' for q, r in e['new_baseline'].items())}"
-                                                             if e["new_baseline"] else "") for dkey, e in b["dimensions"].items())
-                lines.append(f"- Basis of {key}: {', '.join(b['models']) or 'no model'}; {dims}")
-            lines.append("- Called: " + ("; ".join(_line(c) for c in d["called"]) or "none"))
-            if d["verdict_changes"]:
-                lines.append("- Verdicts: " + "; ".join(f"{v['project']} {v['question']} {v['model']} {v['from']} → {v['to']}"
-                                                        for v in d["verdict_changes"]))
-            if d["domains"]["new"] or d["domains"]["lost"]:
+                lines.append(f"- Basis of {key}: {', '.join(b['models']) or 'no model'}; questions "
+                             f"{', '.join(b['questions']) or 'none'}")
+            lines.append("- Headlines: " + ("; ".join(_line(h) for h in d["labelled"]) or "none"))
+            if d["cited"]["new"] or d["cited"]["lost"]:
                 lines.append("- Domains: " + "; ".join(f"{kind} {x['domain']} ({x['answers']})"
-                                                      for kind in ("new", "lost") for x in d["domains"][kind]))
+                                                      for kind in ("new", "lost") for x in d["cited"][kind]))
             if d["design_changes"]:
                 lines.append("- Design changes: " + "; ".join(_design(x) for x in d["design_changes"]))
             for key, h in d["health"].items():

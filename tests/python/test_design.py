@@ -175,6 +175,17 @@ class ValidateTest(DesignCase, unittest.TestCase):
                 self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
                 self.assertIn(f"warning: {expected}", proc.stdout)
 
+    def test_margins_must_be_positive_numbers_and_may_be_left_out(self):
+        self.assertEqual(self.validate(mutated(lambda s: s.update(margins={"mean": 0.5}))).returncode, 0)
+        for margins, expected in (({"mean": 0}, "margins.mean is 0: write a positive number"),
+                                  ({"share": -0.1}, "margins.share is -0.1: write a positive number"),
+                                  ({"mean": "0.3"}, "margins.mean is '0.3': write a positive number"),
+                                  ({"presence": 0.1}, "margins.presence is not a margin")):
+            with self.subTest(margins):
+                proc = self.validate(mutated(lambda s, m=margins: s.update(margins=m)))
+                self.assertEqual(proc.returncode, 1, proc.stdout)
+                self.assertIn(expected, proc.stdout)
+
     def test_a_study_written_before_personas_keeps_its_free_text_personas(self):
         def before(study):
             study.pop("personas")

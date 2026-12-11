@@ -372,7 +372,7 @@ class SnapshotPeriodTest(SnapshotCase):
         self.assertNotIn("report_every", self.design)
         self.period()
         period = self.read(f"history/periods/{DATE}.json")
-        self.assertIsNone(period["comparison"]["previous"])
+        self.assertIsNone(period["previous"])
         self.assertNotIn("bucket", period)
         self.assertNotIn("record", period)
 
@@ -856,7 +856,7 @@ class PromoteTest(SnapshotCase):
                         scores={k: 5 for k in SCORES})
         # November is the first calendar month complete after the snapshot with a run in it.
         proc = self.cli("period", "--study", self.study, "--date", "2026-11-30", "--models", self.models, check=0)
-        self.assertIn(f"Compared with the period of {DATE}", proc.stdout)
+        self.assertIn(f"Since the period of {DATE}:", proc.stdout)
 
     def test_a_native_snapshot_cannot_be_followed_and_the_message_names_brief_and_design(self):
         self.final_deck(edit=lambda p: p.update(kind="snapshot"))

@@ -185,7 +185,7 @@ class Study:
         """The entry of the period of `date`: the runs it read, so the next period starts after them, and the period it
         compared with. `fields` adds to it or replaces what it holds (`status`, `deck`)."""
         self.record_report({"date": date, "status": "final", "period": {"from": period["from"], "to": period["to"]},
-                            "runs": period["runs"], "previous": (period.get("comparison") or {}).get("previous"),
+                            "runs": period["runs"], "previous": period.get("previous"),
                             **fields})
 
     def record_outcome(self, outcome, detail):

@@ -108,7 +108,7 @@ complete by the end of `D`: on 10 March, February with monthly buckets.
 
 - **First period** (no entry in `history/reports.json` dated before `D`): the completed runs
   started in that bucket and the four buckets before it. The bucket is the period; the four
-  before it are rebuilt from their runs, so the period can be compared with them.
+  before it are rebuilt from their runs, so the period's record can compare it with the bucket before.
 - **Later periods:** the completed runs started in the bucket, after the last run of the
   previous entry. The entry is the one the deck's `check` writes (step 6); in a
   folder that holds reports written by versions before 0.8.0 (`reports/<date>.md`), their
@@ -199,8 +199,8 @@ of it goes in the deck.
   are read as its successor's (`continue`), with how many questions were matched, the old
   project's questions that stay rows of their own, any text asked under two topics that the topic
   does not settle, and any matched question whose old answers are left out because they were
-  judged under other criteria. It also says when a project is not compared with an earlier period
-  built under another answer. Keep it for step 7.
+  judged under other criteria. It also says when a project's design changes and cited domains are not set against
+  the period before, because that period was built under another answer. Keep it for step 7.
 - Exit 4: no run of the period has 90% of its answers judged, or the period has no run.
   Tell the operator which runs and the share judged, and stop.
 
@@ -213,7 +213,7 @@ listing fields: the operator has not answered them yet; ask (see `adopt` step 6)
 5 again with the same `D`, then `deck`.
 
 When the deck passes its `check`, `history/reports.json` records the period with the runs it
-read: the next period starts after them and is compared with this one. The route ends with
+read: the next period starts after them, and its design changes and cited domains are set against this one. The route ends with
 DECK.md: `check` and `pdf` are its last commands, and on a host without a lasting folder the pack
 comes after them (DECK.md step 9).
 
@@ -228,7 +228,8 @@ With what DECK.md step 9 lists: the runs the period covers, and anything the scr
 runs not final yet, runs ended with no results and their error, runs under the floor in the
 listing, statuses never seen and a run listing that may be cut (step 3), edits detected in
 Sentl and how each affects the comparison, the periods rebuilt from earlier runs or that no
-earlier period exists, each project's `Record` line, runs left out or unavailable, unmatched
+earlier period exists, each project's `Record` line (the headlines labelled changed, or that the record is provisional),
+the `Since the period of` line, runs left out or unavailable, unmatched
 responses, a Sentl run score
 that differs from the one computed, dimensions shown without a figure, and each project's
 `Health` line (step 5). None of this goes in the deck.

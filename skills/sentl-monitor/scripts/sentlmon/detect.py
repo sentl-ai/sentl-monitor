@@ -6,7 +6,7 @@ from . import schema
 from .common import Refused, Study, norm, now_iso, slug, write_json
 
 # Changes of when a project runs, not of what a run asks or how it is judged: recorded, they start no new baseline
-# (`compare._History.blocked`), and `setup` sends the study's own values.
+# (`since.History.blocked`), and `setup` sends the study's own values.
 SCHEDULING = ("schedule", "active")
 
 

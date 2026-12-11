@@ -5,7 +5,7 @@ lineage of a revised study. Nothing here calls Sentl."""
 import copy
 import json
 
-from . import demand, schema
+from . import demand, labels, schema
 from .adopt import AUDIENCES, ORIGIN_KINDS, criteria_hash, namesake_problems, _terms
 from .common import (Refused, Study, fold, first_mention, folded, match_key, public_name, theme_dimensions, write_json,
                      write_text)
@@ -284,6 +284,7 @@ def problems_of(study, model_ids, recorded):
         problems += demand.persona_problems(study["personas"])
     if is_snapshot(study) and "report_every" in study:
         problems.append("a snapshot has no report cadence: report_every is left out")
+    problems += labels.margin_problems(study)
     projects = study.get("projects") or []
     if not projects:
         problems.append("the study has no project")

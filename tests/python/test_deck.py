@@ -698,7 +698,7 @@ class ReportsIndexTest(DeckCase, unittest.TestCase):
         self.assertEqual(period["runs"], {"market": [9101, 9102]})
         self.assertEqual(self.read("history/reports.json"), [
             {"date": DATE, "status": "final", "period": {"from": period["from"], "to": period["to"]}, "runs": period["runs"],
-             "previous": (period.get("comparison") or {}).get("previous"), "deck": f"reports/{DATE}.deck.json"}])
+             "previous": period.get("previous"), "deck": f"reports/{DATE}.deck.json"}])
         self.ingest_market(9103, "2026-11-02T06:00:00Z", rows())
         self.build("2026-11-30")
         self.assertEqual(self.period_file("2026-11-30")["runs"], {"market": [9103]})
@@ -739,7 +739,7 @@ class DeckRecordTest(DeckCase, unittest.TestCase):
         self.ingest_market(9102, self.LATER, rows())
         self.build(self.NOV)
         later = self.period_file(self.NOV)
-        self.assertEqual((later["runs"], later["comparison"]["previous"]), ({"market": [9102]}, DATE))
+        self.assertEqual((later["runs"], later["previous"]), ({"market": [9102]}, DATE))
 
     def test_no_run_is_new_after_a_period_recorded_by_its_deck(self):
         self.deck_check()

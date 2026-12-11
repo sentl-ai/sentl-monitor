@@ -75,7 +75,7 @@ class CompareTest(CompareCase):
     def test_each_dimension_shows_its_score_and_presence_on_both_sides(self):
         self.both(scores=MOVED)
         self.compare()
-        self.assertEqual(self.row("Price"), "| Price | 4.0 | 2.5 | 100% | 100% | lower score |")
+        self.assertEqual(self.row("Price"), "| Price | 4.0 | 2.5 | 100% | 100% | score \u22121.5; presence 0 points; provisional: 3 runs or fewer |")
 
     def test_an_italian_report_elides_del_before_a_date_read_with_a_vowel(self):
         def italian(design):
@@ -89,17 +89,29 @@ class CompareTest(CompareCase):
         self.assertIn("| Punteggio del 22 ottobre 2026 |", report)
         self.assertNotIn("del 11", report)
 
-    def test_a_score_moved_by_the_step_is_a_change_and_one_that_stayed_is_not(self):
+    def test_one_run_a_side_gives_each_difference_with_no_label(self):
         self.both(scores={**SCORES, ("price", GPT): 4})
         self.compare()
-        self.assertEqual(self.row("Price"), "| Price | 4.0 | 3.5 | 100% | 100% | lower score |")
-        self.assertEqual(self.row("Health"), "| Health | 3.0 | 3.0 | 100% | 100% | no change |")
+        self.assertEqual(self.row("Price"), "| Price | 4.0 | 3.5 | 100% | 100% | score \u22120.5; presence 0 points; provisional: 3 runs or fewer |")
+        self.assertEqual(self.row("Health"), "| Health | 3.0 | 3.0 | 100% | 100% | score 0.0; presence 0 points; provisional: 3 runs or fewer |")
+        for word in ("changed", "stable", "cannot tell"):
+            self.assertNotIn(f"; {word}", self.report().split("## 3.")[0])
 
-    def test_a_presence_moved_by_the_step_is_a_change(self):
+    def test_a_moved_presence_is_given_in_points(self):
         text = "Several brands sell good oat milk, such as Avoria and store brands."
         self.both(answers={("Recommendation", GPT): text})
         self.compare()
-        self.assertEqual(self.row("Recommendation"), "| Recommendation | 2.5 | 2.5 | 50% | 0% | lower presence |")
+        self.assertEqual(self.row("Recommendation"),
+                         "| Recommendation | 2.5 | 2.5 | 50% | 0% | score 0.0; presence \u221250 points; provisional: 3 runs or fewer |")
+
+    def test_more_than_three_runs_a_side_are_labelled(self):
+        from sentlmon import snapcompare
+        from sentlmon.i18n import COMPARE
+        found, shown = snapcompare._row("Price", {"mean": [3.0, 3.1, 3.0, 3.1], "presence": [1.0] * 4},
+                                        {"mean": [4.0, 4.1, 4.0, 4.1], "presence": [1.0] * 4},
+                                        {"mean": 0.3, "share": 0.1}, COMPARE["en"], "en")
+        self.assertEqual(snapcompare._line(found, shown, COMPARE["en"], "en"),
+                         "| Price | 3.1 | 4.1 | 100% | 100% | score +1.0, changed; presence 0 points, stable |")
 
     def test_limits_say_a_difference_between_two_single_runs_is_not_a_trend(self):
         self.both()
@@ -132,7 +144,7 @@ class CompareTest(CompareCase):
     def test_only_the_assistants_of_both_sides_are_compared_and_the_limits_say_so(self):
         self.both(only=(GPT,), edit=lambda study: study["projects"][0].update(models=[GPT]))
         self.compare()
-        self.assertEqual(self.row("Price"), "| Price | 5.0 | 5.0 | 100% | 100% | no change |")
+        self.assertEqual(self.row("Price"), "| Price | 5.0 | 5.0 | 100% | 100% | score 0.0; presence 0 points; provisional: 3 runs or fewer |")
         self.assertIn("only the assistants", self.report().rsplit("## 3. ", 1)[1])
 
     def test_snapshots_given_latest_first_are_refused(self):

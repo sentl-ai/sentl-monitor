@@ -1,5 +1,5 @@
-"""Two projects of a study may share a dimension key: the comparison keys each dimension by its
-project, and the material reads it so (ARCHITECTURE.md §Period metrics)."""
+"""Two projects of a study may share a dimension key: each project's record holds its own headlines, and the material
+states each under its project (ARCHITECTURE.md §The record)."""
 
 import json
 import unittest
@@ -7,7 +7,6 @@ from unittest import mock
 
 import fixtures
 from fixtures import GEM, GPT, WORK_Q, market_project, project, results, run
-from sentlmon.compare import dimension_entries
 from test_detect import ADOPTED
 from test_first_period import REPORT, FirstPeriodCase, rows_of, series_day
 
@@ -60,42 +59,26 @@ class SharedKeyTest(FirstPeriodCase, unittest.TestCase):
                                 "market": ["prezzo-2", "scelta", "confezione"]})
 
     def test_both_projects_dimension_of_the_shared_key_is_compared(self):
-        dims = self.comparison()["dimensions"]
-        self.assertEqual(sorted(dims), ["brand", "market"])
-        self.assertEqual(sorted(dims["brand"]), ["confezione", "prezzo", "salute"])
-        self.assertEqual(sorted(dims["market"]), ["confezione", "prezzo-2", "scelta"])
-        brand = dims["brand"]["confezione"]
-        self.assertEqual((brand["project"], brand["status"]), ("brand", "compared"))
-        self.assertEqual((brand["mean"]["previous"], brand["mean"]["now"]), (1.25, 4.75))
-        market = dims["market"]["confezione"]
-        self.assertEqual((market["project"], market["status"], market["mean"]["previous"]), ("market", "compared", 3.0))
+        record = self.period_file(REPORT)["record"]
+        self.assertEqual(sorted(record), ["brand", "market"])
+        self.assertEqual(sorted(record["brand"]["headlines"]["dimensions"]), ["confezione", "prezzo", "salute"])
+        self.assertEqual(sorted(record["market"]["headlines"]["dimensions"]), ["confezione", "prezzo-2", "scelta"])
+        brand = record["brand"]["headlines"]["dimensions"]["confezione"]["mean"]
+        self.assertEqual((brand["before"], brand["now"], brand["provisional"]), (1.25, 4.75, True))
+        market = record["market"]["headlines"]["dimensions"]["confezione"]["mean"]
+        self.assertEqual((market["before"], market["now"], market["label"]), (3.0, 3.5, "changed"))
 
-    def test_the_material_states_each_project_s_dimension_with_its_own_question(self):
+    def test_the_material_states_each_project_s_dimension_under_its_project(self):
         material = (self.study / f"history/material/{REPORT}.md").read_text(encoding="utf-8")
-        changes = material[material.index("## Changes since the previous period"):]
-        sections = {s.split("\n", 1)[0]: s.split("\n### ")[0] for s in changes.split("### Dimension ")[1:]}
-        brand, market = sections[f"Confezione ({BRAND}): compared"], sections[f"Confezione ({MARKET}): compared"]
-        self.assertIn("mean: now 4,8, previous 1,3", brand)
+        changes = material[material.index("## Changes since the bucket before"):]
+        sections = {s.split(":", 1)[0]: s.split("\n## ")[0] for s in changes.split("### Project ")[1:]}
+        brand, market = sections[BRAND], sections[MARKET]
+        self.assertIn("- dimension Confezione mean rating: 1,25 before, 4,75 now, difference +3,50, on 2 and 2 runs: "
+                      "provisional", brand)
         self.assertIn(f"«{PACK}»", brand)
         self.assertNotIn(f"«{PACK}»", market)
+        self.assertIn("- dimension Confezione mean rating: 3,00 before, 3,50 now", market)
         self.assertIn(f"«{WORK_Q}»", market)
-        self.assertIn("Salute: compared", sections)
-        self.assertIn(f"- Confezione ({BRAND}), «{PACK}», Acme Chat: unfavourable", changes)
-
-
-class EarlierShapeTest(FirstPeriodCase, unittest.TestCase):
-    """A period file written before the comparison keyed dimensions by project holds them by key
-    alone, each with its project: `dimension_entries` reads it as it reads the current shape."""
-
-    def test_a_comparison_keyed_by_dimension_alone_reads_as_before(self):
-        self.history()
-        self.build(REPORT)
-        comparison = self.comparison()
-        earlier = {**comparison, "dimensions": {k: e for by_key in comparison["dimensions"].values()
-                                                for k, e in by_key.items()}}
-        self.assertEqual(dimension_entries(earlier), dimension_entries(comparison))
-        self.assertEqual(sorted(dimension_entries(comparison)),
-                         [("market", "lavoro"), ("market", "prezzo"), ("market", "scelta")])
 
 
 if __name__ == "__main__":

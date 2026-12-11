@@ -6,7 +6,7 @@ Revised 2026-10-24 against Sentl's MCP as its tool descriptions read that day, o
 instruction: M9 (the statuses, ids, filters and error codes Sentl documents today), M10 (a live
 snapshot, promoted), R6 (release 0.2.0), R3e re-ordered with claude.ai first, M11 (`compare`, moved
 out of M8). Order: M9, M13 (added 2026-10-29), M10, R6, R3e, M11 when a second snapshot of one subject exists. M15 and R6 done 2026-10-29 (v0.2.0 released).
-Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data. M47 done 2026-12-11. M48 done 2026-12-11, released as 0.15.0.
+Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data. M47 done 2026-12-11. M48 done 2026-12-11, released as 0.15.0. M49 done 2026-12-11.
 Rescoped 2026-12-11: aggregation at any granularity, comparisons against any range, change markers, round reliability and an aggregate read tool were asked of Sentl the same day. The skill keeps what one report needs: M47 loses `--against` and partial buckets, and its record carries no label until M49.
 
 **Decisions of 2026-10-16:** MIT licence, public repository at
@@ -1819,7 +1819,7 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - A period built under another answer to a replacement is compared on the cells the record rebuilds from its runs, where `_second` drew no row.
 - `deck` moves a title and a read filled under `earlier` to the first project's `changed` entry, so a deck in progress keeps its text.
 
-## M49: Changes are labelled from run-level intervals against a margin 🔄
+## M49: Changes are labelled from run-level intervals against a margin ✅
 
 **Why:** `compare.called()` (`compare.py:24-31`) ignores sample size: over six weeks with no change in one study, it called 10 of 55 per-question comparisons. The rounds of one run repeat each other (intraclass correlation up to 0.78 in the studies read), so answers are not independent.
 
@@ -1838,12 +1838,18 @@ Sentl shipped rounds on snapshots on 2026-11-17 (1 to 10, 5 when left out); M40 
 - `called()`, `K` and `STEPS` are removed.
 
 **Tasks:**
-- [ ] Test: unit — intervals and labels on fixed run values match hand-computed ones, for all three labels.
-- [ ] Test: unit — golden "first period of one run" is `provisional`; the six weeks with no change label nothing `changed`.
-- [ ] Test: unit — `screen` lists cells by effect without a label; BH adjusts only the headline family.
-- [ ] ARCHITECTURE.md (comparison model), DECK.md, CHANGELOG; full suite green.
+- [x] Test: unit — intervals and labels on fixed run values match hand-computed ones, for all three labels.
+- [x] Test: unit — golden "first period of one run" is `provisional`; the six weeks with no change label nothing `changed`.
+- [x] Test: unit — `screen` lists cells by effect without a label; BH adjusts only the headline family.
+- [x] ARCHITECTURE.md (comparison model), DECK.md, CHANGELOG; full suite green.
 
 **Done when:** every golden case gets the label its injected change implies, and no change is called in the weeks without one.
+
+**Deviations:**
+- `comparison` goes with its verdict changes, which the screen replaces; `previous`, `design_changes`, `cited` and `presence_sources` move to the period's top level (`since.py`), set against the period before alone, and `presence_sources` follows the project's presence label. `K` survives as `period.REBUILT`: the buckets a first period rebuilds and the period files a slim pack keeps.
+- `compare` labels snapshots from per-run values, so a one-run side is provisional; the trend-word check works per project slide, with Italian trend words added. A replacement answered otherwise now leaves out design changes and cited domains only, and the operator line says so.
+- Left open: the first report of a followed snapshot whose runs lie in the report's own bucket has no common cell, because the bucket before holds none of them; `comparison` used to compare it with the snapshot's period.
+- Left open: the slide's table shows `figures` (each cell's runs pooled) beside labels from `headlines` (the mean of run values); the two differ when runs give a cell unequal numbers of answers.
 
 ## M50: Facts have dates, and an answer reporting an old figure as former counts as current
 

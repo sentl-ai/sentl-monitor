@@ -50,7 +50,7 @@ class InsightHistoryTest(StudyCase, unittest.TestCase):
     def test_the_material_lists_every_insight(self):
         for heading in ("##### Fact currency", "##### Sources behind the fact", "##### Sources behind the score",
                         "##### Episodes", "##### Presence by run", "##### Missing evidence",
-                        "##### Who wrote the sources", "### Presence changes"):
+                        "##### Who wrote the sources"):
             self.assertIn(heading, self.material)
         self.assertRegex(self.material, r"\d+ readings of \d+ answers")
 

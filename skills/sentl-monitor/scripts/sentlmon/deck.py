@@ -18,6 +18,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from . import fit
+from . import labels
 from . import pdf as report_pdf
 from . import theme as sentl_theme
 from .adopt import missing_answers
@@ -72,6 +73,13 @@ SLIDE_WORDS = 230
 SUMMARY_WORDS = 70
 WORD = re.compile(r"[^\W_]+(?:['’.,/:-][^\W_]+)*")
 UNSAID = re.compile(r"\b(giudic\w*|judge\w*|letture|readings?|instabil\w*|unstable|deck)\b", re.I)
+# The words that say a figure moved one way: allowed on the slide of what changed only when the record labels one of its
+# project's headlines `changed`.
+TREND_WORD = re.compile(r"\b(ros[ea]|risen|rising|fell|fallen|falling|improv(?:ed|es|ing)|worsen(?:ed|s|ing)?|"
+                        r"increas(?:ed|es|ing)|decreas(?:ed|es|ing)|declin(?:ed|es|ing)|dropp(?:ed|ing)|grew|grown|"
+                        r"salit[aoie]|sale|salgono|sces[aoie]|scende|scendono|migliorat[aoie]|migliora|migliorano|"
+                        r"peggiorat[aoie]|peggiora|peggiorano|aumentat[aoie]|aumenta|aumentano|diminuit[aoie]|diminuisce|"
+                        r"diminuiscono|cresciut[aoie]|cresce|crescono|calat[aoie]|cala|calano)\b", re.I)
 CAUSED = re.compile(r"\b(grazie a\w*|per effetto|a causa d\w*|in seguito a\w*|thanks to|as a result of|because of|due to|caused by)\b", re.I)
 SWEEPING = re.compile(r"\b(nessun[aoe]?|assent[ei]|tutt[ei]|mai|sempre|absent|none|never|always|no (?:answer|assistant)s?"
                       r"|rest\w+ fuori|fuori dalle risposte|left out|missing from"
@@ -600,7 +608,7 @@ def _changes(folder, study, period):
     """[{date, before, after, pooled}]: the assistants before and after each change of project whose series goes on,
     where they differ and this period, or the one it is compared with, holds the replaced project's runs; `pooled` when
     this period holds them, so its figures count the answers of both."""
-    previous = (period.get("comparison") or {}).get("previous")
+    previous = period.get("previous")
     path = folder.path("history", "periods", f"{previous}.json") if previous else None
     then = load_json(path) if path and path.is_file() else {}
     # A period built under another answer to the replacement is not compared for the successor (`changed_since`).
@@ -620,8 +628,9 @@ COUNTED = ("answers", "judged", "present", "favourable", "stating", "current")
 
 def _comparisons(study, period):
     """The projects whose bucket before holds answers, as the slide of what changed draws each from the period's
-    `record`: both buckets, the project's figures on the cells both hold, how many assistants and questions those cells
-    are of all the two buckets hold, why nothing is compared when no cell is common, and the points of the chart."""
+    `record`: both buckets, the project's figures on the cells both hold with the label of each, how many assistants and
+    questions those cells are of all the two buckets hold, why nothing is compared when no cell is common, and the points
+    of the chart."""
     record, out = period.get("record") or {}, []
     for proj, _ in measured(study, period):
         rec = record.get(proj["key"])
@@ -635,6 +644,7 @@ def _comparisons(study, period):
                     "bucket": {k: v for k, v in rec["bucket"].items() if k != "cells"},
                     "before": {k: v for k, v in rec["before"].items() if k != "cells"},
                     "figures": (rec.get("figures") or {}).get("project") or {},
+                    "headlines": ((rec.get("headlines") or {}).get("project")) or {},
                     "models": (len({c["model"] for c in common}), len({c["model"] for c in cells})),
                     "questions": (len({c["question"] for c in common}), len({c["question"] for c in cells})),
                     "none": None if common else "criteria" if shared else "models",
@@ -769,7 +779,7 @@ def build_model(folder, study, period, doc=None):
             "foils_without_domains": [label for label, _ in reader.foil_names
                                       if label not in dict(reader.foil_domains)],
             "repeated": any(r["answers"] > r["questions"] * len(r["assistants"]) for r in method),
-            "by": (narrative.get("criteria") or {}).get("by"), "first": not (period.get("comparison") or {}).get("previous"),
+            "by": (narrative.get("criteria") or {}).get("by"), "first": not period.get("previous"),
             "snapshot": study.get("kind") == "snapshot",
             # Every question has fewer answers than FEW_ANSWERS: the deck reads which assistants name the subject.
             "few": bool(given) and max(given) < FEW_ANSWERS,
@@ -992,10 +1002,13 @@ def _comparison_plan(m, of):
     out = ["## Compared with the bucket before", "",
            "One slide per project below: a chart of the mean rating of each maker's answers over the buckets in history, "
            "and a table of both buckets' figures on the answers they share (the same model, question and rating criteria), "
-           "each question and assistant weighing the same, with their difference. Fill `changed.<project key>`: `title` and "
-           "`read` say what the chart and the table show. No difference is labelled a change: give its size, never say it "
-           "is beyond chance, and never say why a figure moved. Counts of either bucket may be cited as listed here, an "
-           "assistant's included (\"Acme Chat: 49 of 49, against 17 of 25 in October\").", ""]
+           "each question and assistant weighing the same, with their difference and its label. A row is labelled changed "
+           "when the 95% interval of the difference lies beyond the study's margin, stable when it lies within it, cannot "
+           f"tell otherwise, and provisional when a bucket holds {labels.PROVISIONAL_RUNS} runs or fewer. Fill "
+           "`changed.<project key>`: `title` and `read` say what the chart and the table show. Say that a figure rose, fell, "
+           "improved or worsened only when a row of the project is labelled changed: check refuses those words otherwise. "
+           "Never say why a figure moved. Counts of either bucket may be cited as listed here, an assistant's included "
+           "(\"Acme Chat: 49 of 49, against 17 of 25 in October\").", ""]
     for c in m["changed"]:
         then, now = _bucket_words(c["before"], "en"), _bucket_words(c["bucket"], "en")
         out += [f"### {c['key']} ({c['name']}): {now} against {then}", "",
@@ -1006,7 +1019,8 @@ def _comparison_plan(m, of):
             f = c["figures"].get(metric)
             if f:
                 a, b, diff = _shown_pair(metric, f, "en")
-                out.append(f"- {metric}: {a} in {then}, {b} in {now}, difference {diff}")
+                out.append(f"- {metric}: {a} in {then}, {b} in {now}, difference {diff}; "
+                           + _label_words(c["headlines"].get(metric), DECK["en"]))
         for model, sides in c["assistants"].items():
             parts = [f"{_model_name(model, m['names'])}:"]
             for side, when in (("before", then), ("bucket", now)):
@@ -1018,6 +1032,15 @@ def _comparison_plan(m, of):
             out.append("- " + " ".join(parts).rstrip(";"))
         out.append("")
     return out
+
+
+def _label_words(h, t):
+    """A headline's label as the slide of what changed writes it: provisional when a bucket holds too few runs."""
+    if not h:
+        return ""
+    if h["provisional"]:
+        return t["provisional"].format(runs=labels.PROVISIONAL_RUNS)
+    return t["labels"][h["label"]]
 
 
 def _namesake_plan(m, of, shown=2):
@@ -1196,6 +1219,15 @@ def _comparison(doc, m):
         if len(now) != len(before["actions"]):
             problems.append(f"{len(before['actions'])} earlier action(s) and {len(now)} figures in earlier now: give one for each")
         problems += [f"earlier action {n} now carries no figure" for n, text in enumerate(now, 1) if not re.search(r"\d", text)]
+    labelled = {c["key"]: [m for m, h in (c.get("headlines") or {}).items() if h and h["label"] == labels.CHANGED]
+                for c in m.get("changed") or []}
+    for key in keys:
+        texts = changed.get(key) if isinstance(changed.get(key), dict) else {}
+        if labelled.get(key):
+            continue
+        for field in ("title", "read"):
+            problems += [f"changed {key} {field} says a figure moved ({found.group(0)}) and no row of {key} is labelled "
+                         "changed: give both figures with no direction" for found in TREND_WORD.finditer(texts.get(field) or "")]
     told = [(f"changed {k} {f}", (v or {}).get(f) or "") for k, v in changed.items() if isinstance(v, dict)
             for f in ("title", "read")]
     told += [("earlier actions_title", (earlier or {}).get("actions_title") or "")]
@@ -3230,9 +3262,9 @@ def _trend(c, names, t, lang):
 
 
 def _trend_table(c, m, t, lang):
-    """Both buckets' figures on the cells they share, and the difference of each."""
+    """Both buckets' figures on the cells they share, the difference of each and its label."""
     then, now = _bucket_words(c["before"], lang, short=True), _bucket_words(c["bucket"], lang, short=True)
-    head = "".join(f"<th>{esc(h)}</th>" for h in ("", then, now, t["trend_difference"]))
+    head = "".join(f"<th>{esc(h)}</th>" for h in ("", then, now, t["trend_difference"], t["trend_label"]))
     rows = []
     for metric in METRICS:
         f = c["figures"].get(metric)
@@ -3240,6 +3272,7 @@ def _trend_table(c, m, t, lang):
             continue
         label = t["trend_rows"]["favourable_fidelity" if metric == "favourable" and m["fidelity"] else metric]
         cells = "".join(f'<td class="num">{esc(v)}</td>' for v in _shown_pair(metric, f, lang, t))
+        cells += f'<td class="label">{esc(_label_words((c.get("headlines") or {}).get(metric), t))}</td>'
         rows.append(f'<tr><td>{esc(label.format(subject=m["subject"]))}</td>{cells}</tr>')
     return f'<table class="trend-table"><thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table>'
 

@@ -9,6 +9,20 @@ import unittest
 import goldens
 
 
+# M49: the headlines each case labels `changed`, per report date; every other headline of every case is not. The first
+# date compares November (four runs) with October (two): provisional in every case.
+CHANGED = {"fact-turning-wrong": {goldens.DATES[1]: [("project", "current")]}}
+# The cases whose December is compared with a November of three runs or fewer: one run (week 6), or week 5 stalled.
+PROVISIONAL = {"one-run-first-period", "stalled-week"}
+
+
+def headlines(period):
+    """[(level, metric, headline)] of the brand project's record: the project metrics, then each dimension's mean."""
+    found = period["record"]["brand"].get("headlines") or {}
+    return [("project", m, h) for m, h in (found.get("project") or {}).items()] + \
+        [(d, m, h) for d, hs in (found.get("dimensions") or {}).items() for m, h in hs.items()]
+
+
 class GoldenCase(unittest.TestCase):
 
     def check(self, name):
@@ -17,16 +31,38 @@ class GoldenCase(unittest.TestCase):
         expected = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(expected["case"], name)
         with tempfile.TemporaryDirectory() as tmp:
-            got = goldens.extract(name, goldens.build(name, tmp))
+            periods = goldens.build(name, tmp)
+        got = goldens.extract(name, periods)
         self.assertEqual({d: sorted(p) for d, p in expected["periods"].items()}, {d: sorted(p) for d, p in got.items()},
                          "the file and the case list different paths: write the file again")
         for date in goldens.DATES:
             for path_, value in expected["periods"][date].items():
                 with self.subTest(date=date, path=path_):
                     self.assertEqual(got[date][path_], value)
+        self.check_labels(name, periods)
+        return periods
+
+    def check_labels(self, name, periods):
+        """The labels the injected change implies: `changed` only where CHANGED says, provisional where a bucket holds three
+        runs or fewer, and the headlines labelled on the other dates."""
+        for date in goldens.DATES:
+            found = headlines(periods[date])
+            with self.subTest(date=date, labels="changed"):
+                self.assertEqual(sorted((level, m) for level, m, h in found if h["label"] == "changed"),
+                                 sorted(CHANGED.get(name, {}).get(date, [])))
+            provisional = date == goldens.DATES[0] or name in PROVISIONAL
+            with self.subTest(date=date, labels="provisional"):
+                if name == "one-run-first-period" and date == goldens.DATES[0]:
+                    self.assertIsNone(periods[date]["record"]["brand"]["headlines"], "October holds no run")
+                    continue
+                self.assertTrue(found)
+                self.assertEqual({h["provisional"] for _, _, h in found}, {provisional})
+                self.assertEqual({h["label"] is None for _, _, h in found}, {provisional})
 
     def test_model_replaced(self):
-        self.check("model-replaced")
+        periods = self.check("model-replaced")
+        common = periods[goldens.DATES[1]]["record"]["brand"]["common"]
+        self.assertEqual({c["model"] for c in common}, {goldens.GEM})
 
     def test_rubric_edited(self):
         self.check("rubric-edited")

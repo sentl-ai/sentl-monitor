@@ -41,6 +41,10 @@ class BucketCase(StudyCase):
         for n, start in enumerate(starts, 1):
             self.ingest_market(9400 + n, start, rows_of(n))
 
+    def earlier(self, date):
+        """The dates of the period files rebuilt before the period of `date`."""
+        return sorted(p.stem for p in (self.study / "history/periods").glob("*.json") if p.stem != date)
+
     def keys(self):
         """{question text: key} of the market project."""
         return {q["text"]: q["key"] for d in self.read("study.json")["projects"][0]["dimensions"] for q in d["questions"]}
@@ -54,8 +58,7 @@ class CalendarBucketTest(BucketCase, unittest.TestCase):
         built = self.period_file("2026-03-10")
         self.assertEqual(built["bucket"], month("2026-02-01", "2026-03-01"))
         self.assertEqual(built["runs"]["market"], [9405, 9406, 9407, 9408])
-        self.assertEqual((built["comparison"]["previous"], built["comparison"]["range_of"]),
-                         ("2026-01-31", ["2026-01-31"]))
+        self.assertEqual((built["previous"], self.earlier("2026-03-10")), ("2026-01-31", ["2026-01-31"]))
         january = self.period_file("2026-01-31")
         self.assertEqual((january["bucket"], january["runs"]["market"], january["rebuilt"]),
                          (month("2026-01-01", "2026-02-01"), [9401, 9402, 9403, 9404], True))
@@ -68,7 +71,7 @@ class CalendarBucketTest(BucketCase, unittest.TestCase):
         built = self.period_file("2026-03-31")
         self.assertEqual(built["bucket"], month("2026-03-01", "2026-04-01"))
         self.assertEqual(built["runs"]["market"], [9409, 9410])
-        self.assertEqual(built["comparison"]["range_of"], ["2026-01-31", "2026-02-28"])
+        self.assertEqual((built["previous"], self.earlier("2026-03-31")), ("2026-02-28", ["2026-01-31", "2026-02-28"]))
 
     def test_a_weekly_bucket_is_the_iso_week_complete_by_the_date(self):
         self.series(bucket="week")
@@ -76,7 +79,8 @@ class CalendarBucketTest(BucketCase, unittest.TestCase):
         built = self.period_file("2026-03-10")
         self.assertEqual(built["bucket"], {"size": "week", "start": "2026-03-02T00:00:00Z", "end": "2026-03-09T00:00:00Z"})
         self.assertEqual(built["runs"]["market"], [9409])
-        self.assertEqual(built["comparison"]["range_of"], ["2026-02-08", "2026-02-15", "2026-02-22", "2026-03-01"])
+        self.assertEqual((built["previous"], self.earlier("2026-03-10")),
+                         ("2026-03-01", ["2026-02-08", "2026-02-15", "2026-02-22", "2026-03-01"]))
         self.assertIn("ISO week 2026-W10, 2026-03-02 to 2026-03-08", said)
 
     def test_a_quarterly_bucket_holds_three_months(self):
@@ -86,7 +90,7 @@ class CalendarBucketTest(BucketCase, unittest.TestCase):
         self.assertEqual(built["bucket"], {"size": "quarter", "start": "2026-01-01T00:00:00Z",
                                            "end": "2026-04-01T00:00:00Z"})
         self.assertEqual(built["runs"]["market"], list(range(9401, 9411)))
-        self.assertIsNone(built["comparison"]["previous"])
+        self.assertEqual((built["previous"], self.earlier("2026-04-01")), (None, []))
 
     def test_an_unknown_bucket_is_refused(self):
         self.series(bucket="fortnight")

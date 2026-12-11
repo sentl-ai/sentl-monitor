@@ -49,8 +49,8 @@ class ThreeReportsTest(StudyCase, unittest.TestCase):
         first_two_reports(self)
         third_report(self)
 
-    def comparison(self, date):
-        return self.period_file(date)["comparison"]
+    def headlines(self, date):
+        return self.period_file(date)["record"]["brand"]["headlines"]
 
     def test_every_period_is_final_and_compares_with_the_one_before(self):
         entries = self.read("history/reports.json")
@@ -64,31 +64,29 @@ class ThreeReportsTest(StudyCase, unittest.TestCase):
         for date, start, end in months:
             self.assertEqual(self.period_file(date)["bucket"],
                              {"size": "month", "start": f"{start}T00:00:00Z", "end": f"{end}T00:00:00Z"})
-        self.assertIsNone(self.comparison("2026-10-31")["previous"])
+        self.assertIsNone(self.period_file("2026-10-31")["previous"])
         first = self.period_file("2026-10-31")["record"]["brand"]
         self.assertEqual((first["before"]["cells"], first["figures"]), ([], None))
         self.assertEqual([self.period_file(d)["record"]["brand"]["before"]["period"] for d in ("2026-11-30", "2026-12-31")],
                          ["2026-10-31", "2026-11-30"])
 
     def test_the_second_period_states_the_price_move_and_the_reworded_question(self):
-        c = self.comparison("2026-11-30")
-        prezzo = c["dimensions"]["brand"]["prezzo"]["mean"]
-        self.assertEqual((prezzo["previous"], prezzo["now"]), (2.5, 3.5))
-        self.assertEqual(c["design_changes"], [{"project": "brand", "change": "reworded", "question": "salute-2",
+        prezzo = self.headlines("2026-11-30")["dimensions"]["prezzo"]["mean"]
+        self.assertEqual((prezzo["before"], prezzo["now"]), (2.5, 3.5))
+        self.assertEqual(self.period_file("2026-11-30")["design_changes"], [{"project": "brand", "change": "reworded", "question": "salute-2",
                                                 "text": NEW_TEXT, "previous_text": OLD_TEXT, "since": "2026-11-16"}])
 
     def test_the_third_period_states_the_criteria_and_the_added_assistant(self):
-        changes = self.comparison("2026-12-31")["design_changes"]
+        changes = self.period_file("2026-12-31")["design_changes"]
         self.assertEqual(sorted(changes, key=lambda c: c["change"]), [
             {"project": "brand", "change": "criteria", "question": "prezzo-1", "text": PRICE, "since": "2026-12-14"},
             {"project": "brand", "change": "models", "added": [NEW], "removed": [], "basis": [GPT, GEM]}])
 
-    def test_the_third_period_compares_on_the_two_earlier_periods_and_restarts_prezzo(self):
-        c = self.comparison("2026-12-31")
-        self.assertEqual(c["range_of"], ["2026-10-31", "2026-11-30"])
-        self.assertEqual(c["dimensions"]["brand"]["salute"]["mean"]["periods"], 2)
-        self.assertEqual(c["dimensions"]["brand"]["prezzo"]["status"], "new_baseline")
+    def test_the_third_period_compares_with_november_and_leaves_prezzo_out(self):
+        # prezzo-1 is judged under new criteria in December: no cell of it is common to both months.
         p = self.period_file("2026-12-31")
+        self.assertNotIn("prezzo-1", {c["question"] for c in p["record"]["brand"]["common"]})
+        self.assertEqual(sorted(self.headlines("2026-12-31")["dimensions"]), ["salute"])
         self.assertEqual(p["versions"], {"brand": [2, 3, 3, 3]})
         self.assertEqual(p["projects"]["brand"]["dimensions"]["prezzo"]["total"]["expected"], 3 * 3)
 

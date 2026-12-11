@@ -6,28 +6,21 @@
       "bucket": {"size": "month", "start": "2026-11-01T00:00:00Z", "end": "2026-12-01T00:00:00Z"},
       "health.brand": {"completed": 1, "ended": [], "weeks_without_run": [], "schedule": "weekly"},
       "runs.brand": [9106],
-      "comparison.range_of": [],
-      "comparison.previous": null,
-      "comparison.dimensions": {}
+      "previous": null,
+      "record.brand.headlines": null,
+      "record.brand.screen.mean.0": "<absent>",
+      "design_changes": [],
+      "record.brand.figures": null
     },
     "2026-12-31": {
       "bucket": {"size": "month", "start": "2026-12-01T00:00:00Z", "end": "2027-01-01T00:00:00Z"},
       "health.brand": {"completed": 5, "ended": [], "weeks_without_run": [], "schedule": "weekly"},
       "runs.brand": [9107, 9108, 9109, 9110, 9111],
-      "comparison.range_of": ["2026-11-30"],
-      "comparison.previous": "2026-11-30",
-      "comparison.dimensions.brand.salute.status": "compared",
-      "comparison.dimensions.brand.salute.models": ["acme/chat-large", "orbit/reason-pro"],
-      "comparison.dimensions.brand.salute.compared_questions": ["salute-1", "salute-2"],
-      "comparison.dimensions.brand.prezzo.status": "compared",
-      "comparison.dimensions.brand.prezzo.models": ["acme/chat-large", "orbit/reason-pro"],
-      "comparison.dimensions.brand.prezzo.compared_questions": ["prezzo-1"],
-      "comparison.dimensions.brand.salute.mean.periods": 1,
-      "comparison.dimensions.brand.salute.mean.changed": false,
-      "comparison.dimensions.brand.prezzo.mean.periods": 1,
-      "comparison.dimensions.brand.prezzo.mean.changed": false,
-      "comparison.dimensions.brand.salute.questions.salute-2.mean.now": 4.1,
-      "comparison.dimensions.brand.salute.questions.salute-2.mean.previous": 3.5
+      "previous": "2026-11-30",
+      "record.brand.headlines": {"project": {"mean": {"before": 3.0, "now": 3.2, "effect": 0.2, "low": null, "high": null, "p": null, "provisional": true, "runs": {"before": 1, "now": 5}, "label": null, "q": null}, "presence": {"before": 0.6666666667, "now": 0.6666666667, "effect": 0.0, "low": null, "high": null, "p": null, "provisional": true, "runs": {"before": 1, "now": 5}, "label": null, "q": null}, "favourable": {"before": 0.3333333333, "now": 0.4333333333, "effect": 0.1, "low": null, "high": null, "p": null, "provisional": true, "runs": {"before": 1, "now": 5}, "label": null, "q": null}}, "dimensions": {"salute": {"mean": {"before": 3.25, "now": 3.55, "effect": 0.3, "low": null, "high": null, "p": null, "provisional": true, "runs": {"before": 1, "now": 5}, "label": null, "q": null}}, "prezzo": {"mean": {"before": 2.5, "now": 2.5, "effect": 0.0, "low": null, "high": null, "p": null, "provisional": true, "runs": {"before": 1, "now": 5}, "label": null, "q": null}}}},
+      "record.brand.screen.mean.0": {"model": "orbit/reason-pro", "question": "salute-2", "criteria": "criteria-1", "before": 2.0, "now": 3.2, "effect": 1.2, "low": null, "high": null, "runs": {"before": 1, "now": 5}},
+      "design_changes": [],
+      "record.brand.figures": {"project": {"mean": {"before": 3.0, "now": 3.2, "delta": 0.2, "cells": 6}, "presence": {"before": 0.6666666667, "now": 0.6666666667, "delta": 0.0, "cells": 6}, "favourable": {"before": 0.3333333333, "now": 0.4333333333, "delta": 0.1, "cells": 6}}, "dimensions": {"salute": {"mean": {"before": 3.25, "now": 3.55, "delta": 0.3, "cells": 4}, "presence": {"before": 0.75, "now": 0.75, "delta": 0.0, "cells": 4}, "favourable": {"before": 0.5, "now": 0.65, "delta": 0.15, "cells": 4}}, "prezzo": {"mean": {"before": 2.5, "now": 2.5, "delta": 0.0, "cells": 2}, "presence": {"before": 0.5, "now": 0.5, "delta": 0.0, "cells": 2}, "favourable": {"before": 0.0, "now": 0.0, "delta": 0.0, "cells": 2}}}, "questions": {"prezzo-1": {"mean": {"before": 2.5, "now": 2.5, "delta": 0.0, "cells": 2}, "presence": {"before": 0.5, "now": 0.5, "delta": 0.0, "cells": 2}, "favourable": {"before": 0.0, "now": 0.0, "delta": 0.0, "cells": 2}}, "salute-1": {"mean": {"before": 3.0, "now": 3.0, "delta": 0.0, "cells": 2}, "presence": {"before": 1.0, "now": 1.0, "delta": 0.0, "cells": 2}, "favourable": {"before": 0.5, "now": 0.5, "delta": 0.0, "cells": 2}}, "salute-2": {"mean": {"before": 3.5, "now": 4.1, "delta": 0.6, "cells": 2}, "presence": {"before": 0.5, "now": 0.5, "delta": 0.0, "cells": 2}, "favourable": {"before": 0.5, "now": 0.8, "delta": 0.3, "cells": 2}}}}
     }
   }
 }

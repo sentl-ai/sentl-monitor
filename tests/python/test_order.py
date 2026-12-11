@@ -45,7 +45,7 @@ class OrderTest(OrderCase, unittest.TestCase):
         self.build("2026-11-30")
         p = self.period_file("2026-11-30")
         self.assertEqual(p["runs"], {"brand": [9201, 9202, 9203, 9204, 9205]})
-        self.assertEqual(p["comparison"]["previous"], "2026-10-31")
+        self.assertEqual(p["previous"], "2026-10-31")
 
     def test_a_draft_long_report_an_earlier_version_recorded_is_the_previous_period_of_the_next_one(self):
         self.build("2026-10-31")

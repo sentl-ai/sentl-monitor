@@ -748,7 +748,7 @@ class FollowTest(SeveralSnapshotsCase):
         self.assertFalse([c for c in changes if c.get("change") in ("created", "retired", "new_intent")], changes)
         self.assertEqual(self.read("sentl.json")["projects"]["brand"]["project_id"], FOLLOWED_IDS["brand"])
 
-    def test_the_first_report_after_following_compares_with_the_snapshot(self):
+    def test_the_first_report_after_following_sets_its_design_against_the_snapshot(self):
         self.finished()
         self.follow()
         study = self.read("study.json")
@@ -765,14 +765,13 @@ class FollowTest(SeveralSnapshotsCase):
         # November is the first month complete after the snapshot; its period starts after the snapshot's runs.
         out = self.cli("period", "--study", self.study, "--date", "2026-11-30", "--models", self.models,
                        check=0).stdout
-        self.assertIn(f"Compared with the period of {DATE}", out)
+        self.assertIn(f"Since the period of {DATE}:", out)
         period = self.read("history/periods/2026-11-30.json")
         self.assertEqual(period["runs"], {"brand": [8001], "category": [8002]})
-        compared = [e for dims in period["comparison"]["dimensions"].values() for e in dims.values()]
-        self.assertEqual(len(compared), 10)
-        # The snapshots' answers scored 4 and the projects' 5: every dimension is compared on figures, and moved.
-        self.assertEqual({e["status"] for e in compared}, {"compared"})
-        self.assertTrue(all(e["mean"]["changed"] for e in compared), compared)
+        # The snapshots' runs lie in November too, before the period starts: the record's bucket before, October, holds
+        # no run, so no headline compares the two.
+        self.assertEqual({k: (rec["common"], rec["headlines"]) for k, rec in period["record"].items()},
+                         {"brand": ([], None), "category": ([], None)})
 
 
 if __name__ == "__main__":

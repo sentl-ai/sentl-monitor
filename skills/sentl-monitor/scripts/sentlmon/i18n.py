@@ -37,12 +37,18 @@ COMPARE = {
         "purpose": "Abbiamo confrontato due snapshot di {subject}, quello del {first} e quello del {second}: {questions} "
                    "domande poste a {models}, con un run per parte.",
         "dimension": "Dimensione", "score": "Punteggio del {date}", "presence": "Presenza del {date}",
-        "change": "Cambiamento tra i due snapshot", "no_figure": "nessun dato", "no_change": "nessun cambiamento",
-        "higher_score": "punteggio più alto", "lower_score": "punteggio più basso",
-        "higher_presence": "presenza più alta", "lower_presence": "presenza più bassa",
-        "rule": "La presenza è la quota di risposte che nominano {subject}. Un cambiamento è segnato quando il punteggio si "
-                "sposta di almeno {score} punti o la presenza di almeno {presence} punti percentuali.",
+        "change": "Cambiamento tra i due snapshot", "no_figure": "nessun dato",
+        "score_word": "punteggio", "presence_word": "presenza", "points": ("{n} punto", "{n} punti"),
+        "labels": {"changed": "cambiato", "stable": "stabile", "cannot tell": "non si può dire"},
+        "provisional": "provvisorio: {runs} run o meno",
+        "rule": "La presenza è la quota di risposte che nominano {subject}. Ogni dato è la media dei valori dei run, con lo "
+                "stesso peso per ogni domanda e assistente. Una differenza è segnata come cambiata quando il suo intervallo "
+                "al 95% supera {score} punti sul punteggio o {presence} punti sulla presenza, stabile quando l'intervallo "
+                "resta entro questi margini, e «non si può dire» negli altri casi; con {runs} run o meno per parte la "
+                "differenza non ha etichetta.",
         "limits": "Ogni parte è un solo run: una differenza tra due singoli run non è una tendenza.",
+        "limits_runs": "Gli snapshot contengono {first} e {second} run: con {runs} run o meno per parte la differenza non "
+                       "ha etichetta.",
         "shared": "Sono confrontati solo gli assistenti presenti in entrambi gli snapshot: {models}.",
     },
     "en": {
@@ -50,12 +56,18 @@ COMPARE = {
         "purpose": "We compared two snapshots of {subject}, of {first} and of {second}: {questions} questions put to "
                    "{models}, with one run on each side.",
         "dimension": "Dimension", "score": "Score on {date}", "presence": "Presence on {date}",
-        "change": "Change between the snapshots", "no_figure": "no figure", "no_change": "no change",
-        "higher_score": "higher score", "lower_score": "lower score",
-        "higher_presence": "higher presence", "lower_presence": "lower presence",
-        "rule": "Presence is the share of answers that name {subject}. A change is marked when the score moves by at least "
-                "{score} points or the presence by at least {presence} percentage points.",
+        "change": "Change between the snapshots", "no_figure": "no figure",
+        "score_word": "score", "presence_word": "presence", "points": ("{n} point", "{n} points"),
+        "labels": {"changed": "changed", "stable": "stable", "cannot tell": "cannot tell"},
+        "provisional": "provisional: {runs} runs or fewer",
+        "rule": "Presence is the share of answers that name {subject}. Each figure is the mean of the runs' values, each "
+                "question and assistant weighing the same. A difference is labelled changed when its 95% interval lies "
+                "beyond {score} points on the score or {presence} points on presence, stable when the interval lies within "
+                "those margins, and cannot tell otherwise; a side of {runs} runs or fewer gives the difference with no "
+                "label.",
         "limits": "Each side is one run: a difference between two single runs is not a trend.",
+        "limits_runs": "The snapshots hold {first} and {second} runs: a side of {runs} runs or fewer gives a difference "
+                       "with no label.",
         "shared": "Compared here are only the assistants of both snapshots: {models}.",
     },
 }
@@ -147,6 +159,9 @@ DECK = {
                        "favourable": "Risposte favorevoli", "favourable_fidelity": "Risposte fedeli ai fatti",
                        "current": "Risposte col dato di oggi, tra quelle che riportano un dato"},
         "trend_difference": "Differenza",
+        "trend_label": "Cambiamento",
+        "labels": {"changed": "cambiato", "stable": "stabile", "cannot tell": "non si può dire"},
+        "provisional": "provvisorio: {runs} run o meno",
         "points": ("{n} punto", "{n} punti"),
         "trend_basis": "La tabella confronta le risposte di {models} {assistants} su {all_models} a {questions} {asked} su "
                        "{all_questions}, poste e valutate allo stesso modo {both}; ogni domanda e ogni assistente pesano "
@@ -304,6 +319,9 @@ DECK = {
                        "favourable": "Favourable answers", "favourable_fidelity": "Answers faithful to the facts",
                        "current": "Answers stating today's figure, of those stating one"},
         "trend_difference": "Difference",
+        "trend_label": "Change",
+        "labels": {"changed": "changed", "stable": "stable", "cannot tell": "cannot tell"},
+        "provisional": "provisional: {runs} runs or fewer",
         "points": ("{n} point", "{n} points"),
         "trend_basis": "The table compares the answers of {models} of {all_models} {assistants} to {questions} of "
                        "{all_questions} {asked}, asked and rated the same way {both}; each question and each assistant "

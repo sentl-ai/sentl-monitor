@@ -38,8 +38,7 @@ class RebuildTest(StudyCase, unittest.TestCase):
             self.assertEqual((earlier["runs"], earlier["rebuilt"]), ({"brand": [run_id]}, True))
             self.assertFalse((self.study / f"history/material/{date}.md").exists())
         self.assertNotIn("rebuilt", p)
-        self.assertEqual((p["comparison"]["previous"], p["comparison"]["range_of"]), ("2026-10-11", REBUILT_WEEKS))
-        self.assertEqual(p["comparison"]["dimensions"]["brand"]["salute"]["mean"]["periods"], 4)
+        self.assertEqual((p["previous"], p["record"]["brand"]["before"]["period"]), ("2026-10-11", "2026-10-11"))
         self.assertFalse((self.study / "history/reports.json").exists())
         for date in REBUILT_WEEKS:
             self.assertIn(date, proc.stdout)
@@ -58,7 +57,7 @@ class RebuildTest(StudyCase, unittest.TestCase):
         self.assertNotIn("2026-09-27", self.period_dates())
         self.assertIn("9107", proc.stdout)
         self.assertIn("67%", proc.stdout)
-        self.assertEqual(len(self.period_file(REPORT)["comparison"]["range_of"]), 3)
+        self.assertEqual(len(self.period_dates()), 3 + 1)
 
     def test_an_unavailable_run_is_left_out_and_listed(self):
         self.history(TEN_WEEKS, skip=(9107,))
@@ -88,13 +87,14 @@ class RebuildTest(StudyCase, unittest.TestCase):
         proc = self.build("2026-10-31")
         self.assertEqual(self.period_dates(), ["2026-10-31"])
         self.assertIn("no earlier period", proc.stdout)
-        self.assertIsNone(self.period_file("2026-10-31")["comparison"]["previous"])
+        self.assertIsNone(self.period_file("2026-10-31")["previous"])
 
     def test_the_first_period_is_recorded_compared_with_the_latest_rebuilt_week(self):
         self.history(TEN_WEEKS)
         self.publish(REPORT)
-        previous = self.period_file(REPORT)["comparison"]["previous_period"]
-        self.assertEqual((previous["from"], previous["to"]), (TEN_WEEKS[8], TEN_WEEKS[8]))
+        before = self.period_file(REPORT)["record"]["brand"]["before"]
+        self.assertEqual((before["period"], {r["run"] for c in before["cells"] for r in c["runs"]}),
+                         ("2026-10-11", {9109}))
         self.assertEqual([e["date"] for e in self.read("history/reports.json")], [REPORT])
         self.assertEqual(self.read("history/reports.json")[0]["previous"], "2026-10-11")
 

@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from fixtures import GEM, GPT, StudyCase, listing, project, run, weekly
-from sentlmon import compare
+from sentlmon import since
 from test_pack import PackCase, entries
 
 ADOPTED = "2026-09-30T12:00:00Z"
@@ -121,14 +121,14 @@ class ScheduleChangeTest(StudyCase, unittest.TestCase):
         self.assertEqual(version["changes"], [{"change": "schedule", "from": "weekly", "to": "daily"}])
         self.assertEqual(version["settings"]["schedule"], "daily")
         self.assertIn("schedule weekly → daily", proc.stdout)
-        history = compare._History([self.read("history/versions/brand-001.json"), version])
+        history = since.History([self.read("history/versions/brand-001.json"), version])
         self.assertEqual(history.blocked(1, 2), {})
 
     def test_an_activation_change_is_recorded_and_starts_no_new_baseline(self):
         self.detect(scheduled(active=False), "2026-10-20T12:00:00Z")
         version = self.read("history/versions/brand-002.json")
         self.assertEqual(version["changes"], [{"change": "active", "from": True, "to": False}])
-        history = compare._History([self.read("history/versions/brand-001.json"), version])
+        history = since.History([self.read("history/versions/brand-001.json"), version])
         self.assertEqual(history.blocked(1, 2), {})
 
     def series(self, schedule_change):
@@ -145,7 +145,7 @@ class ScheduleChangeTest(StudyCase, unittest.TestCase):
                         name=f"run-{n}.json")
         self.build("2026-11-30")
         return {p.name: {k: v for k, v in json.loads(p.read_text(encoding="utf-8")).items()
-                         if k in ("projects", "comparison", "runs", "excluded", "dropped", "asked")}
+                         if k in ("projects", "record", "runs", "excluded", "dropped", "asked")}
                 for p in sorted((self.study / "history/periods").glob("*.json"))}
 
     def test_every_period_figure_is_the_same_across_a_schedule_change(self):

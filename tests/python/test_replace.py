@@ -498,13 +498,13 @@ class ContinueTest(ReplaceCase, unittest.TestCase):
             self.ingest_market(9091 + n, at, rows())
         self.build(DATE)
         self.assertEqual(self.period_file("2026-09-30")["runs"], {"market": [9091, 9092]})
-        comparison = self.period_file(DATE)["comparison"]
-        self.assertEqual(comparison["previous"], "2026-09-30")
-        # The replaced project's October runs still ask Lavoro, so it is measured in both months.
-        self.assertEqual({d: e["status"] for d, e in comparison["dimensions"]["successor"].items()},
-                         {"prezzo-2": "compared", "scelta-2": "compared", "gusto": "new", "lavoro": "compared"})
+        period = self.period_file(DATE)
+        self.assertEqual(period["previous"], "2026-09-30")
+        # The replaced project's October runs still ask Lavoro, so it is measured in both months; Gusto is new.
+        self.assertEqual(sorted(period["record"]["successor"]["headlines"]["dimensions"]),
+                         ["lavoro", "prezzo-2", "scelta-2"])
         self.assertIn({"project": "successor", "change": "dimension_added", "dimension": "gusto", "name": "Gusto"},
-                      comparison["design_changes"])
+                      period["design_changes"])
         common = self.period_file(DATE)["record"]["successor"]["common"]
         self.assertEqual(sorted((c["model"], c["question"]) for c in common),
                          sorted((m, q) for m in (GPT, GEM) for q in ("lavoro-1", "prezzo-2-1", "scelta-2-1")))
@@ -611,7 +611,8 @@ class ContinueTest(ReplaceCase, unittest.TestCase):
 
 class ChoiceChangedTest(ReplaceCase, unittest.TestCase):
     """October's period is published under one answer and November's built under another: across that break the
-    successor is not compared with October."""
+    successor's design and cited domains are not set against October, and its record reads October again from the runs
+    under the answer now in force."""
 
     NOV = "2026-11-30"
 
@@ -628,22 +629,25 @@ class ChoiceChangedTest(ReplaceCase, unittest.TestCase):
             self.ingest_successor(9303 + n, started)
         return self.build(self.NOV).stdout
 
-    def statuses(self):
-        comparison = self.period_file(self.NOV)["comparison"]
-        self.assertEqual(comparison["previous"], DATE)
-        return {e["status"] for e in comparison["dimensions"]["successor"].values()}
+    def design(self):
+        """The successor's design changes since October, after checking that its record compares the two months."""
+        period = self.period_file(self.NOV)
+        self.assertEqual((period["previous"], period["record"]["successor"]["before"]["period"]), (DATE, DATE))
+        self.assertTrue(period["record"]["successor"]["common"])
+        return [d["change"] for d in period["design_changes"] if d.get("project") == "successor"]
 
     def test_a_period_built_under_continue_is_not_compared_once_the_answer_is_exclude(self):
         self.october("continue")
         out = self.november("exclude")
-        self.assertEqual(self.statuses(), {"new"})
-        self.assertIn(f"successor is not compared with the period of {DATE}: that period was built under another answer "
-                      "for market (continue, by successor; now exclude, by successor) (tell the operator).", out)
+        self.assertEqual(self.design(), [])
+        self.assertIn(f"The design changes and cited domains of successor are not set against the period of {DATE}: that "
+                      "period was built under another answer for market (continue, by successor; now exclude, by "
+                      "successor) (tell the operator).", out)
 
     def test_a_period_built_under_exclude_is_not_compared_once_the_answer_is_continue(self):
         self.october("exclude")
         out = self.november("continue")
-        self.assertEqual(self.statuses(), {"new"})
+        self.assertEqual(self.design(), [])
         self.assertIn("(exclude, by successor; now continue, by successor)", out)
         # The slide of what changed reads the record, which rebuilds October from its runs under the answer now in force
         # and compares the cells both months hold.
@@ -655,9 +659,9 @@ class ChoiceChangedTest(ReplaceCase, unittest.TestCase):
         # Under `apart` and under `exclude` the successor's block holds its own runs only.
         self.october("apart")
         out = self.november("exclude")
-        self.assertIn("compared", self.statuses())
-        self.assertNotIn("successor is not compared", out)
-        self.assertIn(f"market is not compared with the period of {DATE}", out)
+        self.design()
+        self.assertNotIn("of successor are not set against", out)
+        self.assertIn(f"The design changes and cited domains of market are not set against the period of {DATE}", out)
         folder, _, study, period, _ = deck.load(self.study, self.NOV)
         changed = deck.build_model(folder, study, period, {})["changed"]
         self.assertEqual([(c["key"], c["none"]) for c in changed], [("successor", None)])
@@ -665,8 +669,8 @@ class ChoiceChangedTest(ReplaceCase, unittest.TestCase):
     def test_a_period_built_under_exclude_is_compared_for_the_successor_once_the_answer_is_apart(self):
         self.october("exclude")
         out = self.november("apart")
-        self.assertIn("compared", self.statuses())
-        self.assertNotIn("successor is not compared", out)
+        self.design()
+        self.assertNotIn("of successor are not set against", out)
 
     def test_the_successor_is_left_out_only_where_continue_is_on_either_side(self):
         study = {"projects": [{"key": "market", "replaced": {"by": "successor", "date": CHANGE, "series": "exclude"}},
@@ -682,8 +686,8 @@ class ChoiceChangedTest(ReplaceCase, unittest.TestCase):
     def test_a_period_built_under_the_same_answer_is_compared(self):
         self.october("exclude")
         out = self.november("exclude")
-        self.assertIn("compared", self.statuses())
-        self.assertNotIn("is not compared with the period", out)
+        self.design()
+        self.assertNotIn("are not set against the period", out)
         folder, _, study, period, _ = deck.load(self.study, self.NOV)
         changed = deck.build_model(folder, study, period, {})["changed"]
         self.assertEqual([(c["key"], c["none"]) for c in changed], [("successor", None)])
@@ -721,10 +725,9 @@ class ContinueAcrossIntervalsTest(ReplaceCase, unittest.TestCase):
         rebuilt = self.period_file("2026-09-30")
         self.assertEqual(rebuilt["runs"], {"market": [9101, 9102, 9103]})
         self.assertEqual(list(rebuilt["projects"]), ["successor"])
-        comparison = self.period_file(DATE)["comparison"]
-        self.assertEqual(comparison["previous"], "2026-09-30")
-        self.assertEqual({d: e["status"] for d, e in comparison["dimensions"]["successor"].items()},
-                         {"prezzo-2": "compared", "scelta-2": "compared", "gusto": "new"})
+        period = self.period_file(DATE)
+        self.assertEqual(period["previous"], "2026-09-30")
+        self.assertEqual(sorted(period["record"]["successor"]["headlines"]["dimensions"]), ["prezzo-2", "scelta-2"])
 
     def test_a_period_without_the_old_projects_runs_keeps_its_facts(self):
         self.replace("continue", "--date", CHANGE)
@@ -752,9 +755,8 @@ class ContinueAcrossIntervalsTest(ReplaceCase, unittest.TestCase):
         self.replace("exclude", "--date", CHANGE)
         self.build(DATE)
         self.assertEqual(list(self.period_file("2026-09-30")["projects"]), ["market"])
-        comparison = self.period_file(DATE)["comparison"]
         self.assertEqual(list(self.period_file(DATE)["projects"]), ["successor"])
-        self.assertNotIn("market", comparison["dimensions"])
+        self.assertEqual(list(self.period_file(DATE)["record"]), ["successor"])
 
 
 class ContinueOtherRubricTest(ReplaceCase, unittest.TestCase):

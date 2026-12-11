@@ -1,15 +1,18 @@
 """`compare`: what changed between two snapshots of one subject that were not promoted. `report` compares a
 promoted study with its snapshot, so this serves only two one-off reads with no study between them. The figures
-come from the two periods, restricted to the assistants both sides asked, and a change follows §What counts as a
-change with one run on each side."""
+come from the runs of the two snapshots, restricted to the assistants both sides asked, and each difference is labelled
+as §What counts as a change labels a headline: a side of three runs or fewer gives the difference with no label."""
 
+from collections import defaultdict
 from pathlib import Path
 
 from .check import _order, _sections, leaks
 from .common import (Refused, Study, fmt_date, fmt_decimal, fmt_percent, load_json, match_key, measured, public_name, write_json,
                      write_text)
-from .compare import STEPS, _models, _pool, called
+from . import labels
 from .i18n import COMPARE, COMPARE_ORDER, SECTIONS, fill, join
+from .period import Reader
+from .since import models_of
 
 
 class _Side:
@@ -73,24 +76,57 @@ def _dimensions(first, second, pairs):
     return out
 
 
-def _figures(side, key, questions, models):
-    block = side.block["dimensions"][key]
-    pooled = _pool(block, questions, models)
-    return (pooled["mean"] if block["total"].get("figure") else None), pooled["presence"]
+def _run_values(side, key, questions, models, reader):
+    """{mean, presence: [the value of each run]} of the side's runs on one dimension: per run, the equal-weight mean over
+    the cells (question × assistant) it answered of the cell's mean score, and of the share of its answers there that name
+    the subject. The mean is left out when the side's dimension has no figure."""
+    out = {"mean": [], "presence": []}
+    for run_id in side.period["runs"].get(side.project["key"], []):
+        scores, named = defaultdict(list), defaultdict(list)
+        for r in side.folder.run(side.project["key"], run_id)["responses"]:
+            if r["match"] == "unmatched" or r["question"] not in questions or r["model"] not in models:
+                continue
+            if r["score"] is not None:
+                scores[(r["question"], r["model"])].append(r["score"])
+            if r["answer"] is not None:
+                named[(r["question"], r["model"])].append(reader.position(r["answer"]) is not None)
+        if scores:
+            out["mean"].append(sum(sum(v) / len(v) for v in scores.values()) / len(scores))
+        if named:
+            out["presence"].append(sum(sum(v) / len(v) for v in named.values()) / len(named))
+    if not side.block["dimensions"][key]["total"].get("figure"):
+        out["mean"] = []
+    return out
 
 
-def _change(before, now, kind, words):
-    if before is None or not called(now, [before], kind):
-        return None
-    return words[0] if now > before else words[1]
+def _difference(metric, h, t, lang):
+    """The difference of a headline as the row writes it, with its label unless it is provisional."""
+    if metric == "mean":
+        diff = round(h["effect"], 1)
+        shown = fmt_decimal(abs(diff), lang)
+    else:
+        diff = round(h["effect"] * 100)
+        shown = t["points"][abs(diff) != 1].format(n=abs(diff))
+    sign = "+" if diff > 0 else "\u2212" if diff < 0 else ""
+    text = f"{t['score_word' if metric == 'mean' else 'presence_word']} {sign}{shown}"
+    return text if h["provisional"] else f"{text}, {t['labels'][h['label']]}"
 
 
-def _row(name, a, b, t, lang):
-    score = [fmt_decimal(v, lang) if v is not None else t["no_figure"] for v in (a[0], b[0])]
-    presence = [fmt_percent(v) if v is not None else t["no_figure"] for v in (a[1], b[1])]
-    changes = [c for c in (_change(a[0], b[0], "mean", (t["higher_score"], t["lower_score"])),
-                           _change(a[1], b[1], "presence", (t["higher_presence"], t["lower_presence"]))) if c]
-    return f"| {name} | {score[0]} | {score[1]} | {presence[0]} | {presence[1]} | {join(changes, lang) if changes else t['no_change']} |"
+def _row(name, a, b, given, t, lang):
+    """A dimension's row: each side's score and presence, the mean of its runs' values, and the change between them."""
+    found = {m: labels.headline(a[m], b[m], labels.margin_of(m, given)) for m in ("mean", "presence")}
+    score = [fmt_decimal(sum(v) / len(v), lang) if v else t["no_figure"] for v in (a["mean"], b["mean"])]
+    presence = [fmt_percent(sum(v) / len(v)) if v else t["no_figure"] for v in (a["presence"], b["presence"])]
+    return found, (name, score, presence)
+
+
+def _line(found, shown, t, lang):
+    name, score, presence = shown
+    parts = [_difference(m, h, t, lang) if h else f"{t['score_word' if m == 'mean' else 'presence_word']} "
+             f"{t['no_figure']}" for m, h in found.items()]
+    if any(h and h["provisional"] for h in found.values()):
+        parts.append(t["provisional"].format(runs=labels.PROVISIONAL_RUNS))
+    return f"| {name} | {score[0]} | {score[1]} | {presence[0]} | {presence[1]} | {'; '.join(parts)} |"
 
 
 def write(first_root, second_root):
@@ -100,15 +136,23 @@ def write(first_root, second_root):
                       "first")
     lang = second.study["market"]["language"]
     t = COMPARE[lang]
-    a_models, b_models = _models(first.block), _models(second.block)
+    a_models, b_models = models_of(first.block), models_of(second.block)
     models = sorted(a_models & b_models)
     if not models:
         raise Refused("the two snapshots share no assistant: nothing can be compared")
     pairs = _pairs(first, second)
     dates = [fmt_date(s.date, lang) for s in (first, second)]
-    rows = [_row(d["name"], _figures(first, d["key"], qa, models), _figures(second, other, qb, models), t, lang)
-            for d, other, qa, qb in _dimensions(first, second, pairs)]
-    limits = [t["limits"]]
+    given = labels.margins(second.study)
+    readers = (Reader(first.study), Reader(second.study))
+    found = [_row(d["name"], _run_values(first, d["key"], set(qa), set(models), readers[0]),
+                  _run_values(second, other, set(qb), set(models), readers[1]), given, t, lang)
+             for d, other, qa, qb in _dimensions(first, second, pairs)]
+    # The Benjamini–Hochberg test runs over every row's score and presence together.
+    labels.adjust([h for headlines, _ in found for h in headlines.values()])
+    rows = [_line(headlines, shown, t, lang) for headlines, shown in found]
+    held = [len(s.period["runs"].get(s.project["key"], [])) for s in (first, second)]
+    limits = [t["limits"] if held == [1, 1] else t["limits_runs"].format(first=held[0], second=held[1],
+                                                                       runs=labels.PROVISIONAL_RUNS)]
     if a_models != b_models:
         limits.append(t["shared"].format(models=join([second.name(m) for m in models], lang)))
     head = [t["dimension"], *[fill(t["score"], lang, date=d) for d in dates], *[fill(t["presence"], lang, date=d) for d in dates],
@@ -121,8 +165,9 @@ def write(first_root, second_root):
                                 models=join([second.name(m) for m in models], lang)), "",
             f"## 2. {sections['changes']}", "",
             "| " + " | ".join(head) + " |", "|" + "---|" * len(head), *rows, "",
-            t["rule"].format(subject=subject, score=fmt_decimal(STEPS["mean"][1], lang),
-                             presence=round(STEPS["presence"][1] * 100)), "",
+            t["rule"].format(subject=subject, score=fmt_decimal(given["mean"], lang),
+                             presence=fmt_decimal(given["share"] * 100, lang).rstrip("0").rstrip(",."),
+                             runs=labels.PROVISIONAL_RUNS), "",
             f"## 3. {sections['limits']}", "", *limits, ""]
     report = second.folder.path("reports", f"{second.date}.compare.md")
     write_text(report, "\n".join(text))

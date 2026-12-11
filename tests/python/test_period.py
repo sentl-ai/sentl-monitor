@@ -30,7 +30,7 @@ class PeriodTest(StudyCase, unittest.TestCase):
         p = self.read("history/periods/2026-10-31.json")
         self.assertEqual(p["schema"], "sentl-monitor/period@2")
         self.assertEqual(p["runs"], {"brand": [9001]})
-        self.assertEqual(p["comparison"]["previous"], None)
+        self.assertEqual(p["previous"], None)
         self.assertEqual(p["from"], "2026-10-01T06:00:00Z")
 
     def test_coverage_and_bands(self):

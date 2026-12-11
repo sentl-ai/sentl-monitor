@@ -175,14 +175,14 @@ class PresenceChangeTest(InsightCase, unittest.TestCase):
         for n, start in enumerate(OCT):
             self.ingest_market(9101 + n, start, rows(choice=october))
         self.build("2026-10-31")
-        c = self.period_file("2026-10-31")["comparison"]
-        self.assertTrue(c["dimensions"]["market"]["scelta"]["presence"]["changed"])
-        [entry] = c["presence_sources"]
+        p = self.period_file("2026-10-31")
+        self.assertEqual(p["record"]["market"]["headlines"]["project"]["presence"]["label"], "changed")
+        [entry] = p["presence_sources"]
         self.assertEqual(entry["dimension"], "scelta")
         self.assertEqual(entry["new"], [{"domain": "avenello.example", "answers": 4},
                                         {"domain": "classifica.example", "answers": 4}])
         self.assertEqual(entry["lost"], [{"domain": "vecchio.example", "answers": 4}])
-        self.assertIn("### Presence changes", self.material())
+        self.assertIn("### Sites behind a change of presence", self.material())
 
 
 class AdoptAnswersTest(StudyCase, unittest.TestCase):

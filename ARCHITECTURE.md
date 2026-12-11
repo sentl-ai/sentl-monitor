@@ -39,7 +39,7 @@ is a new version inside the same folder, so the history stays in one place.
     runs/<project>/<run_id>.json.gz one normalized snapshot per ingested run
     unavailable.json                completed runs whose results Sentl could not return, retried at each invocation
     ended.json                      runs that ended failed or stalled with no results, named by the period they fall in
-    periods/<YYYY-MM-DD>.json       metrics of one period, its comparison and its record
+    periods/<YYYY-MM-DD>.json       metrics of one period, its record and its changes since the period before
     material/<YYYY-MM-DD>.md        the figures and every answer of the period, which the deck's writer reads
     deck/<YYYY-MM-DD>.figures.md    the figures of the deck and of the material, with the answers taken out
     deck/<YYYY-MM-DD>.notes.md      what the writer has found so far, for a session that starts again
@@ -457,25 +457,13 @@ and `error` are present when Sentl gives them. No run file is written for it.
      "dimensions": {"health": {"total": {}, "by_model": {},
         "questions": {"health-1": {"total": {}, "by_model": {}}}}}}},
   "names": {"<model id>": "<public name>"},
-  "comparison": {"previous": "2026-10-31",
-                 "previous_period": {"from": "...", "to": "...", "rebuilt": false},
-                 "range_of": ["2026-07-31", "2026-08-31", "2026-09-30", "2026-10-31"],
-                 "dimensions": {"brand": {"health": {"project": "brand", "status": "compared",
-                                           "models": ["<model id>"], "compared_questions": ["health-1"],
-                                           "mean": {"now": 3.6, "previous": 3.1, "delta": 0.5,
-                                                    "range": [2.9, 3.2], "periods": 4, "changed": true},
-                                           "presence": {},
-                                           "questions": {"health-1": {"status": "compared", "mean": {}, "presence": {}},
-                                                         "health-3": {"status": "new_baseline", "reason": "criteria"}}}}},
-                 "verdict_changes": [{"project": "brand", "dimension": "health", "question": "health-1",
-                                      "model": "<model id>", "from": "mixed", "to": "favourable",
-                                      "previous_mean": 3.0, "mean": 4.0,
-                                      "previous_answer": {"run_id": 0, "response_id": 0, "score": 3},
-                                      "answer": {"run_id": 0, "response_id": 0, "score": 4}}],
-                 "domains": {"new": [{"project": "brand", "dimension": "health", "domain": "example.org",
-                                      "answers": 3, "owned": false}], "lost": []},
-                 "design_changes": [{"project": "brand", "change": "reworded", "question": "health-2",
-                                     "text": "...", "previous_text": "...", "since": "2026-11-09"}]},
+  "previous": "2026-10-31",
+  "design_changes": [{"project": "brand", "change": "reworded", "question": "health-2",
+                      "text": "...", "previous_text": "...", "since": "2026-11-09"}],
+  "cited": {"new": [{"project": "brand", "dimension": "health", "domain": "example.org", "answers": 3,
+                     "owned": false}], "lost": []},
+  "presence_sources": [{"project": "brand", "dimension": "health", "question": "health-1",
+                        "new": [{"domain": "example.org", "answers": 3}], "lost": []}],
   "record": {"brand": {
      "bucket": {"size": "month", "start": "2026-11-01T00:00:00Z", "end": "2026-12-01T00:00:00Z",
                 "cells": [{"model": "<model id>", "question": "health-1", "criteria": "<hash>",
@@ -486,6 +474,14 @@ and `error` are present when Sentl gives them. No run file is written for it.
      "common": [{"model": "<model id>", "question": "health-1", "criteria": "<hash>"}],
      "figures": {"project": {"mean": {"before": 3.5, "now": 4.0, "delta": 0.5, "cells": 1}},
                  "dimensions": {"health": {}}, "questions": {"health-1": {}}},
+     "headlines": {"project": {"mean": {"before": 3.5, "now": 4.0, "effect": 0.5, "low": 0.38, "high": 0.62,
+                                        "p": 0.0001, "q": 0.0004, "provisional": false,
+                                        "runs": {"before": 4, "now": 5}, "label": "changed"},
+                               "presence": {}, "favourable": {}, "current": {}},
+                   "dimensions": {"health": {"mean": {}}}},
+     "screen": {"mean": [{"model": "<model id>", "question": "health-1", "criteria": "<hash>", "before": 3.5,
+                          "now": 4.0, "effect": 0.5, "low": 0.38, "high": 0.62, "runs": {"before": 4, "now": 5}}],
+                "presence": [], "favourable": [], "current": []},
      "series": [{"start": "2026-10-01T00:00:00Z", "end": "2026-11-01T00:00:00Z",
                  "vendors": {"<vendor>": {"mean": 3.5, "answers": 2, "models": ["<model id>"]}}},
                 {"start": "2026-11-01T00:00:00Z", "end": "2026-12-01T00:00:00Z", "vendors": {}}]}}
@@ -513,22 +509,16 @@ times of the episode's first and last run), `runs`,
 period after it whose value lies on its side of `range`, each `date` and `value`) and `missing`
 (per model `answers`, `given`,
 `judged`, `mean`, `mean_without`); each is present only when it has content, except `later`,
-  present on every closed episode, empty when no later run lies on its side. The comparison
-carries `presence_sources`: per question whose presence changed, the domains `new` and `lost`
-in the answers naming the subject. §Insights gives the rules.
+  present on every closed episode, empty when no later run lies on its side. The period
+carries `presence_sources` for a project whose presence headline is labelled changed: per question where the presence
+of a common cell moved, the domains `new` and `lost` in the answers naming the subject. §Insights gives the rules.
 
-The comparison's `dimensions` are keyed by project, then by dimension key, and its verdict,
-domain and presence changes each name their project and dimension, because two projects of a study
-may share a dimension key: `adopt` and `detect` keep keys unique across the study, except for a
-dimension archived when its project was adopted and restored after another project took its key.
-A period file of schema `period@1` keys them by dimension key alone, each entry naming its project;
-`period` reads both shapes when it compares with an earlier period, and writes the current one whenever it builds a
-period.
-
-The comparison also carries `projects`: per project, the `dimensions` compared and the
-project's `mean` entry on them. A compared question whose facts have terms carries
-`current_share`, an entry like `presence` for the share of its answers stating a current
-term.
+`previous` is the date of the period before, the latest reported or rebuilt one, and `null` for a period with none.
+`design_changes` and `cited` set the period against it: the design changes since it, and the domains cited new or
+lost, five per list across all dimensions and projects. Each entry names its project and dimension, because two
+projects of a study may share a dimension key: `adopt` and `detect` keep keys unique across the study, except for a
+dimension archived when its project was adopted and restored after another project took its key. A project whose
+replacement was answered otherwise since the period before was built is left out of both (§Replaced projects).
 
 `settings` holds, per project, the models, the rounds and the schedule of the period: those
 of the latest version among its runs, or, for runs older than every version, the rounds and
@@ -569,13 +559,7 @@ per project, the dimensions and questions of the period with the names and wordi
 runs had: those of the latest version among its runs (the first version for runs older than
 every version), less any with no answer expected. The deck reads the period's
 dimensions and questions from it, so an edit made after the period's last run belongs to the
-next period. A comparison entry's `status` is `compared`, `new`
-(nothing to compare with), `new_baseline` (with the `reason` for a question: `criteria` or
-`new_intent`; for a dimension, no question comparable) or `no_figure`. Each `mean` and
-`presence` entry gives the value now, the previous period's, the move, the range of the
-earlier periods it rests on and how many, and whether a change is called (§What counts as a
-change); presence values are rates. A design change's `since` is the start date of the
-period's first run under the version that made it.
+next period. A design change's `since` is the start date of the period's first run under the version that made it.
 
 Each `total`, and each model under `by_model`, is a cell: `mean`, `figure` (false when fewer
 than 80% of the expected answers were judged), `received`, `judged`, `expected`, `coverage`,
@@ -592,7 +576,7 @@ cite most, each counted once per answer), the period carries the `former` names 
 over the answers given and those naming the subject. A question's or a dimension's `mean` is the mean of its
 judged answers; a project's `mean` is the mean of its dimension means, the way Sentl
 computes a run's score (A4). A period rebuilt from a project's history carries
-`"rebuilt": true` and no comparison (see Periods). `bucket` and `record` are described in §The
+`"rebuilt": true` and no `design_changes`, `cited` or labelled record (see Periods). `bucket` and `record` are described in §The
 record; a snapshot's period has neither, and a period file written by 0.14.0 or earlier has neither.
 
 ### `history/reports.json`
@@ -843,7 +827,7 @@ already in the study, are worded as the other's, `adopt` asks at once and the op
    newest first with exceptions. New runs: completed (`completed` or
    `completed_with_warnings`) and not in `history/runs/`, started in the latest bucket complete by
    the period's date and after the last run of the previous period; on the
-   first period, those started in that bucket and the K = 4 buckets before it; none when the
+   first period, those started in that bucket and the four buckets before it; none when the
    previous period covers that bucket. Runs in
    `history/unavailable.json` are requested again. Runs not final yet, runs ended with no
    results, runs the listing shows under the floor and statuses never seen are listed apart and
@@ -869,9 +853,10 @@ already in the study, are worded as the other's, `adopt` asks at once and the op
    `history/unavailable.json`. A run on the `Record:` line is fetched the same way, and `ingest`
    records it in `history/ended.json` and writes no run file.
 4. `monitor.py period` builds the period: the runs of the latest calendar bucket complete by the
-   date, pooled; on the first period, the K buckets before it rebuilt as well (see Periods). It
-   computes the cells, the comparison with the previous period and the range of the K periods
-   before (K = 4), the record of the bucket against the bucket before, and writes
+   date, pooled; on the first period, the four buckets before it rebuilt as well (see Periods). It
+   computes the cells, the record of the bucket against the bucket before with each headline
+   labelled (§What counts as a change), the design changes and cited domains since the period
+   before, and writes
    `history/periods/<date>.json` and `history/material/<date>.md`. It refuses a study without
    `report_every`, and a date whose latest complete bucket an earlier report covers.
 5. The route goes on into the deck, `report/DECK.md`, with the same date (§The deck): `monitor.py deck`
@@ -893,7 +878,8 @@ promoted study with its snapshot, so this serves only snapshots that were not pr
 folder with no period, that is no snapshot, or that holds several snapshots, is refused. Questions are matched by Sentl's id when both folders bind one
 project and by text otherwise, and a question on one side only is refused by name, as is a dimension whose questions sit in
 two dimensions of the other side. The figures are the periods', pooled on the assistants both sides asked; the limits name
-them when the two differ. A change follows §What counts as a change with a single previous period. The report takes the
+them when the two differ. Each row is labelled as a headline is (§What counts as a change), on the per-run values of the
+cells both sides hold; a side of 3 runs or fewer is provisional, and a snapshot of one run always is. The report takes the
 later date and the order purpose, changes, limits, and its rows are written by the script. `check` on a `.compare.md`
 reads the order, the rows and the limits against `history/compare/<date>.json` and the leaks of §The deck. It calls no
 tool and spends nothing.
@@ -1119,18 +1105,20 @@ four or five runs. Pooling gives each question–model pair several answers, whi
 one round cannot.
 
 The first report covers the runs started in its bucket. When the project has earlier runs (an
-adopted project), the first report also rebuilds the K buckets before that one from them, one
-period per bucket, dated the bucket's last day, written to `history/periods/` with `"rebuilt":
-true` and given no report of their own. The first report then compares with them as a later
-report compares with earlier periods. Runs Sentl cannot return are left out of a rebuilt period
+adopted project), the first report also rebuilds the four buckets before that one from them
+(`period.REBUILT`), one period per bucket, dated the bucket's last day, written to `history/periods/`
+with `"rebuilt": true` and given no report of their own. The first report's record then compares
+its bucket with the bucket before, as a later report's does. Runs Sentl cannot return are left out of a rebuilt period
 and listed; so are runs under the run floor; a bucket with no run left gets no period. With no
 earlier run, `period` tells the operator there is no earlier period and the material says this
 period is the first measurement. Building the first period again replaces the rebuilt periods.
 
 A later report covers, for each project, the completed runs started in its bucket after the last
 run of the previous report. That run falls before the bucket unless the previous period was built
-by 0.14.0 or earlier, or was the snapshot the study follows. The periods it compares with are those
-of the earlier reports in `history/reports.json` and the rebuilt ones, the latest K. A period file
+by 0.14.0 or earlier, or was the snapshot the study follows. Its `previous` is the latest of the earlier reports in
+`history/reports.json` and the rebuilt periods: the design changes and cited domains are set against it. When the
+snapshot a study follows ran in the bucket of the first report, the bucket before holds none of its runs, and that
+report's record has no common cell. A period file
 written by 0.14.0 or earlier has no `bucket`: its bucket is the latest complete by its date.
 
 ### The record
@@ -1163,8 +1151,16 @@ before, on the cells both hold.
   current one. Each metric holds `before`, `now`, `delta` and `cells`, the cells valued in both
   buckets; a metric with no such cell is left out.
 - With no common cell, `figures` is null and `statement` says there is no delta.
+- `headlines` holds the labelled headlines (§What counts as a change): under `project` the `mean`, `presence`,
+  `favourable` and, on a project with fact terms, `current`; under `dimensions` each dimension's `mean`. Each holds
+  `before` and `now` (the mean of each bucket's run values), `effect`, `low` and `high` (the 95% interval), `p`, `q`
+  (the Benjamini–Hochberg adjusted p-value), `provisional`, `runs` (per bucket) and `label`. `low`, `high`, `p`, `q` and
+  `label` are null on a provisional headline. `headlines` is null with no common cell.
+- `screen` ranks, per metric, the common cells by the absolute difference of their run values, each with its
+  `before`, `now`, `effect`, interval and `runs`, and no label.
 
-`period` prints one `Record of K` line per project for the operator. The deck reads none of it.
+`period` prints one `Record of K` line per project for the operator, naming the headlines labelled changed or saying
+the record is provisional. The deck's slide of what changed reads `series`, `figures` and `headlines`.
 
 ### Replaced projects
 
@@ -1221,62 +1217,62 @@ adopted before 0.14.0 holding such a pair, two projects for different audiences 
 questions, stops once, until the operator answers `apart`. With `same_audience`, rows of two
 projects sharing a topic's name or a question's text carry the project's name.
 
-The comparison stays per project key. A period built under another answer than the one the study
+The record stays per project key. A period built under another answer than the one the study
 records now for its date (`replace.changed_since` reads its `replacements`) holds another series
 for the replaced project, and for its successor where `continue` is the answer then or now, since
-only `continue` puts the replaced project's answers in the successor's block: `period` does not
-compare them with it and says so, and the deck's comparison with the deck before leaves them out.
-Between no answer, or `apart`, and `exclude`, the successor's block is the same and is compared. The rebuilt periods of a first report are built again under the answer recorded
-and compare as usual. `setup` does not read `replaced`.
+only `continue` puts the replaced project's answers in the successor's block: `period` sets neither
+their design nor their cited domains against it and says so, the record reads that bucket again from its runs under the
+answer recorded now, and the method slide does not take the assistants of that period for them.
+Between no answer, or `apart`, and `exclude`, the successor's block is the same and is set against it. The rebuilt
+periods of a first report are built again under the answer recorded. `setup` does not read `replaced`.
 
 ### Comparability
 
-| Change between the two periods | Score and presence deltas | Verdict changes | The material notes |
-|---|---|---|---|
-| none | shown | listed | — |
-| question reworded, same key | shown | listed | the question was reworded on that date |
-| question with a new intent (new key) | not computed: new baseline | not listed | the question replaced an earlier one |
-| rubric, judge instructions or facts changed | not computed: new baseline | not listed | the criteria were updated on that date |
-| researcher model added or removed | computed on the models present in both periods | models in both periods | which assistants changed |
-| rounds changed | shown | listed | — |
-| dimension added | new baseline | — | the dimension is new |
-| dimension archived | — | — | the dimension is no longer measured |
+| Change between the two buckets | Headlines | The material notes |
+|---|---|---|
+| none | on every cell | — |
+| question reworded, same key | on its cells | the question was reworded on that date |
+| question with a new intent, or added in Sentl (new key) | its cells are in one bucket only and left out | the question replaced an earlier one |
+| rubric or judge instructions changed | its cells change criteria and are left out | the criteria were updated on that date |
+| researcher model added, removed or given a new id | on the exact model ids both buckets hold | which assistants changed |
+| rounds changed | on every cell, each run's rounds pooled first | — |
+| dimension added | none for it | the dimension is new |
+| dimension archived | none for it | the dimension is no longer measured |
 
 A period that contains two versions of a question with a criteria change uses the runs of
 the latest version only.
 
-A dimension is compared on the questions asked in both periods whose criteria and intent did
-not change, and on the models present in both, so a model added or a question restarted
-changes neither side of the comparison. The range of earlier periods goes back to the last
-new baseline of those questions, and stops at the first period missing one of those
-questions or models, so every value of the range rests on the same questions and
-assistants. A run with no version counts as judged under the first recorded version. A
-dimension the earlier period asked, whose questions its runs dropped for a criteria change, is a
-new baseline; one the earlier period never asked is new, and its design line says so. A question added in Sentl (`created`) is a new baseline,
-like a new intent. New and lost domains are counted on the questions asked in both periods
-and the models present in both.
+A headline is computed on the cells both buckets hold, each weighing the same in both, so a model added or a question
+restarted changes neither side. A run with no version counts as judged under the first recorded version. A dimension
+with no common cell has no headline; the design line of a dimension the period before never asked says it is new. New
+and lost domains are counted on the questions asked in both periods and the models present in both.
 
 ### What counts as a change
 
-- **Dimension or question figure.** A change is called when the period's value lies outside
-  the range of the K previous periods (K = 4, or as many as exist) and differs from the
-  previous period by at least 0.3 points (presence: by at least 10 percentage points). With a
-  single previous period, the threshold is 0.5 points (presence: 20 points). Smaller moves
-  are reported as unchanged.
-- **Project figure.** The mean of the project's compared dimensions, each on its compared
-  questions and models, follows the same rule as a dimension's figure.
-- **Fact currency.** For a question whose facts have terms, the share of its answers stating
-  a current term (§Insights) follows the rule for presence. Earlier periods that counted
-  other terms are not in its range.
-- **Verdict.** Each question–model pair has a band from its unrounded mean in the period:
-  unfavourable (below 2.5), mixed (2.5 and above, below 3.5), favourable (3.5 and above). A
-  pair whose band changed is a verdict change when its mean also moved by at least the step
-  a change of the question's figure needs (0.3 points, 0.5 with a single previous period), so
-  a mean of 3.4 that becomes 3.5 is not one. It is listed with
-  the two answers that show it: in each period, the pair's answer whose score is nearest the
-  pair's mean, the latest on a tie.
+- **The run is the unit.** A run's value of a metric is the mean, over the common cells it answered, of each cell's
+  value in that run, its rounds pooled first: the mean score (`mean`), the share of its answers naming the subject
+  (`presence`), the share of its judged answers scored 4 or 5 (`favourable`), and the share of its answers stating a
+  term that state a current one (`current`). Each common cell weighs the same in every run.
+- **Difference and interval.** A headline's `effect` is the mean of the bucket's run values less the mean of the bucket
+  before's. `low` and `high` bound its Welch 95% interval, with Welch–Satterthwaite degrees of freedom and a t quantile
+  from a table in the code (1 to 30, 40, 60, 120 and infinity degrees of freedom, interpolated linearly in their
+  inverse); `p` is the two-sided Welch p-value.
+- **Provisional.** A bucket of 3 runs or fewer, on either side, makes the headline provisional: both figures and the
+  difference, with no interval and no label.
+- **Label.** `margins` in `study.json` sets the margin of the mean and of a share, `{"mean": 0.3, "share": 0.10}` when
+  left out; `validate` refuses a value that is not a positive number. A headline is `changed` when its whole interval
+  lies beyond the margin on one side and the Benjamini–Hochberg procedure at a false discovery rate of 0.10 holds it
+  (`q` at 0.10 or below), `stable` when its whole interval lies within the margin, and `cannot tell` otherwise, a
+  headline beyond the margin that the procedure does not hold included. The procedure runs over the period's family:
+  each project's mean, presence, favourable share and, where its facts have terms, current share, and each dimension's
+  mean.
+- **Screen.** The common cells are ranked by the absolute difference of their run values, each with its interval and
+  run counts, and none is labelled. The material lists the five largest of each metric among the cells that moved.
+- **Trend words.** `check` refuses "rose", "fell", "improved", "worsened" and their Italian equivalents in the title or
+  the reading of a project's row on the slide of what changed unless one of that project's headlines is labelled
+  changed.
 - **Sources.** Per dimension, a domain is new when at least two answers cite it in this
-  period and none did in the previous one; lost in the opposite case. Domains are compared
+  period and none did in the period before; lost in the opposite case. Domains are compared
   rather than URLs, because pages change address. Owned domains and their subdomains are
   marked. The new and the lost are each listed five per list across all dimensions and
   projects: the five cited by most answers, ties broken by domain name.
@@ -1331,10 +1327,10 @@ the deck's writer reads.
 - **Who wrote the sources.** Each cited domain is owned, a foil's (subdomains included) or a
   third party's. Per cell: the answers citing each kind out of those citing any source, and
   the foil pages cited most.
-- **Presence changes.** For a question whose presence change is called, the domains cited by
-  the answers naming the subject in this period and by no answer to the question in the
-  previous one, and the reverse, on the questions and models compared; the five cited by
-  most answers in each list, ties broken by domain name.
+- **Presence changes.** For a project whose presence headline is labelled changed, per question where the presence of
+  a common cell moved, the domains cited by the answers naming the subject in this period and by no answer to the
+  question in the period before, and the reverse, on the models of its common cells; the five cited by most answers in
+  each list, ties broken by domain name.
 
 ### Namesakes
 
@@ -1375,10 +1371,9 @@ slide of all the actions. Every evidence slide opens with the group it belongs t
 question: the slides after it name the group in a few words (`_group`).
 
 **The second edition.** A deck that follows a final deck adds two slides: what changed, after the summary, and the
-earlier actions, just before the suggested actions. `_second` reads the earlier
-deck's text and the two period files, no run: each block's figure on both dates over the questions the same assistants
-answered in both, grouped by project unless `same_audience`, and a change by `compare.called` with the step of a rate with a
-single previous period. The second slide prints each earlier action, its `read_next` and the writer's `earlier.now`. `check`
+earlier actions, just before the suggested actions. The slide of what changed reads each project's `record`: the chart
+of `series`, and a table of the project's headlines, each with both figures and its label (changed, stable, cannot
+tell), or "provisional: 3 runs or fewer". The second slide prints each earlier action, its `read_next` and the writer's `earlier.now`. `check`
 refuses a missing part, a `now` with no figure and a stated cause, since the deck does not know whether the client acted.
 A snapshot's deck has no second edition: its period pools every run of the snapshot, those an earlier deck read
 included, so a deck built again after more runs replaces the earlier one.
@@ -1622,10 +1617,10 @@ next report reads:
 | `search-demand.json`, when the study has one | `validate` checks each question's Google suggestion against it |
 | `history/versions/` | `ingest` matches each run against the version in force when it started; `detect` compares with the latest |
 | `history/reports.json`, `history/unavailable.json`, `history/ended.json`, `history/last-report.json` | the cut after the latest report's last run and the report order; the runs to request again; the runs ended with no results, which the next period names; the last outcome |
-| the period files of the latest K = 4 dates among the reports and the rebuilt periods, the latest report's among them | the earlier periods `period` compares with and takes the range from; the cell table of the bucket before, for the next period's record |
+| the period files of the latest four dates among the reports and the rebuilt periods (`period.REBUILT`), the latest report's among them | the period before, which the next period's design changes and cited domains are set against; the cell table of the bucket before and the series, for the next period's record |
 | the deck the entry names, `reports/<date>.deck.json` or `.quick.json`, of each entry whose deck passed `check` | the next deck's second edition, which reads only a full deck |
 | the deck of the latest entry when it has not passed `check` (an unattended draft), and `history/material/<date>.md` of its period | fixing the draft after `unpack`: `deck` builds its figures file from the material, which a slim pack cannot build again |
-| the runs of the latest report's period, as `reports.json` and its period file list them, those it left out under the judged floor included, and every run started after its last run | the previous period's answers (verdict changes, episodes, presence sources) and the runs of the next period |
+| the runs of the latest report's period, as `reports.json` and its period file list them, those it left out under the judged floor included, and every run started after its last run | the previous period's answers (episodes, presence sources) and the runs of the next period |
 
 Before the first final report the pack holds every run, since the first report rebuilds the
 earlier periods from them. `--full` holds every run and every period file, to move a study to
@@ -1779,8 +1774,8 @@ the periods of study folders kept outside the repository. Each subfolder of `--s
 `check` writes it, with the original status and deck, so each period follows the one built before it. Runs, versions
 and ended runs are read by `period` through its own windows and are copied as they are. `--out` must hold neither a
 copy of the same name nor a summary, and neither folder may hold the other. The run writes `summary.json` and
-`summary.md`: per study and date, the period compared with, the models and questions compared, the changes called, the
-verdict, domain and design changes, `health`, and what `period` printed or the refusal and its exit code. It reads
+`summary.md`: per study and date, the period before, the models and questions of the common cells, each headline with
+its interval and label or its provisional run counts, the domains cited new or lost, the design changes, `health`, and what `period` printed or the refusal and its exit code. It reads
 neither Sentl nor the network. `tests/python/test_heldout.py` runs it on fictional studies and checks that their
 folders stay byte-identical.
 

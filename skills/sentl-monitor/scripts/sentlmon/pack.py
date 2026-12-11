@@ -18,8 +18,7 @@ import zipfile
 from pathlib import Path
 
 from .common import Refused, Study, load_json, parse_time, passed_deck, read_gz
-from .compare import K
-from .period import previous_cut
+from .period import REBUILT, previous_cut
 from .replace import record
 
 SCHEMA = "sentl-monitor/pack@1"
@@ -58,9 +57,9 @@ def _finals(reports):
 
 
 def _periods(folder, reports, full):
-    """The period files a pack holds: every one with --full; else those the next report compares
-    with (the latest K among the reports' dates and the rebuilt periods, as `period` picks them),
-    the latest report's among them: its cell table is the bucket before of the next report's record."""
+    """The period files a pack holds: every one with --full; else the latest REBUILT among the reports' dates and the
+    rebuilt periods, the latest report's among them: the next report sets its design and cited domains against it, and
+    its cell table is the bucket before of the next report's record."""
     folder_path = folder.path("history", "periods")
     if not folder_path.is_dir():
         return []
@@ -69,7 +68,7 @@ def _periods(folder, reports, full):
     dates = {e["date"] for e in reports}
     dates |= {p.stem for p in folder_path.glob("*.json")
               if DAY_FILE.fullmatch(p.name) and p.stem not in dates and load_json(p).get("rebuilt")}
-    names = {f"{d}.json" for d in sorted(dates, reverse=True)[:K] if (folder_path / f"{d}.json").is_file()}
+    names = {f"{d}.json" for d in sorted(dates, reverse=True)[:REBUILT] if (folder_path / f"{d}.json").is_file()}
     if reports and (folder_path / f"{reports[-1]['date']}.json").is_file():
         names.add(f"{reports[-1]['date']}.json")
     return sorted(names)

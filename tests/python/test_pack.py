@@ -724,7 +724,7 @@ class RichStudyFromPackTest(PackCase, unittest.TestCase):
     """Done when, on a fuller history: a weekly branded project and a daily market project; a
     dimension archived when adopted and restored; a run under the judged floor and a run Sentl could
     not return in the second period; a question reworded in Sentl; and a third period with an
-    episode and verdict changes, built from the folder unpacked from a slim pack."""
+    episode and a labelled record, built from the folder unpacked from a slim pack."""
 
     def setUp(self):
         super().setUp()
@@ -800,7 +800,8 @@ class RichStudyFromPackTest(PackCase, unittest.TestCase):
         for rel in ("history/periods/2026-12-31.json", "history/material/2026-12-31.md", "history/reports.json"):
             self.assertEqual((restored / rel).read_bytes(), (whole / rel).read_bytes(), rel)
         period = json.loads((whole / "history/periods/2026-12-31.json").read_text(encoding="utf-8"))
-        self.assertTrue(period["comparison"]["verdict_changes"])
+        self.assertTrue(period["record"]["market"]["headlines"]["project"])
+        self.assertTrue(period["record"]["market"]["screen"]["mean"])
         self.assertIn('"episodes"', json.dumps(period["projects"]["market"]))
         self.assertIn("confezione", period["projects"]["brand"]["dimensions"])
 

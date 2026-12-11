@@ -5,7 +5,7 @@ import copy
 import re
 from pathlib import Path
 
-from . import demand, design, schema
+from . import demand, design, labels, schema
 from .adopt import namesake_problems
 from .common import (FINAL, Refused, Study, folded, load_json, match_key, now_iso, passed_deck, public_name,
                      snapshot_parts, write_json, write_text)
@@ -129,7 +129,7 @@ def problems_of(study, model_ids, recorded, ids=None):
     for foil in study.get("foils") or []:
         aliases += foil.get("aliases") or []
     projects = study.get("projects") or []
-    problems += design.namesake_anchor_problems(study)
+    problems += design.namesake_anchor_problems(study) + labels.margin_problems(study)
     if len(projects) != 1:
         problems.append(f"a snapshot has one project; study.json lists {len(projects)}")
     for project in projects[:1]:

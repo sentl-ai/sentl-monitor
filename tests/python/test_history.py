@@ -1,5 +1,6 @@
-"""Periods pool the runs since the previous report and compare with the earlier periods
-(ARCHITECTURE.md §Periods, §Comparability, §What counts as a change)."""
+"""Periods pool the runs of their bucket, label each headline against the bucket before, and list what changed in the
+design and the cited sources since the period before (ARCHITECTURE.md §Periods, §Comparability, §What counts as a
+change)."""
 
 import datetime as dt
 import unittest
@@ -224,42 +225,55 @@ class LaterPeriodTest(StudyCase, unittest.TestCase):
             overrides = {**(all_overrides or {}), **(per_run or {}).get(n, {})}
             self.ingest(run(run_id=9201 + n, started=start, overrides=overrides, **kw), name=f"run-{9201 + n}.json")
 
-    def comparison(self):
+    def built(self):
         self.build("2026-11-30")
-        return self.period_file("2026-11-30")["comparison"]
+        return self.period_file("2026-11-30")
 
     def test_the_period_covers_the_runs_after_the_last_run_of_the_previous_report(self):
         self.november()
-        c = self.comparison()
-        p = self.period_file("2026-11-30")
+        p = self.built()
         self.assertEqual(p["runs"], {"brand": [9201, 9202, 9203, 9204, 9205]})
-        self.assertEqual((c["previous"], c["range_of"]), ("2026-10-31", ["2026-10-31"]))
-        salute = c["dimensions"]["brand"]["salute"]
-        self.assertEqual((salute["status"], salute["models"]), ("compared", [GPT, GEM]))
-        self.assertAlmostEqual(salute["mean"]["delta"], 0.0)
-        self.assertFalse(salute["mean"]["changed"])
-        self.assertEqual(c["verdict_changes"], [])
-        self.assertEqual(c["design_changes"], [])
+        self.assertEqual(p["previous"], "2026-10-31")
+        self.assertNotIn("comparison", p)
+        headlines = p["record"]["brand"]["headlines"]
+        self.assertEqual({m: (h["effect"], h["label"]) for m, h in headlines["project"].items()},
+                         {m: (0.0, "stable") for m in ("mean", "presence", "favourable")})
+        self.assertEqual({d: h["mean"]["runs"] for d, h in headlines["dimensions"].items()},
+                         {d: {"before": 4, "now": 5} for d in ("salute", "prezzo")})
+        self.assertEqual(p["design_changes"], [])
 
-    def test_a_move_beyond_the_threshold_is_a_change_and_a_new_band_a_verdict_change(self):
+    def test_a_move_beyond_the_margin_is_labelled_changed_and_its_cell_leads_the_screen(self):
+        # Every run of a bucket answers alike, so each interval is its effect: the project's mean moves by 2/6 of a point,
+        # beyond the margin of 0.3, and the share of answers naming the subject by one cell in six, beyond 10 points.
         self.november(all_overrides={("prezzo-1", GEM): (CHEAPER, 4, "positive", ["https://prezzi.example/avena"])})
-        c = self.comparison()
-        prezzo = c["dimensions"]["brand"]["prezzo"]["mean"]
-        self.assertEqual((prezzo["now"], prezzo["previous"], prezzo["range"], prezzo["periods"]),
-                         (3.5, 2.5, [2.5, 2.5], 1))
-        self.assertAlmostEqual(prezzo["delta"], 1.0)
-        self.assertTrue(prezzo["changed"])
-        self.assertTrue(c["dimensions"]["brand"]["prezzo"]["questions"]["prezzo-1"]["mean"]["changed"])
-        [verdict] = c["verdict_changes"]
-        self.assertEqual({k: verdict[k] for k in ("dimension", "question", "model", "from", "to")},
-                         {"dimension": "prezzo", "question": "prezzo-1", "model": GEM,
-                          "from": "unfavourable", "to": "favourable"})
-        self.assertEqual((verdict["previous_mean"], verdict["mean"]), (2.0, 4.0))
-        self.assertIn(verdict["previous_answer"]["run_id"], range(9101, 9105))
-        self.assertIn(verdict["answer"]["run_id"], range(9201, 9206))
+        p = self.built()
+        rec = p["record"]["brand"]
+        project, dims = rec["headlines"]["project"], rec["headlines"]["dimensions"]
+        self.assertAlmostEqual(project["mean"]["effect"], 1 / 3, places=9)
+        self.assertEqual((project["mean"]["low"], project["mean"]["high"]), (project["mean"]["effect"],) * 2)
+        self.assertEqual({m: h["label"] for m, h in project.items()},
+                         {"mean": "changed", "presence": "changed", "favourable": "changed"})
+        self.assertEqual((dims["prezzo"]["mean"]["effect"], dims["prezzo"]["mean"]["label"]), (1.0, "changed"))
+        self.assertEqual(dims["salute"]["mean"]["label"], "stable")
+        self.assertEqual({h["q"] for h in [*project.values(), dims["prezzo"]["mean"]]}, {0.0})
+        top = rec["screen"]["mean"][0]
+        self.assertEqual((top["question"], top["model"], top["effect"], top["runs"]),
+                         ("prezzo-1", GEM, 2.0, {"before": 4, "now": 5}))
+        self.assertNotIn("label", top)
         material = (self.study / "history/material/2026-11-30.md").read_text(encoding="utf-8")
-        self.assertIn(CHEAPER, material)
-        self.assertIn(ANSWERS[("prezzo-1", GEM)][0], material)
+        changes = material[material.index("## Changes since the bucket before"):]
+        self.assertIn("- project mean rating: 3,33 before, 3,67 now, difference +0,33, 95% interval +0,33 to +0,33, on 4 "
+                      "and 5 runs: changed", changes)
+        self.assertIn("- project presence: 66,7% before, 83,3% now, difference +16,7 points, 95% interval +16,7 to +16,7 "
+                      "points, on 4 and 5 runs: changed", changes)
+        self.assertIn("- dimension Salute mean rating: 3,75 before, 3,75 now, difference 0,00, 95% interval 0,00 to 0,00, "
+                      "on 4 and 5 runs: stable", changes)
+        self.assertIn("### The largest differences", changes)
+        self.assertIn("«Quanto costa il latte d'avena Avenello rispetto al latte vaccino?», " , changes)
+        self.assertNotIn("Verdict", material)
+        out = self.build("2026-11-30").stdout
+        self.assertIn("Record of brand: the month 2026-11", out)
+        self.assertIn("Labelled changed: project mean, presence, favourable; dimension prezzo mean.", out)
 
     def test_new_and_lost_domains_per_dimension(self):
         def cited(*urls):
@@ -269,63 +283,62 @@ class LaterPeriodTest(StudyCase, unittest.TestCase):
                       per_run={0: cited("https://listino.avenello.example/2026"),
                                1: cited("https://listino.avenello.example/2026"),
                                2: cited("https://blog.example/avena")})
-        c = self.comparison()
-        new = {(d["dimension"], d["domain"]): (d["answers"], d["owned"]) for d in c["domains"]["new"]}
+        c = self.built()["cited"]
+        new = {(d["dimension"], d["domain"]): (d["answers"], d["owned"]) for d in c["new"]}
         self.assertEqual(new, {("prezzo", "confronto.example"): (5, False),
                                ("prezzo", "listino.avenello.example"): (2, True)})
-        self.assertEqual([(d["dimension"], d["domain"], d["answers"]) for d in c["domains"]["lost"]],
+        self.assertEqual([(d["dimension"], d["domain"], d["answers"]) for d in c["lost"]],
                          [("prezzo", "prezzi.example", 8)])
 
     def test_a_reworded_question_is_compared_and_its_new_wording_reported(self):
         self.detect(edited(text=NEW_TEXT), FOUND)
         self.november(texts={"salute-2": NEW_TEXT})
-        c = self.comparison()
-        self.assertEqual(c["dimensions"]["brand"]["salute"]["questions"]["salute-2"]["status"], "compared")
-        self.assertEqual(c["design_changes"], [{"project": "brand", "change": "reworded", "question": "salute-2",
+        p = self.built()
+        self.assertIn("salute-2", {c["question"] for c in p["record"]["brand"]["common"]})
+        self.assertEqual(p["design_changes"], [{"project": "brand", "change": "reworded", "question": "salute-2",
                                                 "text": NEW_TEXT, "previous_text": OLD_TEXT, "since": "2026-11-02"}])
 
     def test_a_question_with_a_new_intent_starts_a_new_baseline(self):
         self.detect(edited(text=NEW_TEXT), FOUND, "--new-intent", "salute-2")
         self.november(texts={"salute-2": NEW_TEXT},
                       all_overrides={("salute-2", GEM): ("Avenello non fa bene.", 1, "negative", [])})
-        c = self.comparison()
-        salute = c["dimensions"]["brand"]["salute"]
-        self.assertEqual(salute["questions"]["salute-3"], {"status": "new_baseline", "reason": "new_intent"})
-        self.assertEqual(salute["compared_questions"], ["salute-1"])
-        self.assertEqual([v for v in c["verdict_changes"] if v["question"] == "salute-3"], [])
-        self.assertEqual(c["design_changes"], [{"project": "brand", "change": "new_intent", "question": "salute-3",
+        p = self.built()
+        rec = p["record"]["brand"]
+        self.assertEqual({c["question"] for c in rec["common"]}, {"salute-1", "prezzo-1"})
+        self.assertEqual(rec["headlines"]["dimensions"]["salute"]["mean"]["effect"], 0.0)
+        self.assertEqual(p["design_changes"], [{"project": "brand", "change": "new_intent", "question": "salute-3",
                                                 "replaces": "salute-2", "text": NEW_TEXT,
                                                 "previous_text": OLD_TEXT, "since": "2026-11-02"}])
 
-    def test_changed_criteria_start_a_new_baseline_and_list_no_verdict(self):
+    def test_changed_criteria_start_a_new_baseline(self):
         self.detect(edited(rubric="Prezzo corretto, con la fonte del listino"), "2026-11-01T12:00:00Z")
         self.november(all_overrides={("prezzo-1", GEM): (CHEAPER, 4, "positive", [])})
-        c = self.comparison()
-        prezzo = c["dimensions"]["brand"]["prezzo"]
-        self.assertEqual(prezzo["status"], "new_baseline")
-        self.assertEqual(prezzo["questions"]["prezzo-1"], {"status": "new_baseline", "reason": "criteria"})
-        self.assertEqual(c["verdict_changes"], [])
-        self.assertEqual(c["design_changes"], [{"project": "brand", "change": "criteria", "question": "prezzo-1",
+        p = self.built()
+        rec = p["record"]["brand"]
+        self.assertEqual({c["question"] for c in rec["common"]}, {"salute-1", "salute-2"})
+        self.assertNotIn("prezzo", rec["headlines"]["dimensions"])
+        self.assertEqual(rec["headlines"]["project"]["mean"]["label"], "stable")
+        self.assertEqual(p["design_changes"], [{"project": "brand", "change": "criteria", "question": "prezzo-1",
                                                 "text": "Quanto costa il latte d'avena Avenello rispetto al latte vaccino?",
                                                 "since": "2026-11-02"}])
 
-    def test_an_added_model_is_left_out_of_the_comparison(self):
+    def test_an_added_model_is_left_out_of_the_record(self):
         self.detect(edited(add_model=NEW), FOUND)
         self.november(models=[GPT, GEM, NEW], all_overrides={("salute-1", NEW): ("Avenello fa male.", 1, "negative", [])})
-        c = self.comparison()
-        self.assertEqual(c["dimensions"]["brand"]["salute"]["models"], [GPT, GEM])
-        self.assertAlmostEqual(c["dimensions"]["brand"]["salute"]["mean"]["now"], 3.75)
-        self.assertEqual(c["verdict_changes"], [])
-        self.assertEqual(c["design_changes"], [{"project": "brand", "change": "models", "added": [NEW], "removed": [],
+        p = self.built()
+        rec = p["record"]["brand"]
+        self.assertEqual({c["model"] for c in rec["common"]}, {GPT, GEM})
+        self.assertEqual(rec["headlines"]["dimensions"]["salute"]["mean"]["label"], "stable")
+        self.assertEqual(p["design_changes"], [{"project": "brand", "change": "models", "added": [NEW], "removed": [],
                                                 "basis": [GPT, GEM]}])
 
     def test_an_archived_dimension_is_no_longer_measured(self):
         self.detect(edited(archive_prezzo=True), FOUND)
         for n, start in enumerate(NOV):
             self.ingest(without_prezzo(run(run_id=9201 + n, started=start)), name=f"run-{9201 + n}.json")
-        c = self.comparison()
-        self.assertNotIn("prezzo", c["dimensions"]["brand"])
-        self.assertEqual(c["design_changes"], [{"project": "brand", "change": "dimension_archived",
+        p = self.built()
+        self.assertEqual(sorted(p["record"]["brand"]["headlines"]["dimensions"]), ["salute"])
+        self.assertEqual(p["design_changes"], [{"project": "brand", "change": "dimension_archived",
                                                 "dimension": "prezzo", "name": "Prezzo"}])
 
     def test_an_added_dimension_is_new(self):
@@ -335,11 +348,10 @@ class LaterPeriodTest(StudyCase, unittest.TestCase):
                  for m in (GPT, GEM)]
         for n, start in enumerate(NOV):
             self.ingest(run(run_id=9201 + n, started=start, extra=gusto), name=f"run-{9201 + n}.json")
-        c = self.comparison()
-        self.assertEqual(c["dimensions"]["brand"]["gusto"]["status"], "new")
+        p = self.built()
+        self.assertNotIn("gusto", p["record"]["brand"]["headlines"]["dimensions"])
         self.assertIn({"project": "brand", "change": "dimension_added", "dimension": "gusto", "name": "Gusto"},
-                      c["design_changes"])
-
+                      p["design_changes"])
 
     def test_runs_made_before_a_dimension_was_added_keep_the_earlier_version(self):
         self.detect(edited(add_dimension=True), FOUND)
@@ -351,9 +363,9 @@ class LaterPeriodTest(StudyCase, unittest.TestCase):
         self.november()
         self.detect(edited(text=NEW_TEXT, add_dimension=True), FOUND)
         self.answer_operator()
-        c = self.comparison()
-        self.assertNotIn("gusto", c["dimensions"]["brand"])
-        self.assertEqual(c["design_changes"], [])
+        p = self.built()
+        self.assertNotIn("gusto", p["record"]["brand"]["headlines"]["dimensions"])
+        self.assertEqual(p["design_changes"], [])
         material = (self.study / "history/material/2026-11-30.md").read_text(encoding="utf-8")
         self.assertIn(OLD_TEXT, material)
         self.assertNotIn(NEW_TEXT, material)
@@ -363,7 +375,7 @@ class LaterPeriodTest(StudyCase, unittest.TestCase):
 class ModelsAcrossPeriodsTest(StudyCase, unittest.TestCase):
     """October answered by a model Sentl no longer lists (A5), November by another one."""
 
-    def test_deltas_are_computed_on_the_models_present_in_both_periods(self):
+    def test_figures_are_computed_on_the_models_present_in_both_buckets(self):
         self.adopt(at="2026-11-01T00:00:00Z")
         self.answer_operator()
         self.ingest_all(runs(OCT, 9101, models=[GPT, RETIRED]))
@@ -371,27 +383,26 @@ class ModelsAcrossPeriodsTest(StudyCase, unittest.TestCase):
         self.ingest_all(runs(NOV, 9201, models=[GPT, GEM], overrides=lower))
         self.build("2026-11-30")
         p = self.period_file("2026-11-30")
-        c = p["comparison"]
-        self.assertEqual(c["previous"], "2026-10-31")
-        salute = c["dimensions"]["brand"]["salute"]
-        self.assertEqual(salute["models"], [GPT])
-        self.assertEqual((salute["mean"]["now"], salute["mean"]["previous"]), (3.5, 4.5))
-        self.assertTrue(salute["mean"]["changed"])
-        self.assertEqual([(v["question"], v["model"]) for v in c["verdict_changes"]], [("salute-1", GPT)])
+        self.assertEqual(p["previous"], "2026-10-31")
+        rec = p["record"]["brand"]
+        self.assertEqual({c["model"] for c in rec["common"]}, {GPT})
+        salute = rec["headlines"]["dimensions"]["salute"]["mean"]
+        self.assertEqual((salute["effect"], salute["label"]), (-1.0, "changed"))
+        self.assertEqual((rec["figures"]["dimensions"]["salute"]["mean"]["before"],
+                          rec["figures"]["dimensions"]["salute"]["mean"]["now"]), (4.5, 3.5))
         self.assertIn({"project": "brand", "change": "models", "added": [GEM], "removed": [RETIRED], "basis": [GPT]},
-                      c["design_changes"])
+                      p["design_changes"])
         self.assertEqual(p["names"][RETIRED], "legacy-7b (oldco)")
 
-    def test_the_range_ends_at_the_first_period_without_one_of_the_compared_models(self):
+    def test_a_first_report_compares_with_the_bucket_before_only(self):
         self.adopt(at="2027-01-01T00:00:00Z")
         self.answer_operator()
         self.ingest_all(runs(OCT, 9101, models=[GPT, GEM]) + runs(NOV, 9201, models=[GPT, GEM, NEW])
                         + runs(weekly("2026-12-07", 4), 9301, models=[GPT, GEM, NEW]))
         self.build("2026-12-31")
-        c = self.period_file("2026-12-31")["comparison"]
-        self.assertEqual(c["range_of"], ["2026-10-31", "2026-11-30"])
-        self.assertEqual(c["dimensions"]["brand"]["salute"]["models"], [GPT, GEM, NEW])
-        self.assertEqual(c["dimensions"]["brand"]["salute"]["mean"]["periods"], 1)
+        p = self.period_file("2026-12-31")
+        self.assertEqual((p["previous"], p["record"]["brand"]["before"]["period"]), ("2026-11-30", "2026-11-30"))
+        self.assertEqual({c["model"] for c in p["record"]["brand"]["common"]}, {GPT, GEM, NEW})
 
 
 if __name__ == "__main__":

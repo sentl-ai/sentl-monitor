@@ -70,17 +70,10 @@ def noise(week):
     return {("salute-2", GEM): ("Le bevande all'avena non sostituiscono il latte vaccino.", 2, "negative", [])}
 
 
-def compared(dimensions=DIMENSIONS):
-    """The comparison's basis: the period compared with, and per dimension its status, the models both periods share
-    and the questions compared."""
-    return ["comparison.previous"] + [f"comparison.dimensions.brand.{d}.{field}" for d in dimensions
-                                      for field in ("status", "models", "compared_questions")]
-
-
-def called(dimensions=DIMENSIONS):
-    """What the comparison calls: each dimension's changes of mean and presence, the verdicts and the design changes."""
-    return [f"comparison.dimensions.brand.{d}.{m}.changed" for d in dimensions for m in ("mean", "presence")] + \
-        ["comparison.verdict_changes", "comparison.design_changes"]
+def labels():
+    """What the period labels (M49): the period it follows, each headline of the record with its effect, interval and
+    label, the cell the screen ranks first on the mean rating, and the design changes since the period before."""
+    return ["previous", "record.brand.headlines", "record.brand.screen.mean.0", "design_changes"]
 
 
 def question(dkey, qkey, rest):
@@ -116,7 +109,7 @@ class Case:
         """study.json once the operator has answered `adopt`'s questions."""
 
     def paths(self, date):
-        return ["bucket", "health.brand", *compared(), *called()]
+        return ["bucket", "health.brand", *labels()]
 
 
 class ModelReplaced(Case):
@@ -142,10 +135,10 @@ class ModelReplaced(Case):
         return data
 
     def paths(self, date):
-        # The comparison reads only the model both periods share, so the new model's scores call no change and open no
+        # The record holds only the model both buckets share, so the new model's scores label no change and open no
         # episode.
-        return [*super().paths(date), "settings.brand.models", "comparison.projects.brand.mean.changed",
-                *(question(d, q, "episodes") for d, q in QUESTIONS), *recorded()]
+        return [*super().paths(date), "settings.brand.models", *(question(d, q, "episodes") for d, q in QUESTIONS),
+                *recorded()]
 
 
 class RubricEdited(Case):
@@ -169,11 +162,9 @@ class RubricEdited(Case):
         return data
 
     def paths(self, date):
-        # The edited question starts a new baseline: no run loses it, the dimension compares the other question only, and
-        # the earlier runs judged under the old rubric open no episode.
-        return [*super().paths(date), "dropped", "comparison.dimensions.brand.salute.questions.salute-2.status",
-                "comparison.dimensions.brand.salute.questions.salute-2.reason", question("salute", "salute-2", "episodes"),
-                *recorded()]
+        # The edited question starts a new baseline: no run loses it, its cells under the new criteria are not common to
+        # both buckets, and the earlier runs judged under the old rubric open no episode.
+        return [*super().paths(date), "dropped", question("salute", "salute-2", "episodes"), *recorded()]
 
 
 class StalledWeek(Case):
@@ -193,14 +184,9 @@ class OneRunFirstPeriod(Case):
     weeks = range(6, 13)
 
     def paths(self, date):
-        # Today the second period calls salute-2's mean changed and a verdict change from the variation alone, against a
-        # baseline of one run: neither is listed here (M49).
-        paths = ["bucket", "health.brand", "runs.brand", "comparison.range_of"]
-        if date == DATES[0]:
-            return paths + ["comparison.previous", "comparison.dimensions"]
-        return paths + compared() + [f"comparison.dimensions.brand.{d}.mean.{field}" for d in DIMENSIONS
-                        for field in ("periods", "changed")] + \
-            [f"comparison.dimensions.brand.salute.questions.salute-2.mean.{field}" for field in ("now", "previous")]
+        # The second period compares December with a November of one run: every headline is provisional, with its
+        # effect and no interval or label (M49).
+        return ["bucket", "health.brand", "runs.brand", *labels(), "record.brand.figures"]
 
 
 class FactTurningWrong(Case):
@@ -221,10 +207,10 @@ class FactTurningWrong(Case):
         price["facts"] = [copy.deepcopy(PRICE_FACT)]
 
     def paths(self, date):
-        # The share of answers stating the current price falls and is called; the scores do not move. The first period
-        # holds four runs, under the five an episode needs before it, so no episode opens at week 7 and none is listed.
-        return [*super().paths(date), question("prezzo", "prezzo-1", "facts.total"),
-                "comparison.dimensions.brand.prezzo.questions.prezzo-1.current_share"]
+        # The share of answers stating the current price falls and is labelled changed; the scores do not move. The first
+        # period holds four runs, under the five an episode needs before it, so no episode opens at week 7 and none is
+        # listed.
+        return [*super().paths(date), question("prezzo", "prezzo-1", "facts.total"), "record.brand.figures.project.current"]
 
 
 class NamesakeRising(Case):
@@ -245,7 +231,7 @@ class NamesakeRising(Case):
     def paths(self, date):
         # Each answer about the namesake is listed, and the namesake's site enters the cited sources.
         return [*super().paths(date), question("salute", "salute-1", "namesake_answers"),
-                question("salute", "salute-1", "total.namesakes"), "comparison.domains"]
+                question("salute", "salute-1", "total.namesakes"), "cited"]
 
 
 class SourceOneWeek(Case):
@@ -262,7 +248,7 @@ class SourceOneWeek(Case):
 
     def paths(self, date):
         # The page is counted in the answers of its one week, and enters the cited sources of the second period.
-        return [*super().paths(date), question("salute", "salute-1", "total.domains"), "comparison.domains"]
+        return [*super().paths(date), question("salute", "salute-1", "total.domains"), "cited"]
 
 
 CASES = {c.name: c for c in (ModelReplaced(), RubricEdited(), StalledWeek(), OneRunFirstPeriod(), FactTurningWrong(),

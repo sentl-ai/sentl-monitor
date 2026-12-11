@@ -423,8 +423,11 @@ against <bucket before>". The code draws the rest of the slide from the period's
 - a line chart of the mean rating of each maker's answers over the buckets in history, up to this one, with a break
   where a bucket has no answer, a ring and the model's name where a maker answers with a model it did not answer with
   before, and the two buckets compared shaded;
-- a table of both buckets' figures on the answers they share (the same assistant, question and rating criteria), and the
-  difference of each;
+- a table of both buckets' figures on the answers they share (the same assistant, question and rating criteria), the
+  difference of each and its label: **changed** when the whole 95% interval of the difference lies beyond the study's
+  margin (0.3 points on the mean rating and 10 points on a share unless `study.json` sets `margins`), **stable** when it
+  lies within it, **cannot tell** otherwise (in Italian cambiato, stabile, non si può dire). A row whose bucket holds 3
+  runs or fewer reads "provisional: 3 runs or fewer", with no label;
 - a sentence saying how many assistants and questions the table compares, of all those that answered. With no answer
   shared, the sentence says why and the slide shows no table and no difference.
 
@@ -434,6 +437,11 @@ The slide is drawn whether or not the bucket before has a deck. Fill:
 - `changed.<key>.read`: the one or two figures that matter, with the counts of both buckets. The figures file lists each
   assistant's counts in both buckets, and `check` accepts any of them ("Acme Chat names Avenello in 2 answers of 3,
   against 0 of 3 in September").
+
+Say that a figure rose, fell, improved or worsened (salito, sceso, migliorato, peggiorato, aumentato, diminuito) only
+when a row of the project is labelled changed: `check` refuses those words in the title or the reading of a project with
+no row labelled changed. Give a stable row as held, and any other row with both figures and no direction. Never say why
+a figure moved.
 
 **The actions proposed.** When a deck that passed `check` comes before this one, `deck` adds `earlier` to the text to fill
 and a section "The actions of the deck of ..." to the figures file. A deck started before that one became final gains the
