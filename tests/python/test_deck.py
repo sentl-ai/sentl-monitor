@@ -318,12 +318,12 @@ class BlocksTest(DeckCase, unittest.TestCase):
              "fidelity": False, "subject": "Avenello", "monitored": [], "blocks": {b: {"rows": []} for b in deck.BLOCKS}}
         it = deck._method({}, m, deck.DECK["it"])
         self.assertIn("<th>Quante volte sono state poste</th>", it)
-        self.assertIn("<td>7, in programma ogni giorno</td>", it)
-        self.assertIn("<td>2</td></tr>", it)
+        self.assertIn("<td>7 volte a ogni assistente, in programma ogni giorno</td>", it)
+        self.assertIn("<td>2 volte a ogni assistente</td></tr>", it)
         self.assertNotIn("Frequenza prevista", it)
         en = deck._method({}, m, deck.DECK["en"])
         self.assertIn("<th>Times asked in the period</th>", en)
-        self.assertIn("<td>7, scheduled every day</td>", en)
+        self.assertIn("<td>7 times to each assistant, scheduled every day</td>", en)
 
 
 class SkeletonTest(DeckCase, unittest.TestCase):
@@ -945,7 +945,7 @@ class OpeningTest(DeckCase, unittest.TestCase):
 
     def test_the_sources_show_the_subjects_pages_and_every_site_an_action_names(self):
         t = deck.DECK["it"]
-        source = {"with_sources": 3, "answers": 9, "owned": 2, "foil": 0, "third": 3,
+        source = {"with_sources": 3, "answers": 9, "owned": 2, "foil": 0, "third": 3, "third_only": 1,
                   "third_domains": [{"domain": "a.example", "answers": 5}],
                   "third_all": {"a.example": 5, "b.example": 2, "c.example": 1},
                   "owned_pages": [("avenello.example/prezzi", 4)]}
@@ -958,7 +958,7 @@ class OpeningTest(DeckCase, unittest.TestCase):
 
     def test_on_the_questions_without_the_name_a_site_shows_how_many_answers_name_the_subject(self):
         t = deck.DECK["it"]
-        source = {"with_sources": 3, "answers": 9, "owned": 2, "foil": 0, "third": 3,
+        source = {"with_sources": 3, "answers": 9, "owned": 2, "foil": 0, "third": 3, "third_only": 1,
                   "third_domains": [{"domain": "a.example", "answers": 5, "naming": 2}],
                   "third_all": {"a.example": 5}, "third_naming": {"a.example": 2}, "owned_pages": []}
         m = {"blocks": {"reach": {"rows": [1], "sources": source}, "description": {"rows": [1], "sources": source},
@@ -1398,7 +1398,7 @@ class ActionOrderTest(DeckCase, unittest.TestCase):
 
 
 def _sources(owned, foil, third, with_sources, third_domains=()):
-    return {"with_sources": with_sources, "answers": 6, "owned": owned, "foil": foil, "third": third,
+    return {"with_sources": with_sources, "answers": 6, "owned": owned, "foil": foil, "third": third, "third_only": third,
             "third_domains": [{"domain": d, "answers": n} for d, n in third_domains], "third_all": dict(third_domains),
             "third_naming": {}, "owned_pages": []}
 
@@ -1415,16 +1415,19 @@ class DrawnLabelsTest(unittest.TestCase):
         self.assertEqual(deck.DECK["it"]["sources_kicker"], "Quante risposte citano ogni fonte")
         self.assertEqual(deck.DECK["en"]["sources_kicker"], "How many answers cite each source")
 
-    def test_a_count_of_answers_with_nothing_to_count_is_0(self):
+    def test_an_empty_list_says_what_is_missing(self):
+        """A bare "none" under a count of answers read oddly (M25), and so did a bare 0 beside no name (M53)."""
         row = {"project": "P", "label": "Chi vende bevande all'avena?", "foils": [], "named": 0, "given": 2}
-        for lang, word in (("it", "nessuno"), ("en", "none")):
+        for lang, foils, sites in (("it", "nessun concorrente nominato", "nessun altro sito citato"),
+                                   ("en", "no competitor named", "no other site cited")):
             with self.subTest(lang):
                 t = deck.DECK[lang]
                 drawn = deck._rows("reach", [row], t, lang, _model({}), False, 0)
-                self.assertIn('<div class="foils">0</div>', drawn)
+                self.assertIn(f'<div class="foils">{foils}</div>', drawn)
                 table = deck._sources_table({"actions": []}, _model(_sources(1, 0, 0, 1)), t, "Avenello")
-                self.assertIn("<td>0</td></tr>", table)
-                self.assertNotIn(word, drawn + table)
+                self.assertIn(f"<td>{sites}</td></tr>", table)
+                self.assertNotIn('<div class="foils">0</div>', drawn)
+                self.assertNotIn("<td>0</td></tr>", table)
 
     def test_columns_that_overlap_carry_no_note(self):
         """Each column counts its own answers; a note on how they add up is a sum the reader is not asked to make."""

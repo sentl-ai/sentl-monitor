@@ -6,7 +6,7 @@ Revised 2026-10-24 against Sentl's MCP as its tool descriptions read that day, o
 instruction: M9 (the statuses, ids, filters and error codes Sentl documents today), M10 (a live
 snapshot, promoted), R6 (release 0.2.0), R3e re-ordered with claude.ai first, M11 (`compare`, moved
 out of M8). Order: M9, M13 (added 2026-10-29), M10, R6, R3e, M11 when a second snapshot of one subject exists. M15 and R6 done 2026-10-29 (v0.2.0 released).
-Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data. M47 done 2026-12-11. M48 done 2026-12-11, released as 0.15.0. M49 done 2026-12-11. M50 done 2026-12-11. M51 done 2026-12-11. M52 done 2026-12-11; M49–M52 released as 0.16.0.
+Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data. M47 done 2026-12-11. M48 done 2026-12-11, released as 0.15.0. M49 done 2026-12-11. M50 done 2026-12-11. M51 done 2026-12-11. M52 done 2026-12-11; M49–M52 released as 0.16.0. M53 added and done 2026-12-12 on the operator's go, after a reader test of a snapshot deck.
 Rescoped 2026-12-11: aggregation at any granularity, comparisons against any range, change markers, round reliability and an aggregate read tool were asked of Sentl the same day. The skill keeps what one report needs: M47 loses `--against` and partial buckets, and its record carries no label until M49.
 
 **Decisions of 2026-10-16:** MIT licence, public repository at
@@ -1950,3 +1950,30 @@ The judge's reasons (`judge_report`, M45) are stored and unread.
 - The writer still splits a block over one or more slides by dimensions or questions, within the bounds `check` sets.
 - `trend` is not printed: the table beside the finding prints the label.
 - The quick deck follows the ranking rule of a provisional bucket too.
+
+## M53: Four labels a reader of a snapshot deck could not read ✅
+
+**Why:** a reader test of a snapshot deck (2026-12-11) stopped on four things the code draws, not the writer:
+- The facts slide draws a column of answers stating only an old figure. When no fact of the block has an outdated term, the column is 0 on every row. Its head, legend and summary caption also call a fact dated years back "today's figure".
+- A topic where no monitored competitor is named prints "0" in the competitors column of the reach table. The sources table prints "0" the same way when no other site is cited.
+- The sources table's column of answers citing other sites read 117 of 117. Almost every answer with sources cites some third-party page, so the column told the reader nothing.
+- The method table's column "Times asked" read "1, no schedule, 3 rounds each" on a snapshot. It does not say how many times each question was put to each assistant.
+
+**Approach:**
+- Facts: a block whose questions hold no outdated term draws no column, legend part or bar part for an old figure. Its head, legend, summary caption and excerpt captions then say "the figure", not "today's figure". A block with an outdated term on any question draws the slide as today.
+- An empty list of competitors or sites says what is missing: "no competitor named", "no other site cited". M25 replaced a bare "none" with 0 because "none" read oddly under a count of answers; a bare 0 beside no name read oddly too.
+- Sources: the third column counts the answers that cite only other sites: no page of the subject and none of a competitor. `figures.md` gives that count beside the existing one, and `check` accepts it as a figure the slide draws.
+- Method: the column gives how many times each question was put to each assistant over the period's runs, then the number of runs when there are several and it differs, then the schedule. A snapshot prints no schedule, and its single run is already on the cover. Example: "3 times to each assistant".
+
+**Tasks:**
+- [x] Test: unit — a facts block with no outdated term draws four columns and no "today's"/"di oggi" wording; a block with one draws five, as today.
+- [x] Test: unit — a reach row with no competitor named and a sources row with no other site say "no competitor named" and "no other site cited", never "0".
+- [x] Test: unit — the sources table draws the answers citing only other sites; `check` accepts that count in a title.
+- [x] Test: unit — the method cell of a snapshot of 1 run of 3 rounds reads "3 times to each assistant", with no schedule. A monitored study of 4 weekly runs of 1 round reads "4 times to each assistant, scheduled every week".
+- [x] Implement; CHANGELOG; full suite green.
+
+**Done when:** the snapshot deck of a study whose facts hold no outdated term renders with none of the four labels above.
+
+**Deviations:**
+- A snapshot's method cell gives no count of runs: its single run is on the cover, and "in 1 reading" put one study's appendix over its word budget.
+- The test of M25 that required "0" for an empty list now requires the phrase that says what is missing.

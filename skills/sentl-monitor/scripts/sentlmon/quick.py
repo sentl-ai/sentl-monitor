@@ -630,7 +630,7 @@ def _summary_html(doc, m, t, plan):
     for p in plan:
         shown = _headlines(p)
         figures = "".join(f'<div class="sum-fig">{a} <small>{esc(t["of"])} {b}</small></div><div class="sum-cap">'
-                          + esc(captions["description_fidelity" if kind == "description" and m["fidelity"] else kind]
+                          + esc(captions[deck._caption_kind(kind, m)]
                                 .format(subject=m["subject"])) + "</div>" for kind, a, b in shown)
         many = " many" if len(shown) > 1 else ""
         rows += (f'<div class="sum-row"><div class="sum-group">{esc(p["name"])}</div><div class="sum-figs{many}">{figures}</div>'

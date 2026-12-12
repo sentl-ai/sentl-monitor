@@ -14,7 +14,7 @@ from test_insights_period import OCT, rows
 
 def source(third, reviews=None, naming=None):
     third = dict(third)
-    return {"with_sources": 9, "answers": 12, "owned": 2, "foil": 0, "third": 9,
+    return {"with_sources": 9, "answers": 12, "owned": 2, "foil": 0, "third": 9, "third_only": 7,
             "third_domains": [{"domain": d, "answers": n} for d, n in third.items()][:5], "third_all": third,
             "third_naming": naming or {}, "owned_pages": [("avenello.example/prezzi", 4)],
             "reviews": reviews or {"answers": 0, "naming": 0, "domains": []}}

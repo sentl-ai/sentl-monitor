@@ -71,7 +71,7 @@ class FactTotalsTest(unittest.TestCase):
         a, b = self.row("A", 10, 2, 4, 1), self.row("B", 15, 3, 5, 2)
         # The questions hold the rows' answers again: only the rows are added up.
         block = {"rows": [a, b], "questions": [a, b], "figures": [], "placed": [], "responses": [],
-                 "sources": {"owned": 0, "foil": 0, "third": 0, "answers": 0, "domains": [], "third_domains": [],
+                 "sources": {"owned": 0, "foil": 0, "third": 0, "third_only": 0, "answers": 0, "domains": [], "third_domains": [],
                              "foil_domains": []}}
         m = {"changed": [], "blocks": {"reach": {"rows": []}, "description": {"rows": []}, "facts": block}}
         period_ = {"projects": {}, "record": {}}

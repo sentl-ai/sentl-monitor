@@ -278,6 +278,7 @@ td.class { font-weight: 700; }
 .description-rows { grid-template-columns: 370px 1fr 92px 70px 92px; }
 .description-rows.namesakes { grid-template-columns: 330px 1fr 92px 70px 92px 92px; }
 .facts-rows { grid-template-columns: 340px 1fr 92px 84px 84px; }
+.facts-rows.plain { grid-template-columns: 340px 1fr 92px 84px; }
 .rows small { display: block; font-size: 13px; line-height: 1.25; color: var(--sl-muted); }
 .long { font-size: 15px; }
 .head { font-size: 14px; line-height: 1.2; font-weight: 600; color: var(--sl-muted); }
@@ -783,7 +784,7 @@ def build_model(folder, study, period, doc=None):
         method.append({"key": key, "name": name, "questions": sum(len(d["questions"]) for d in dims),
                        "assistants": [_assistant(m, names) for m in asked],
                        "answers": sum(counted[q["key"]] for d in dims for q in d["questions"]),
-                       "runs": pooled, "rounds": [min(rounds), max(rounds)],
+                       "runs": pooled, "rounds": [min(rounds), max(rounds)], "asked": sum(rounds),
                        # A bucket of a few runs orders nothing: one answer more or less reorders its questions, assistants
                        # and competitors. A snapshot has no bucket.
                        "provisional": bool(period.get("bucket")) and pooled <= labels.PROVISIONAL_RUNS,
@@ -824,6 +825,8 @@ def build_model(folder, study, period, doc=None):
             # Every question has fewer answers than FEW_ANSWERS: the deck reads which assistants name the subject.
             "few": bool(given) and max(given) < FEW_ANSWERS,
             "fidelity": narrative.get("score_axis") == "fidelity",
+            # Without an outdated term no answer can state an old figure: the facts slide draws no column for one (M53).
+            "old_figures": any((fact_terms(q["question"]) or {}).get("outdated") for q in blocks["facts"]["questions"]),
             # The slide of what changed reads the period's record; the actions of the deck before, that deck.
             "changed": _comparisons(study, period), "earlier": _earlier_actions(folder, period["date"]),
             # The projects whose bucket holds PROVISIONAL_RUNS runs or fewer, by the name the slides give them.
@@ -1076,7 +1079,8 @@ def _plan(m, study, date, lang):
             continue
         # Without a foil's domains no site is told a competitor's: the deck draws no such count, and neither does this.
         foil = f"{s['foil']} competitors' pages, " if m["foil_sites"] else ""
-        out += ["", f"Sources: of {s['answers']} answers, {s['owned']} cite the subject's pages, {foil}{s['third']} other sites.",
+        out += ["", f"Sources: of {s['answers']} answers, {s['owned']} cite the subject's pages, {foil}{s['third']} other sites, "
+                       f"{s['third_only']} only other sites.",
                 f"other sites cited most: {counted(s['third_domains']) if key == 'reach' else listed(s['third_domains'], True)}",
                 "other pages cited most: " + ", ".join(f"{p} ({n})" for p, n in s["third_pages"])]
         out += [f"competitors' domains cited most: {listed(s['foil_domains'])}"] * m["foil_sites"]
@@ -2030,7 +2034,7 @@ def _allowed_figures(m, period):
             _ratio(total["outdated"], total["given"], percents, pairs)
             _ratio(total["silent"], total["given"], percents, pairs)
         s = block["sources"]
-        for n in (s["owned"], s["foil"], s["third"],
+        for n in (s["owned"], s["foil"], s["third"], s.get("third_only", 0),
                   *(d["answers"] for ds in (s["domains"], s["third_domains"], s["foil_domains"]) for d in ds),
                   *(s.get("third_all") or {}).values(),
                   *(n for _, n in [*(s.get("owned_pages") or []), *(s.get("third_pages") or [])])):
@@ -2732,8 +2736,15 @@ def _bands(m, t):
     return t["bands_fidelity" if m["fidelity"] else "bands"]
 
 
+def _old_figures(m):
+    """Whether a fact of the period holds an outdated term, which an answer can state instead of today's."""
+    return m.get("old_figures", True)
+
+
 def _chart_legend(key, m, t, namesake=False):
     if key == "facts":
+        if not _old_figures(m):
+            return [("good", t["fact_parts_plain"]["current"]), ("mid", t["fact_parts_plain"]["silent"])]
         parts = t["fact_parts"]
         return [("good", parts["current"]), ("low", parts["outdated"]), ("mid", parts["silent"])]
     bands = _bands(m, t)
@@ -2763,7 +2774,9 @@ def _rows(key, rows, t, lang, m, grouped, excerpts):
     lines = sum(1 + bool(key == "facts" and _fact_source(r)) + bool(r.get("tag") and not grouped) for r in rows)
     height = lines + 2 * excerpts + (len({r["project"] for r in rows}) if grouped else 0)
     few = " few" if len(rows) <= 3 else " dense" if height > 8 else ""
-    head = list(t["description_head_fidelity" if key == "description" and m["fidelity"] else f"{key}_head"])
+    plain = key == "facts" and not _old_figures(m)
+    head = list(t["description_head_fidelity" if key == "description" and m["fidelity"]
+                  else "facts_head_plain" if plain else f"{key}_head"])
     if rows and rows[0].get("key"):
         head[0] = t["question_head"]
     bands = _bands(m, t)
@@ -2775,8 +2788,8 @@ def _rows(key, rows, t, lang, m, grouped, excerpts):
         head_html = _head(head, subject) + _swatch_heads(_chart_legend(key, m, t, apart))
     elif key == "facts":
         parts = t["facts_heads"]
-        head_html = _head(head, subject) + _swatch_heads([("good", parts["current"]), ("low", parts["outdated"]),
-                                                         ("mid", parts["silent"])])
+        swatches = [("good", parts["current"]), ("low", parts["outdated"]), ("mid", parts["silent"])]
+        head_html = _head(head, subject) + _swatch_heads([w for w in swatches if not (plain and w[0] == "low")])
     else:
         head_html = _head(head, subject)
     out, group = [head_html], None
@@ -2790,7 +2803,7 @@ def _rows(key, rows, t, lang, m, grouped, excerpts):
         tag = f'<small>{esc(row["tag"])}</small>' if row.get("tag") and not grouped else ""
         label = f'<div>{number}{esc(row["label"])}{tag}</div>'
         if key == "reach":
-            foils = ", ".join(f"{name} {n}" for name, n in row["foils"]) or "0"
+            foils = ", ".join(f"{name} {n}" for name, n in row["foils"]) or t["no_foils"]
             out.append(f'{label}{_meter(row["named"], row["given"])}'
                        f'<div class="fig">{_of(row["named"], row["given"], t)}</div>'
                        + (f'<div class="fig">{row.get("former") or 0}</div>' if former else "")
@@ -2804,8 +2817,10 @@ def _rows(key, rows, t, lang, m, grouped, excerpts):
         else:
             out.append(f'{_fact_label(row, t, lang, number)}{_bar([(row["current"], "good"), (row["outdated"], "low"), (row["silent"], "mid")])}'
                        f'<div class="fig">{_of(row["current"], row["given"], t)}</div>'
-                       f'<div class="fig">{row["outdated"]}</div><div class="fig">{row["silent"]}</div>')
-    grid = (f'<div class="rows {key}-rows{" namesakes" if apart else ""}{" former" if former else ""}{long}{few}">'
+                       + (f'<div class="fig">{row["outdated"]}</div>' if not plain else "")
+                       + f'<div class="fig">{row["silent"]}</div>')
+    classes = "".join(f" {c}" for c, on in (("plain", plain), ("namesakes", apart), ("former", former)) if on)
+    grid = (f'<div class="rows {key}-rows{classes}{long}{few}">'
             + "".join(out) + "</div>")
     behind = "".join(_old_pages(r, subject, t) for r in rows if key == "facts")
     if apart:
@@ -3092,13 +3107,20 @@ def _several(m):
     return any(len(_headlines(m["blocks"][key]["figures"])) > 1 for key in present(m))
 
 
+def _caption_kind(key, m):
+    """The summary caption of a block's figure."""
+    if key == "description" and m["fidelity"]:
+        return "description_fidelity"
+    return "facts_plain" if key == "facts" and not _old_figures(m) else key
+
+
 def _headline_html(key, m, t):
     """A block's figure on the summary, over its caption. Several figures stand each under its project's name, on a
     line of its own, and their caption leaves out the subject where it would read as the project's (under a project
     named after a part of the subject, "favourable to <subject>" read as the whole subject's figure); presence still
     counts the answers naming the subject (M39 T16)."""
     shown = _headlines(m["blocks"][key]["figures"])
-    kind = "description_fidelity" if key == "description" and m["fidelity"] else key
+    kind = _caption_kind(key, m)
     if len(shown) > 1:
         figures = "".join(f'<div class="sum-name">{esc(project)}</div><div class="sum-fig">{a} <small>{t["of"]} {b}</small></div>'
                           for project, a, b in shown)
@@ -3358,7 +3380,7 @@ def _action_sites(doc, t):
 def _sources_table(doc, m, t, subject):
     """The answers citing each kind of source, block by block. The competitors' pages are a column only when a foil
     carries its domains: without them the column printed 0 beside a competitor's site listed among the others (M39 T17)."""
-    kinds = ("owned", "foil", "third") if m.get("foil_sites") else ("owned", "third")
+    kinds = ("owned", "foil", "third_only") if m.get("foil_sites") else ("owned", "third_only")
     group, owned, foil, third, sites = t["sources_head"]
     heads = [group, owned, *([foil] if m.get("foil_sites") else []), third, sites]
     head = "".join(f"<th>{esc(c.format(subject=subject))}</th>" for c in heads)
@@ -3380,7 +3402,7 @@ def _sources_table(doc, m, t, subject):
         reviews = s.get("reviews") or {}
         if reviews.get("answers") and (len(shown) < 5 or reviews["answers"] >= min(shown.values())):
             cells_of.append((reviews["answers"], _reviews_cell(reviews, t)))
-        domains = ", ".join(cell for _, cell in sorted(cells_of, key=lambda x: -x[0])) or "0"
+        domains = ", ".join(cell for _, cell in sorted(cells_of, key=lambda x: -x[0])) or t["no_sites"]
         rows.append(f'<tr><td class="class">{esc(t["groups"][key].format(subject=subject))}</td>{cells}<td>{esc(domains)}</td></tr>')
     table = f'<table><thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table>'
     pages = Counter()
@@ -3393,13 +3415,16 @@ def _sources_table(doc, m, t, subject):
 
 
 def _ran(row, t):
-    """How many times the project's questions were asked in the period, how often they are scheduled (a schedule alone
-    reads as what ran), and how many rounds each time asked holds, as the runs answered, when more than one."""
+    """How many times each question was put to each assistant in the period, over how many runs when there are several
+    and their count differs, and how often the project is scheduled. A snapshot has no schedule to print, and its single
+    run is on the cover (M53)."""
+    runs = row.get("runs") or 1
+    asked = row.get("asked") or runs * (row.get("rounds") or (1, 1))[1]
+    parts = [t["times_asked"]["one" if asked == 1 else "many"].format(n=asked)]
+    if 1 < runs != asked:
+        parts.append(t["readings"]["one" if runs == 1 else "many"].format(n=runs))
     planned = t["frequency"].get(row.get("schedule"))
-    low, high = row.get("rounds") or (1, 1)
-    rounds = ("" if high == 1 else t["rounds_each"].format(n=high) if low == high
-              else t["rounds_range"].format(low=low, high=high))
-    return ", ".join(str(part) for part in (row.get("runs", ""), planned, rounds) if part != "" and part is not None)
+    return ", ".join(parts + [planned] * bool(planned))
 
 
 def _changed_assistants(m, t, lang):
@@ -3686,7 +3711,8 @@ def _slide_html(kind, key, slide, doc, m, order, t, lang):
     rows = rows_of(key, block, slide)
     grouped = len({r["project"] for r in rows}) > 1 and not doc.get("same_audience")
     excerpts = slide.get("excerpts") or []
-    marks = (([_stated(e, m) for e in excerpts], t["stated"]) if key == "facts"
+    marks = (([_stated(e, m) for e in excerpts], {**t["stated"], **({} if _old_figures(m) else t["stated_plain"])})
+             if key == "facts"
              else ([_rating(e, m, key) for e in excerpts], t["rated"]))
     out = (f'{_kicker(_group(key, m, t))}<h1>{esc(slide.get("title"))}</h1><p class="read">{esc(_read(slide))}</p>'
            + _rows(key, rows, t, lang, m, grouped, len(excerpts)) + (_ranking(m, t) if _ranks(doc, key, slide) else "")

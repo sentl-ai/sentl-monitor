@@ -457,7 +457,7 @@ def _namesake_cell(responses):
 
 
 def _authors(responses, reader):
-    """Answers citing owned pages, a foil's pages and third-party pages, out of those citing
+    """Answers citing owned pages, a foil's pages, third-party pages and third-party pages only, out of those citing
     any; and the foil pages most cited, each counted once per answer."""
     counts, pages = Counter(), Counter()
     for r in responses:
@@ -467,8 +467,9 @@ def _authors(responses, reader):
         counts["with_sources"] += 1
         kinds = {"owned" if a == "owned" else "third" if a == "third" else "foil" for _, a in cited}
         counts.update(kinds)
+        counts["third_only"] += kinds == {"third"}
         pages.update({(page_of(s), a) for s, a in cited if a not in ("owned", "third")})
-    return {"owned": counts["owned"], "foil": counts["foil"], "third": counts["third"],
+    return {"owned": counts["owned"], "foil": counts["foil"], "third": counts["third"], "third_only": counts["third_only"],
             "with_sources": counts["with_sources"],
             "foil_pages": [{"page": page, "foil": foil, "answers": n}
                            for (page, foil), n in sorted(pages.items(), key=lambda kv: (-kv[1], kv[0]))[:5]]}

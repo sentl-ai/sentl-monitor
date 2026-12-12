@@ -478,10 +478,10 @@ class SnapshotDeckSlidesTest(SnapshotDeckCase):
             m["blocks"][key]["rows"] = []
         return doc, m
 
-    def test_the_method_slide_says_it_ran_once_with_no_schedule(self):
+    def test_the_method_slide_says_each_question_was_asked_once_with_no_schedule(self):
         doc, m = self.model()
         method = deck._method(doc, m, deck.DECK["en"])
-        self.assertIn("<td>1, no schedule</td>", method)
+        self.assertIn("<td>once to each assistant</td>", method)
         self.assertNotIn("scheduled every", method)
 
     def test_slide_two_says_each_question_was_asked_once(self):

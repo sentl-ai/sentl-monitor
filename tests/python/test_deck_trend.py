@@ -188,12 +188,7 @@ class ObservedTest(InsightCase, unittest.TestCase):
     def test_the_rounds_are_those_the_runs_answered_with(self):
         m = self.model()
         self.assertEqual(m["method"][0]["rounds"], [3, 3])
-        self.assertIn("3 rounds each", deck._method({}, m, deck.DECK["en"], "en"))
-
-    def test_runs_of_different_rounds_give_the_range(self):
-        m = self.model()
-        m["method"][0]["rounds"] = [1, 3]
-        self.assertIn("1 to 3 rounds each", deck._method({}, m, deck.DECK["en"], "en"))
+        self.assertIn("3 times to each assistant", deck._method({}, m, deck.DECK["en"], "en"))
 
 
 class BasisTest(unittest.TestCase):

@@ -6,6 +6,10 @@ Each release of sentl-monitor, newest first. The version is `metadata.version` i
 ## Unreleased
 
 - `check` accepts on the facts slide the totals over its rows: answers stating today's figure beside an old one, answers with only an old figure, and silent answers.
+- When no fact of a period holds an outdated term, the facts slide draws no column of answers with only an old figure, and its head, legend, summary caption and excerpt captions say "the figure" instead of "today's figure".
+- A topic with no monitored competitor named prints "no competitor named", and a block citing no other site "no other site cited", instead of "0".
+- The sources table's third column counts the answers citing only other sites, with no page of the subject or of a competitor. `figures.md` gives that count beside the answers citing any other site, and `check` accepts it.
+- The method table gives how many times each question was put to each assistant, the number of runs when there are several and it differs, and the schedule. A snapshot prints no schedule: "3 times to each assistant" replaces "1, no schedule, 3 rounds each".
 
 ## 0.16.0 (2026-12-11)
 

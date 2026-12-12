@@ -25,7 +25,7 @@ if it has questions, and a category or a method as subject leaves `reach` empty.
 |---|---|---|---|
 | `reach` | Do people who ask without naming the subject find it? | it names no subject | named in x answers of y, beside the competitors the same answers name |
 | `description` | What do people who ask about the subject hear? | every other question | favourable answers, x of y |
-| `facts` | Are the subject's facts right? | it has recorded facts, and stays in its own block too | answers stating today's figure, x of y |
+| `facts` | Are the subject's facts right? | it has recorded facts, and stays in its own block too | answers stating today's figure, x of y; "the figure" when no fact holds an outdated term |
 
 The code draws the slides in this order, and you cannot add, drop or reorder one: the cover, **what this report shows**,
 **In short** (the summary), **what changed** (one slide per project whose bucket before shares answers with this one; for
