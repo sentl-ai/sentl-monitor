@@ -6,7 +6,7 @@ Revised 2026-10-24 against Sentl's MCP as its tool descriptions read that day, o
 instruction: M9 (the statuses, ids, filters and error codes Sentl documents today), M10 (a live
 snapshot, promoted), R6 (release 0.2.0), R3e re-ordered with claude.ai first, M11 (`compare`, moved
 out of M8). Order: M9, M13 (added 2026-10-29), M10, R6, R3e, M11 when a second snapshot of one subject exists. M15 and R6 done 2026-10-29 (v0.2.0 released).
-Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data. M47 done 2026-12-11. M48 done 2026-12-11, released as 0.15.0. M49 done 2026-12-11. M50 done 2026-12-11. M51 done 2026-12-11. M52 done 2026-12-11; M49–M52 released as 0.16.0. M53 added and done 2026-12-12 on the operator's go, after a reader test of a snapshot deck.
+Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data. M47 done 2026-12-11. M48 done 2026-12-11, released as 0.15.0. M49 done 2026-12-11. M50 done 2026-12-11. M51 done 2026-12-11. M52 done 2026-12-11; M49–M52 released as 0.16.0. M53 added and done 2026-12-12 on the operator's go, after a reader test of a snapshot deck. M54 added and done 2026-12-15 on the operator's go, after a client reader of a monthly deck could not tell from the titles of what changed whether anything had; M53–M54 are version 0.16.1.
 Rescoped 2026-12-11: aggregation at any granularity, comparisons against any range, change markers, round reliability and an aggregate read tool were asked of Sentl the same day. The skill keeps what one report needs: M47 loses `--against` and partial buckets, and its record carries no label until M49.
 
 **Decisions of 2026-10-16:** MIT licence, public repository at
@@ -1977,3 +1977,34 @@ The judge's reasons (`judge_report`, M45) are stored and unread.
 **Deviations:**
 - A snapshot's method cell gives no count of runs: its single run is on the cover, and "in 1 reading" put one study's appendix over its word budget.
 - The test of M25 that required "0" for an empty list now requires the phrase that says what is missing.
+
+## M54: The title of a slide of what changed says what the comparison shows ✅
+
+**Why:** a client reader of a monthly deck could not tell from the titles of the slides of what changed whether anything had changed:
+- "On Acme, favourable answers are 48% in October and 52% in November" printed two figures the figures file labelled provisional, since the October bucket held one run. The title said nothing of it.
+- The explanations listed domains that entered or left the sources, such as a careers subdomain, which tell the reader nothing.
+- DECK.md's "Never say why a figure moved" read to writers as "print the two figures and nothing else".
+
+**Approach:**
+- Under each project compared, the figures file gives the runs of each bucket on the answers both share: `- runs compared: October 2026: 1 run; November 2026: 3 runs`.
+- A title of a slide of what changed that gives figures says, for each figure it names, what the comparison shows, in a word of that figure's label: changed (a direction allowed), stable, cannot tell, or provisional.
+  - `check` reads those words from a vocabulary per label and per language, built as the trend words are.
+  - It refuses a title with figures and no such word, and a word of a state the label is not.
+  - A word of cannot tell fits a provisional figure too: one run cannot confirm a gap. A word of another state inside a clause of cannot tell ("cannot tell whether it rose") says nothing of its own.
+- A count of runs in the text of a slide of what changed must be one of the two buckets' counts. "La prima rilevazione" names a run and ranks nothing.
+- DECK.md: for provisional and cannot tell, the title or `observed` gives the reason: the runs of the bucket that holds too few, or a gap too small for how much the runs vary. Still no cause. `explanation` names a site only when the reader can tell what it publishes, and otherwise stays empty.
+
+**Tasks:**
+- [x] Test: unit — the figures file gives each compared bucket's runs: "September 2026: 1 run; October 2026: 1 run".
+- [x] Test: unit — `check` refuses a changed title with figures and no word of their state, and accepts it with "provisional", "cannot confirm" or "non si può dire"; short titles of the form the reader's report suggested pass, in English and in Italian.
+- [x] Test: unit — `check` refuses "stable"/"stabile", "held", "rose"/"sale" and "changed"/"cambiato" on a provisional figure and "provisional" on one labelled cannot tell, accepts each label's own words, and accepts "cannot tell whether it rose" on a provisional figure.
+- [x] Test: unit — a count of runs in a changed text passes when it is a bucket's and is refused otherwise; "la prima rilevazione" on a provisional bucket ranks nothing.
+- [x] Implement; DECK.md (The second edition, Findings), ARCHITECTURE.md, CHANGELOG; version 0.16.1; full suite green.
+
+**Done when:** on a provisional comparison, a changed title with two figures and no word of their state fails `check` with a message saying what to write, and titles such as "Acme: 51% favourable in October, 49% in November, a gap one October run cannot confirm" pass.
+
+**Deviations:**
+- The Italian title the reader's report suggested runs to 27 words, over the limit of 20; DECK.md gives a 19-word form of it.
+- The bound of the provisional label ("3 runs or fewer", "3 run o meno") is not read as a count of runs, so a writer who copies the label is not refused.
+- The second edition's test fixture said the data "stayed the same" on a provisional comparison; it now says the comparison is provisional.
+- The tag `v0.16.1` is left to the release.

@@ -42,8 +42,8 @@ class SecondCase(DeckCase, unittest.TestCase):
 
     def second(self, **earlier):
         doc = {**json.loads(json.dumps(self.first)), "date": LATER,
-               "changed": {"market": {"title": "A novembre i dati sono rimasti quelli di ottobre",
-                                      "read": "Una frase su cosa è rimasto uguale."}},
+               "changed": {"market": {"title": "A novembre il confronto con ottobre è provvisorio",
+                                      "read": "Una frase su cosa mostra il confronto."}},
                "earlier": {"date": DATE, "actions_title": "Cosa è successo alle azioni proposte",
                            "now": ["Risposte che nominano Avenello: 0 su 2"]}}
         doc["earlier"].update(earlier)

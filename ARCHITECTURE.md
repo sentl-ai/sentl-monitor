@@ -1306,7 +1306,11 @@ and lost domains are counted on the questions asked in both periods and the mode
   run counts, and none is labelled. The material lists the five largest of each metric among the cells that moved.
 - **Trend words.** `check` refuses "rose", "fell", "improved", "worsened" and their Italian equivalents in the title or
   the reading of a project's row on the slide of what changed unless one of that project's headlines is labelled
-  changed.
+  changed. A word inside a clause of cannot tell ("cannot tell whether it rose") is not read as one.
+- **State words.** A title of a slide of what changed that gives a figure (a percentage, a decimal, a count of x of y)
+  says what the comparison shows for it in a word of its label (`STATES` in `deck.py`, per label and per language:
+  "rose", "held", "cannot tell", "provisional" and their Italian equivalents), and no text of that slide holds a word of
+  a state the label is not. A word of cannot tell fits a provisional figure too.
 - **Sources.** Per dimension, a domain is new when at least two answers cite it in this
   period and none did in the period before; lost in the opposite case. Domains are compared
   rather than URLs, because pages change address. Owned domains and their subdomains are
@@ -1427,7 +1431,10 @@ question: the slides after it name the group in a few words (`_group`).
 
 **The second edition.** The slide of what changed reads each project's `record`: the chart of `series`, and a table of
 the project's headlines, each with both figures and its label (changed, stable, cannot tell), or "provisional: 3 runs or
-fewer". A deck that follows a final deck also prints each earlier action, its `read_next` and the writer's `earlier.now`.
+fewer". The figures file gives each bucket's runs on the cells both hold (`runs compared: October 2026: 1 run; November
+2026: 3 runs`), the count a provisional label rests on; a count of runs in that slide's text must be one of them
+(`RUN_COUNT`), and `check` (`_state_problems`) refuses a title that gives figures with no word of their label (State
+words, above). A deck that follows a final deck also prints each earlier action, its `read_next` and the writer's `earlier.now`.
 `check` refuses a missing part, a `now` with no figure and a stated cause, since the deck does not know whether the client
 acted.
 

@@ -22,7 +22,7 @@ from . import labels
 from . import pdf as report_pdf
 from . import theme as sentl_theme
 from .adopt import missing_answers
-from .check import (COUNT, ELLIPSIS, OTHER_UNIT, QUOTED, _allowed, _figures, _pieces, _plain, _quoted_in, _ratio, _shown, _stops_matching, _unquote,
+from .check import (COUNT, DECIMAL, ELLIPSIS, OTHER_UNIT, PERCENT, QUOTED, _allowed, _figures, _pieces, _plain, _quoted_in, _ratio, _shown, _stops_matching, _unquote,
                     leaks)
 from .common import (MONTHS, REDIRECT_HOSTS, Refused, Study, first_mention, fmt_date, fmt_decimal, fmt_percent, fold,
                      is_owned, load_json, match_key, measured, parse_time, passed_deck, require_language,
@@ -74,13 +74,57 @@ SLIDE_WORDS = 230
 SUMMARY_WORDS = 70
 WORD = re.compile(r"[^\W_]+(?:['’.,/:-][^\W_]+)*")
 UNSAID = re.compile(r"\b(giudic\w*|judge\w*|letture|readings?|instabil\w*|unstable|deck)\b", re.I)
-# The words that say a figure moved one way: allowed on the slide of what changed only when the record labels one of its
-# project's headlines `changed`.
-TREND_WORD = re.compile(r"\b(ros[ea]|risen|rising|fell|fallen|falling|improv(?:ed|es|ing)|worsen(?:ed|s|ing)?|"
-                        r"increas(?:ed|es|ing)|decreas(?:ed|es|ing)|declin(?:ed|es|ing)|dropp(?:ed|ing)|grew|grown|"
-                        r"salit[aoie]|sale|salgono|sces[aoie]|scende|scendono|migliorat[aoie]|migliora|migliorano|"
-                        r"peggiorat[aoie]|peggiora|peggiorano|aumentat[aoie]|aumenta|aumentano|diminuit[aoie]|diminuisce|"
-                        r"diminuiscono|cresciut[aoie]|cresce|crescono|calat[aoie]|cala|calano)\b", re.I)
+# The words that say a figure moved one way, per language: allowed on the slide of what changed only when the record
+# labels one of its project's headlines `changed`.
+MOVED = {"en": (r"ros[ea]", r"risen", r"rising", r"fell", r"fallen", r"falling", r"improv(?:ed|es|ing)",
+                r"worsen(?:ed|s|ing)?", r"increas(?:ed|es|ing)", r"decreas(?:ed|es|ing)", r"declin(?:ed|es|ing)",
+                r"dropp(?:ed|ing)", r"grew", r"grown"),
+         "it": (r"salit[aoie]", r"sale", r"salgono", r"sces[aoie]", r"scende", r"scendono", r"migliorat[aoie]", r"migliora",
+                r"migliorano", r"peggiorat[aoie]", r"peggiora", r"peggiorano", r"aumentat[aoie]", r"aumenta", r"aumentano",
+                r"diminuit[aoie]", r"diminuisce", r"diminuiscono", r"cresciut[aoie]", r"cresce", r"crescono",
+                r"calat[aoie]", r"cala", r"calano")}
+TREND_WORD = re.compile(r"\b(" + "|".join(p for ps in MOVED.values() for p in ps) + r")\b", re.I)
+PROVISIONAL = "provisional"
+# The words that say what a comparison shows, per label of `record` and per language. The title of a slide of what
+# changed that gives figures holds a word of the label of each figure it names, and no text of that slide holds a word
+# of a state the label is not. A clause of cannot tell runs to the next punctuation mark ("cannot tell whether it
+# rose"): a word of another state inside it says nothing of its own.
+STATES = {
+    labels.CHANGED: {"en": (*MOVED["en"], r"changed"), "it": (*MOVED["it"], r"cambiat[oaie]")},
+    labels.STABLE: {"en": (r"stable", r"steady", r"unchanged", r"held", r"(?:stay|remain)(?:ed|s)? (?:level|flat|steady|the same)",
+                           r"(?:did|does|has|have) not (?:change|move)", r"didn't (?:change|move)", r"no change"),
+                    "it": (r"stabil[ei]", r"invariat[oaie]", r"(?:si )?mantien[ei]", r"si mantengono",
+                           r"(?:rimast[oaie]|rimane|rimangono|rest(?:a|ano|at[oaie])) (?:ugual[ei]|invariat[oaie]|quell[oaie]"
+                           r"|lo stesso|la stessa|gli stessi|le stesse|ferm[oaie])",
+                           r"non (?:è|e'|sono) cambiat[oaie]", r"nessun cambiamento")},
+    labels.CANNOT_TELL: {"en": (r"(?:cannot|can't|can not) (?:yet )?(?:tell|say|confirm|show)",
+                                r"too (?:early|close|small) to (?:tell|say|call)", r"(?:within|inside) the margin of error"),
+                         "it": (r"non si (?:può|possono) (?:ancora )?(?:dire|sapere|stabilire|confermare)",
+                                r"non (?:è|e') (?:ancora )?possibile (?:dire|sapere|stabilire|confermare)",
+                                r"non bast(?:a|ano) (?:a|per) (?:dir|confermar|stabilir)\w*", r"(?:è )?troppo presto per dir\w*",
+                                r"entro il margine (?:d'|di )errore")},
+    PROVISIONAL: {"en": (r"provisional(?:ly)?", r"preliminary", r"too few runs", r"not enough runs"),
+                  "it": (r"provvisori[oaie]", r"preliminar[ei]", r"(?:troppo )?poche rilevazioni", r"(?:troppo )?pochi run",
+                         r"rilevazioni insufficienti")}}
+STATE_WORD = {state: re.compile(r"(?<!\w)(" + "|".join(p for ps in words.values() for p in ps) + r")(?!\w)"
+                                + (r"[^,.;:!?]*" if state == labels.CANNOT_TELL else ""), re.I)
+              for state, words in STATES.items()}
+# The states whose words fit a figure of each label: a provisional figure is one the runs cannot tell either.
+FITS = {labels.CHANGED: {labels.CHANGED}, labels.STABLE: {labels.STABLE}, labels.CANNOT_TELL: {labels.CANNOT_TELL},
+        PROVISIONAL: {PROVISIONAL, labels.CANNOT_TELL}}
+# What check asks a title to write for each label, in the report's language.
+SAY_STATE = {"en": {labels.CHANGED: '"rose", "fell" or "changed"', labels.STABLE: '"held" or "stable"',
+                    labels.CANNOT_TELL: '"cannot tell", with the reason',
+                    PROVISIONAL: '"provisional", or that the runs of the bucket that holds too few cannot confirm the gap '
+                                 '("a gap one October run cannot confirm")'},
+             "it": {labels.CHANGED: '"è salito", "è sceso" or "è cambiato"', labels.STABLE: '"stabile" or "invariato"',
+                    labels.CANNOT_TELL: '"non si può dire", with the reason',
+                    PROVISIONAL: '"provvisorio", or that the runs of the bucket that holds too few cannot confirm the gap '
+                                 '("con una sola rilevazione a ottobre non si può dire")'}}
+# A count of runs: "1 run", "3 rilevazioni", "one October run", "una sola rilevazione". The bound of the provisional label
+# ("3 runs or fewer", "3 run o meno") counts no bucket.
+RUN_COUNT = re.compile(r"(?<![\w.,])(\d+|(?:a |only |just )?(?:one|single)|una sola|un solo|un unico|un['’]unica|una|un)\s+"
+                       r"(?:[^\W\d]+\s+)?(?:runs?|rilevazion[ei])(?!\w)(?!\s+(?:or fewer|or less|o meno)\b)", re.I)
 CAUSED = re.compile(r"\b(grazie a\w*|per effetto|a causa d\w*|in seguito a\w*|thanks to|as a result of|because of|due to|caused by)\b", re.I)
 # The words that give a cause, per language: a finding's explanation says which cited sources entered or left between the
 # two periods, never why an answer changed.
@@ -98,8 +142,8 @@ RANKING = re.compile(r"(?<!\w)(?:weakest|strongest|best|worst|leads?|leading|tra
                      r"|(?:first|last)(?!\s+(?:time|month|week|quarter|year|period|report|run|edition)s?\b)"
                      r"|più (?:debol|fort)[ei]|(?:miglior|peggior)[ei]|in testa|in coda|insegu\w*|primo posto"
                      r"|(?:è|sono|risulta|risultano|arriva|arrivano|il|lo|la|i|gli|le|l')\s*prim[oaie]"
-                     r"(?!\s+(?:volt|mes|settiman|trimestr|ann|period|report|run|edizion)\w*)"
-                     r"|ultim[oaie](?!\s+(?:volt|mes|settiman|trimestr|ann|period|report|run|edizion)\w*))(?!\w)", re.I)
+                     r"(?!\s+(?:volt|mes|settiman|trimestr|ann|period|report|run|rilevazion|edizion)\w*)"
+                     r"|ultim[oaie](?!\s+(?:volt|mes|settiman|trimestr|ann|period|report|run|rilevazion|edizion)\w*))(?!\w)", re.I)
 QUOTES = re.compile(r"«[^»]*»|“[^”]*”|\"[^\"]*\"")
 SWEEPING = re.compile(r"\b(nessun[aoe]?|assent[ei]|tutt[ei]|mai|sempre|absent|none|never|always|no (?:answer|assistant)s?"
                       r"|rest\w+ fuori|fuori dalle risposte|left out|missing from"
@@ -669,7 +713,11 @@ def _comparisons(study, period):
         common, cells = rec["common"], now + then
         shared = {c["model"] for c in now} & {c["model"] for c in then}
         counts = _record_counts(rec, (period.get("asked") or {}).get(proj["key"]) or [])
+        keys = {(c["model"], c["question"], c["criteria"]) for c in common}
         out.append({"key": proj["key"], "name": _short(proj["name"], study["subject"]["label"]),
+                    # The runs of each bucket that answered the cells both hold: those a provisional label counts.
+                    "runs": {side: len({r["run"] for c in rec[side]["cells"] if (c["model"], c["question"], c["criteria"])
+                                        in keys for r in c["runs"]}) for side in ("before", "bucket")},
                     "bucket": {k: v for k, v in rec["bucket"].items() if k != "cells"},
                     "before": {k: v for k, v in rec["before"].items() if k != "cells"},
                     "figures": (rec.get("figures") or {}).get("project") or {},
@@ -1136,14 +1184,20 @@ def _comparison_plan(m, of):
            f"{labels.PROVISIONAL_RUNS} runs or fewer. Fill `changed.<project key>`: `title`; `observed`, what the chart "
            "and the table show; `trend`, the label of the figure `observed` names, as written here (changed, stable, "
            "cannot tell, provisional), or empty; `explanation`, empty or which of the sites listed under the project "
-           "entered or left the sources. A word saying a figure rose, fell, improved or worsened passes only with the "
-           "trend changed. Counts of either bucket may be cited as listed here, an assistant's included (\"Acme Chat: 49 "
-           "of 49, against 17 of 25 in October\"). A block slide fills the same three fields; its trend is a label of the "
-           "topics it draws, under `dimensions`, or empty.", ""]
+           "entered or left the sources. A title that gives figures says what the comparison shows for them, in a word of "
+           "their label: which way a changed figure moved, that a stable one held, that a cannot tell one cannot be told "
+           "from no change, that a provisional one rests on too few runs. A provisional title, or its `observed`, names the "
+           "runs of the bucket that holds too few, as `runs compared` gives them (\"a gap one October run cannot "
+           "confirm\"). A word saying a figure rose, fell, improved or worsened passes only with the trend changed. Counts "
+           "of either bucket may be cited as listed here, an assistant's included (\"Acme Chat: 49 of 49, against 17 of 25 "
+           "in October\"). A block slide fills the same three fields; its trend is a label of the topics it draws, under "
+           "`dimensions`, or empty.", ""]
     for c in m["changed"]:
         then, now = _bucket_words(c["before"], "en"), _bucket_words(c["bucket"], "en")
         out += [f"### {c['key']} ({c['name']}): {now} against {then}", "",
                 f"- shared: {of(*c['models'])} assistants, {of(*c['questions'])} questions"]
+        if not c["none"]:
+            out.append(f"- runs compared: {_runs_compared(c)}")
         if c["none"]:
             out += [f"- nothing is compared: {'the assistants are different models' if c['none'] == 'models' else 'no question was asked and rated the same way'} in both. The deck draws no slide of what changed for it, and the opening says so.", ""]
             continue
@@ -1170,6 +1224,13 @@ def _comparison_plan(m, of):
             out.append(f"- sites that {said}: {', '.join(sites) or 'none'}")
         out.append("")
     return out
+
+
+def _runs_compared(c):
+    """Each bucket's runs on the answers both buckets share, the bucket before first: "October 2026: 1 run; November
+    2026: 3 runs"."""
+    return "; ".join(f"{_bucket_words(c[side], 'en')}: {n} run{'s' * (n != 1)}"
+                     for side, n in (("before", c["runs"]["before"]), ("bucket", c["runs"]["bucket"])))
 
 
 def _label_words(h, t):
@@ -1382,13 +1443,76 @@ def _number(text):
     return text.replace(",", ".").replace(" ", "")
 
 
-def _named_labels(text, c):
-    """The labels of the figures of comparison `c` that `text` gives, found by the values its table shows; the labels of
-    all its figures when the text gives none of them."""
+def _given_labels(text, c):
+    """The labels of the figures of comparison `c` that `text` gives, found by the values its table shows."""
     given = {_number(n) for n in NUMBER.findall(text or "")}
     held = {metric: h for metric, h in (c.get("headlines") or {}).items() if h}
-    named = {_label_of(h) for metric, h in held.items() if {_number(v) for v in _shown_pair(metric, h, "en")[:2]} & given}
-    return named or {_label_of(h) for h in held.values()}
+    return {_label_of(h) for metric, h in held.items() if {_number(v) for v in _shown_pair(metric, h, "en")[:2]} & given}
+
+
+def _named_labels(text, c):
+    """The labels of the figures of comparison `c` that `text` gives; the labels of all its figures when the text gives
+    none of them."""
+    return _given_labels(text, c) or {_label_of(h) for h in (c.get("headlines") or {}).values() if h}
+
+
+def _unsure_cut(text):
+    """`text` without its clauses of cannot tell, whose words of another state say nothing of their own."""
+    return STATE_WORD[labels.CANNOT_TELL].sub(" ", text)
+
+
+def _said_states(text):
+    """[(state, word)] of each word of `STATES` that `text` holds outside a quotation. A clause of cannot tell is read as
+    that alone, and a stable phrase ("has not changed") is read before the words of a change."""
+    text, said = QUOTES.sub(" ", text or ""), []
+    for state in (labels.CANNOT_TELL, labels.STABLE, PROVISIONAL, labels.CHANGED):
+        said += [(state, w.group(1)) for w in STATE_WORD[state].finditer(text)]
+        text = STATE_WORD[state].sub(" ", text)
+    return said
+
+
+def _gives_figures(text):
+    """Whether `text` gives a figure check reads: a percentage, a decimal or a count of x of y."""
+    text = QUOTES.sub(" ", text or "")
+    return bool(PERCENT.search(text) or DECIMAL.search(text) or COUNT.search(text))
+
+
+def _state_problems(doc, m, lang):
+    """The slides of what changed say what each comparison shows. A title that gives figures holds a word of the label of
+    each figure it names (`STATES`), or, when it names none of the table's, of a label of the project's figures; the title
+    and observed hold no word of a state the label of the figures they name is not; a count of runs is one of the two
+    buckets'. A word saying a figure moved is `_finding_problems`'s."""
+    problems, changed, say = [], doc.get("changed") or {}, SAY_STATE.get(lang) or SAY_STATE["en"]
+    for c in drawn_changes(m):
+        texts = changed.get(c["key"])
+        if not isinstance(texts, dict):
+            continue
+        found, where = _finding(texts), f"changed {c['key']}"
+        runs = f"the runs compared are {_runs_compared(c)}" if c.get("runs") else ""
+        fields = (("title", texts.get("title") or ""), ("observed" if found["trend"] is not None else "read", found["observed"]))
+        for field, text in fields:
+            named = sorted(x for x in _named_labels(text, c) if x)
+            fits, shown = {s for x in named for s in FITS[x]}, " or ".join(f'"{x}"' for x in named)
+            for state, word in _said_states(text):
+                if named and state not in fits and not TREND_WORD.fullmatch(word):
+                    problems.append(f"{where} {field} says {word!r}, a word for {state}, and the figures file labels the "
+                                    f"figure it names {shown}: write " + " or ".join(say[x] for x in named))
+            for count in RUN_COUNT.finditer(text):
+                n = int(count.group(1)) if count.group(1).isdigit() else 1
+                if c.get("runs") and n not in c["runs"].values():
+                    problems.append(f"{where} {field} gives {n} run{'s' * (n != 1)}, and {runs}: give one of those")
+        title = texts.get("title") or ""
+        if not _gives_figures(title):
+            continue
+        said = {state for state, _ in _said_states(title)}
+        given = sorted(x for x in _given_labels(title, c) if x)
+        every = sorted(x for x in _named_labels(title, c) if x)
+        missing = ([x for x in given if not FITS[x] & said] if given
+                   else every if every and not any(FITS[x] & said for x in every) else [])
+        problems += [f"{where} title gives figures and does not say what the comparison shows: the figures file labels "
+                     f"{'them' if given else 'its figures'} \"{x}\", so write {say[x]}" + (f"; {runs}" if x == PROVISIONAL and runs else "")
+                     for x in missing]
+    return problems
 
 
 def _findings_of(doc, m):
@@ -1438,7 +1562,7 @@ def _finding_problems(doc, m):
             for field, text in (("title", texts.get("title") or ""), (part, found["observed"]),
                                 ("explanation", found["explanation"])):
                 problems += [f"{where} {field} says a figure moved ({w.group(0)}) and its trend is not changed: give both "
-                             "figures with no direction" for w in TREND_WORD.finditer(text)]
+                             "figures with no direction" for w in TREND_WORD.finditer(_unsure_cut(text))]
         explanation = found["explanation"].strip()
         if not explanation:
             continue
@@ -2607,7 +2731,7 @@ def problems_of(folder, study, period, doc, layout=True):
     m = build_model(folder, study, period, doc)
     allowed = _allowed_figures(m, period)
     structure = _structure(doc, m)
-    problems = structure + _comparison(doc, m) + _finding_problems(doc, m) + _ranked(doc, m)
+    problems = structure + _comparison(doc, m) + _finding_problems(doc, m) + _state_problems(doc, m, lang) + _ranked(doc, m)
     problems += _competitor_sites(doc, study) + _undrawn(doc, m) + _compared(doc, m) + _listed_already(doc, m)
     problems += _why_drawn(doc, m) + _named_sites(doc, study, folder, period) + _voices(doc, m) + _too_few(doc, m)
     problems += _read_on_its_slide(doc, study, folder, period, m) + _own_action(doc, study, folder, period) + _same_rows(doc, m)

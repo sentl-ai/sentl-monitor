@@ -3,8 +3,19 @@
 Each release of sentl-monitor, newest first. The version is `metadata.version` in
 `skills/sentl-monitor/SKILL.md`.
 
-## Unreleased
+## 0.16.1 (2026-12-15)
 
+- The title of a slide of what changed that gives figures says what the comparison shows for them, in a word of their
+  label: which way a changed figure moved, that a stable one held, that a cannot tell one cannot be told, that a
+  provisional one rests on too few runs. `check` refuses such a title with none of those words, and a word of a state the
+  label is not, such as "stable" or "stabile" on a provisional figure, and says what to write. A word of cannot tell fits a
+  provisional figure, and a word inside its clause ("cannot tell whether it rose") is not read as a trend.
+- The figures file gives, under each project compared, each bucket's runs on the answers both share: `runs compared:
+  October 2026: 1 run; November 2026: 3 runs`. `check` accepts those counts in the text of the slide of what changed
+  ("one October run", "una sola rilevazione") and refuses a count no bucket holds. "La prima rilevazione" and "l'ultima
+  rilevazione" no longer read as a ranking on a provisional bucket.
+- DECK.md: a provisional or cannot tell title, or its `observed`, gives the reason the reader needs, and an explanation
+  names a site only when the reader can tell from its name what it publishes.
 - `check` accepts on the facts slide the totals over its rows: answers stating today's figure beside an old one, answers with only an old figure, and silent answers.
 - When no fact of a period holds an outdated term, the facts slide draws no column of answers with only an old figure, and its head, legend, summary caption and excerpt captions say "the figure" instead of "today's figure".
 - A topic with no monitored competitor named prints "no competitor named", and a block citing no other site "no other site cited", instead of "0".

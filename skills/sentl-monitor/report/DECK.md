@@ -202,8 +202,10 @@ maker in Borgoverde"), never as a flaw of the measure.
 `observed` names (changed, stable, cannot tell, provisional; for an evidence slide, a topic it draws), or empty, which the
 slide does not print; and `explanation`, empty or which of the sites listed under the project entered or left the
 sources. A word saying a figure rose, fell, improved or worsened needs the trend changed: give a stable figure as held,
-and any other with both figures and no direction. A site cited more causes nothing the reader can check: name it and say
-no more. A `deck.json` written before these fields holds `read`, which renders as it stands and `deck` moves into
+and any other with both figures, no direction and the words of its label (**The second edition**, below). A site cited
+more causes nothing the reader can check: name it and say no more. Name a site only when the reader can tell from its
+name what it publishes, such as a newspaper, a review site or a competitor's shop; a subdomain or an address the reader
+does not know tells them nothing, and the explanation stays empty. A `deck.json` written before these fields holds `read`, which renders as it stands and `deck` moves into
 `observed`.
 
 **Voice.** The deck is written about the subject by whoever prepared it. Name the subject: never "we", "us" or "our" for
@@ -258,14 +260,23 @@ three and name the third. Count the answers of a question before saying what the
 "some answers" for fewer. What the answers say about the subject stays theirs unless `study.json` records it: "some
 answers say the price list is not published". Call a fact wrong only against `study.json`; otherwise say the answers
 diverge. A competitor being preferred is a result, not an error. Never mention the model that rates the answers, ids,
-credits, readings or how the deck was built. Write in the study's `report_language`. An answer whose rating and fact
+credits, readings or how the deck was built, apart from the runs a slide of what changed names. Write in the study's `report_language`. An answer whose rating and fact
 disagree counts by its fact, and goes in the notes to the operator.
 
 ### The second edition
 
 For each project whose bucket before shares answers with this one, `deck` adds `changed.<project key>` to fill, and the
-figures file gives each figure with its label, each assistant's counts in both buckets and the sites that entered or left
-the sources. Fill `title`, what the table shows, and the finding (**Findings**, above). Never say why a figure moved.
+figures file gives each figure with its label, each bucket's runs (`runs compared`), each assistant's counts in both
+buckets and the sites that entered or left the sources. Fill `title`, what the table shows, and the finding
+(**Findings**, above).
+
+The title names a figure and says in words what the comparison shows for it, by that figure's label: changed, with its
+direction ("rose", "fell"); stable ("held"); cannot tell; provisional. Two figures alone leave the reader unable to tell
+whether anything happened, and `check` refuses them. For provisional and cannot tell, the title or `observed` gives the
+reason the reader needs: the runs of the bucket that holds too few ("Avenello: 51% favourable in October, 49% in
+November, a gap one October run cannot confirm"; "Avenello: favorevoli 51% a ottobre e 49% a novembre, con una sola
+rilevazione a ottobre non si può dire"), or a gap too small for how much the runs differ from each other. Never say why a
+figure moved: the deck does not know what the client or a site did.
 
 When a deck that passed `check` comes before this one, `deck` adds `earlier`: `actions_title`, what the figures of the
 earlier actions show, as a sentence; and `now`, one text per earlier action, in their order, of at most 70 characters:
