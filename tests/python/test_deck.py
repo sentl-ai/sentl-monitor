@@ -1648,6 +1648,30 @@ class ThirdPageTest(DeckCase, unittest.TestCase):
         doc = self.doc([{"url": "prezzi.example/avena", "shows": []}], what="Controllare il prezzo su prezzi.example", kind="wrong_fact")
         self.assertIn("no page was read to show", self.problems(doc))
 
+    def test_shows_given_as_a_sentence_is_refused(self):
+        doc = self.doc([{"url": "prezzi.example/avena", "shows": "Avoria e Oatwell"}])
+        found = self.problems(doc)
+        self.assertIn("action 2: the page prezzi.example/avena gives `shows` as \"Avoria e Oatwell\"", found)
+        self.assertIn('"shows": ["Oatfield", "Campo Avena"]', found)
+
+    def test_shows_holding_an_empty_or_non_string_item_is_refused(self):
+        for shows in (["Avoria", ""], ["Avoria", "  "], ["Avoria", 3], ["Avoria", None], {"Avoria": 1}, 7):
+            with self.subTest(shows=shows):
+                doc = self.doc([{"url": "prezzi.example/avena", "shows": shows}])
+                self.assertIn("action 2: the page prezzi.example/avena gives `shows` as", self.problems(doc))
+
+    def test_shows_absent_or_empty_stays_accepted(self):
+        for page in ({"url": "prezzi.example/avena"}, {"url": "prezzi.example/avena", "shows": []}):
+            doc = self.doc([page], what="Controllare su prezzi.example se Avenello compare")
+            self.assertNotIn("gives `shows`", self.problems(doc))
+
+    def test_the_action_slide_prints_the_names_not_letters(self):
+        doc = self.doc([{"url": "prezzi.example/avena", "shows": ["Oatfield", "Campo Avena"]}])
+        self.save_doc(doc)
+        page = deck.page_of(self.study, DATE)[0]
+        self.assertIn("prezzi.example/avena elenca Oatfield, Campo Avena, non Avenello", page)
+        self.assertNotIn("O, a, t", page)
+
     def test_the_slide_shows_what_the_page_lists(self):
         doc = self.doc([{"url": "prezzi.example/avena", "shows": ["Avoria", "Oatwell"]}])
         self.save_doc(doc)

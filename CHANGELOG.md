@@ -3,6 +3,15 @@
 Each release of sentl-monitor, newest first. The version is `metadata.version` in
 `skills/sentl-monitor/SKILL.md`.
 
+## 0.16.2 (2026-12-15)
+
+- `check` refuses an action page whose `shows` is not a list of non-empty strings. A sentence there printed on the action's
+  slide as single letters. The message names the action and the page address and gives the list form. A page with no
+  `shows`, or an empty list, is accepted as before.
+- "Cannot (yet) be compared", "can't / can not (yet) be compared", "non si può (ancora) confrontare" and "non si possono
+  (ancora) confrontare" are words of cannot tell: they fit a provisional figure, start a clause of cannot tell, and are
+  refused on a changed or a stable one.
+
 ## 0.16.1 (2026-12-15)
 
 - The title of a slide of what changed that gives figures says what the comparison shows for them, in a word of their

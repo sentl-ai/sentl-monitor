@@ -122,8 +122,8 @@ site invites its publisher to claim is the reader's to claim and correct: say th
 "pages": [{"url": "guide.example/best-oat-drinks", "shows": ["Avoria", "Oatfield", "Campo Avena"]}]
 ```
 
-`shows` holds what you read there, never what the answers say: the providers the page lists, or, on a `wrong_fact`, the
-wrong figure as the page writes it. The slide prints it beside the action. A seller's own catalogue lists nobody else:
+`shows` is a list of names, one string each, never a sentence: `check` refuses a string. It holds what you read there,
+never what the answers say: the providers the page lists, or, on a `wrong_fact`, the wrong figure as the page writes it. The slide prints it beside the action. A seller's own catalogue lists nobody else:
 asking it earns a laugh. A page that will not open has `"shows": []`, and its action starts with what the reader checks.
 A `wrong_fact` action holds at least one page showing the wrong figure, since an answer citing a page does not mean the page
 holds it: open the pages the answers with the old figure cite until one shows it, and when none does, leave the action out
@@ -275,7 +275,8 @@ direction ("rose", "fell"); stable ("held"); cannot tell; provisional. Two figur
 whether anything happened, and `check` refuses them. For provisional and cannot tell, the title or `observed` gives the
 reason the reader needs: the runs of the bucket that holds too few ("Avenello: 51% favourable in October, 49% in
 November, a gap one October run cannot confirm"; "Avenello: favorevoli 51% a ottobre e 49% a novembre, con una sola
-rilevazione a ottobre non si può dire"), or a gap too small for how much the runs differ from each other. Never say why a
+rilevazione a ottobre non si può dire"; "the two months cannot be compared yet"; "i due mesi non si possono ancora
+confrontare"), or a gap too small for how much the runs differ from each other. Never say why a
 figure moved: the deck does not know what the client or a site did.
 
 When a deck that passed `check` comes before this one, `deck` adds `earlier`: `actions_title`, what the figures of the

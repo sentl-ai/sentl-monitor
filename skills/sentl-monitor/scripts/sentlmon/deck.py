@@ -98,8 +98,9 @@ STATES = {
                            r"|lo stesso|la stessa|gli stessi|le stesse|ferm[oaie])",
                            r"non (?:è|e'|sono) cambiat[oaie]", r"nessun cambiamento")},
     labels.CANNOT_TELL: {"en": (r"(?:cannot|can't|can not) (?:yet )?(?:tell|say|confirm|show)",
-                                r"too (?:early|close|small) to (?:tell|say|call)", r"(?:within|inside) the margin of error"),
-                         "it": (r"non si (?:può|possono) (?:ancora )?(?:dire|sapere|stabilire|confermare)",
+                                r"(?:cannot|can't|can not) (?:yet )?be compared", r"too (?:early|close|small) to (?:tell|say|call)",
+                                r"(?:within|inside) the margin of error"),
+                         "it": (r"non si (?:può|possono) (?:ancora )?(?:dire|sapere|stabilire|confermare|confrontare)",
                                 r"non (?:è|e') (?:ancora )?possibile (?:dire|sapere|stabilire|confermare)",
                                 r"non bast(?:a|ano) (?:a|per) (?:dir|confermar|stabilir)\w*", r"(?:è )?troppo presto per dir\w*",
                                 r"entro il margine (?:d'|di )errore")},
@@ -1937,6 +1938,11 @@ def _names_subject(text, m):
     return first_mention(fold(text), [m["subject"], *m.get("aliases", [])]) is not None
 
 
+def _names_list(shows):
+    """Whether `shows` is a list of non-empty strings; an empty list is a page that would not open."""
+    return isinstance(shows, list) and all(isinstance(x, str) and x.strip() for x in shows)
+
+
 def _third_pages(doc, study, folder, period, m):
     """A writer reading only the answers asks a shop to list a rival, or to correct a figure its page does not hold: a site an
     action asks has been opened, and so has any page it corrects, and what the page shows is on the record for the reader."""
@@ -1949,6 +1955,12 @@ def _third_pages(doc, study, folder, period, m):
         if corrects and sites and not any(p.get("shows") for p in action.get("pages") or []):
             problems.append(f"action {n} corrects a figure no page was read to show: open the pages the answers with the old "
                             "figure cite, and rest it on one that shows it, or leave the action out")
+        bad = [p for p in action.get("pages") or [] if p.get("shows") is not None and not _names_list(p["shows"])]
+        problems += [f"action {n}: the page {p.get('url')} gives `shows` as {json.dumps(p['shows'], ensure_ascii=False)[:60]}, "
+                     'and it must be a list of the names the page lists, such as "shows": ["Oatfield", "Campo Avena"]'
+                     for p in bad]
+        if bad:
+            continue
         for site in sites:
             if reader.author(site) == "owned" and not corrects:
                 continue
@@ -3424,7 +3436,7 @@ def _why_site(action, n, doc, m, t, slide=None, page=False, counts=True):
     """Why that site: with `counts`, how many answers on the action's slide cite it, unless the action's reason says so;
     with `page`, what its page shows or, for a page the reader checks, the page they cite most."""
     where = t["action_there"].format(slide=slide) if slide else t["action_here"]
-    seen = [p for p in action.get("pages") or [] if p.get("shows")]
+    seen = [p for p in action.get("pages") or [] if p.get("shows") and _names_list(p["shows"])]
     lines = []
     for site, citing, total, top, label in _site_counts(action, n, doc, m):
         why = action.get("why") or ""

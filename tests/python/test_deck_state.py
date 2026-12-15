@@ -137,6 +137,43 @@ class ContradictionTest(unittest.TestCase):
                                         provisional=True), "")
 
 
+class CannotBeComparedTest(unittest.TestCase):
+    """"Cannot (yet) be compared" and "non si può (ancora) confrontare" are words of cannot tell, as "cannot tell" is."""
+
+    EN = "Avenello: 51% favourable in October, 49% in November; the two months cannot be compared yet"
+    IT = "Avenello: favorevoli 51% a ottobre e 49% a novembre; i due mesi non si possono ancora confrontare"
+
+    def test_the_titles_pass_on_a_provisional_and_a_cannot_tell_figure(self):
+        for title, lang in ((self.EN, "en"), (self.IT, "it")):
+            for label, provisional in (("cannot tell", True), ("cannot tell", False)):
+                with self.subTest(title=title, provisional=provisional):
+                    found = state_problems(title, label=label, provisional=provisional, lang=lang)
+                    self.assertNotIn("does not say what the comparison shows", found)
+                    self.assertNotIn("a word for", found)
+                    self.assertNotIn("says '", found)
+
+    def test_each_form_is_a_word_of_cannot_tell(self):
+        for text in ("The figures cannot be compared", "The figures cannot yet be compared", "The figures can't be compared",
+                     "The figures can't yet be compared", "The figures can not be compared yet",
+                     "Le cifre non si può confrontare", "Le cifre non si può ancora confrontare",
+                     "Le cifre non si possono confrontare", "Le cifre non si possono ancora confrontare"):
+            with self.subTest(text):
+                self.assertTrue(deck.STATE_WORD[deck.labels.CANNOT_TELL].search(text))
+
+    def test_the_titles_are_refused_on_a_changed_or_a_stable_figure(self):
+        for label in ("changed", "stable"):
+            for title, lang, word in ((self.EN, "en", "cannot be compared"),
+                                      (self.IT, "it", "non si possono ancora confrontare")):
+                with self.subTest(label=label, title=title):
+                    found = state_problems(title, label=label, lang=lang)
+                    self.assertIn(f"says {word!r}", found)
+                    self.assertIn(f'labels the figure it names "{label}"', found)
+
+    def test_a_direction_inside_the_clause_passes(self):
+        self.assertEqual(state_problems("Mean rating 3.1 in September, 3.6 in October: the two months cannot be "
+                                        "compared yet whether it rose", provisional=True, lang="en"), "")
+
+
 class RunCountTest(unittest.TestCase):
     """A count of runs in the text of a slide of what changed is one of the two buckets' counts."""
 

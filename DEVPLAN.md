@@ -6,7 +6,7 @@ Revised 2026-10-24 against Sentl's MCP as its tool descriptions read that day, o
 instruction: M9 (the statuses, ids, filters and error codes Sentl documents today), M10 (a live
 snapshot, promoted), R6 (release 0.2.0), R3e re-ordered with claude.ai first, M11 (`compare`, moved
 out of M8). Order: M9, M13 (added 2026-10-29), M10, R6, R3e, M11 when a second snapshot of one subject exists. M15 and R6 done 2026-10-29 (v0.2.0 released).
-Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data. M47 done 2026-12-11. M48 done 2026-12-11, released as 0.15.0. M49 done 2026-12-11. M50 done 2026-12-11. M51 done 2026-12-11. M52 done 2026-12-11; M49–M52 released as 0.16.0. M53 added and done 2026-12-12 on the operator's go, after a reader test of a snapshot deck. M54 added and done 2026-12-15 on the operator's go, after a client reader of a monthly deck could not tell from the titles of what changed whether anything had; M53–M54 are version 0.16.1.
+Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data. M47 done 2026-12-11. M48 done 2026-12-11, released as 0.15.0. M49 done 2026-12-11. M50 done 2026-12-11. M51 done 2026-12-11. M52 done 2026-12-11; M49–M52 released as 0.16.0. M53 added and done 2026-12-12 on the operator's go, after a reader test of a snapshot deck. M54 added and done 2026-12-15 on the operator's go, after a client reader of a monthly deck could not tell from the titles of what changed whether anything had; M53–M54 are version 0.16.1. M55 added 2026-12-15 after a monthly deck went out with an action's pages printed as single letters; M55 done 2026-12-15; version 0.16.2.
 Rescoped 2026-12-11: aggregation at any granularity, comparisons against any range, change markers, round reliability and an aggregate read tool were asked of Sentl the same day. The skill keeps what one report needs: M47 loses `--against` and partial buckets, and its record carries no label until M49.
 
 **Decisions of 2026-10-16:** MIT licence, public repository at
@@ -2008,3 +2008,20 @@ The judge's reasons (`judge_report`, M45) are stored and unread.
 - The bound of the provisional label ("3 runs or fewer", "3 run o meno") is not read as a count of runs, so a writer who copies the label is not refused.
 - The second edition's test fixture said the data "stayed the same" on a provisional comparison; it now says the comparison is provisional.
 - The tag `v0.16.1` is left to the release.
+
+## M55: A page an action cites lists names, and "cannot be compared yet" says cannot tell ✅
+
+**Why:**
+- An action's `pages[].shows` written as one sentence rendered on the slide as single letters ("avenello.example/results lists R, e, s, u, not Avenello"). `check` passed it, so a deck reached its reader with those letters.
+- "Le cifre di ottobre e novembre non si possono ancora confrontare" says what a provisional comparison shows, and 0.16.1 refuses it as a title with no word of its label. The writer has to switch to "non si può dire se è cambiato".
+
+**Approach:**
+- `check` refuses a page whose `shows` is not a list of non-empty strings. The message names the action and the address and gives the list form.
+- The words of cannot tell gain "cannot (yet) be compared" and "non si può / non si possono (ancora) confrontare". As with the other words of cannot tell, they fit a provisional figure too.
+
+**Tasks:**
+- [x] Test: unit — `check` refuses `shows` given as a string, or as a list holding an empty or non-string item, and accepts a list of names; the action slide prints the names.
+- [x] Test: unit — "the figures cannot be compared yet" and "non si possono ancora confrontare" pass on a provisional and on a cannot tell figure, and are refused on a changed or a stable one.
+- [x] Implement; DECK.md (actions, The second edition), CHANGELOG; version 0.16.2; full suite green.
+
+**Done when:** a deck whose action page gives `shows` as a sentence fails `check` with the list form in the message, and a provisional comparison titled "Avenello: 51% favourable in October, 49% in November; the two months cannot be compared yet" passes.
