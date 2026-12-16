@@ -955,10 +955,13 @@ The earlier version ran on Sentl end to end on 2026-11-07 with skill 0.6.0 (M10)
    and shown in Sentl credits. Stops for the go.
 8. **Run.** On the go, `trigger-run-tool` once for that snapshot. The snapshots run one after the
    other, each once the previous run is final and after its own estimate and go. The operator may
-   run a snapshot again by hand; every completed run is read.
+   run a snapshot again by hand; a run ended `completed_with_warnings` with a researcher's answers
+   missing is run again only on the operator's go after its estimate.
 9. **Period and deck.** Each completed run saved from `get-run-results-tool` and ingested under its
-   snapshot's key; `period` pools every run of every snapshot, with no window, no floor and no
-   comparison, and needs no `report_every`; a snapshot of `study.json` never created or never run
+   snapshot's key; `period` pools the runs of every snapshot, with no window and no comparison, and
+   needs no `report_every`; a run under the 90% judged floor is left out, and named with its judged
+   share, when another run of the same snapshot meets the floor, and every run of a snapshot is
+   pooled when none does; a snapshot of `study.json` never created or never run
    is left out of the period and the deck, and `period` names it; then the deck of that period (`report/DECK.md` or
    `report/QUICK.md`). The deck's `check` records the period in `history/reports.json` as final.
 10. **End.** For each snapshot the operator keeps it, deletes it, or follows the subject. Deleting
@@ -975,9 +978,10 @@ or `done`, naming the snapshot and the runs: no `study.json` → design; a snaps
 bound with no question → project; a run open in any snapshot → follow it and start nothing; the
 first snapshot whose runs ended with no results → run, told to the operator; the first snapshot with
 no run → cost and go; a completed run not in `history/runs/`, no deck that passed `check`, or a run
-ingested that the latest deck to pass did not read (a snapshot run again by hand after the deck) →
-deck; a snapshot not closed → end; every snapshot closed before a run of it was ingested → done,
-saying that no deck is written. The listing of a closed snapshot is not read. A listing of a project
+ingested that the latest deck to pass did not read (a snapshot run again by hand after the deck; a
+run that deck's period left out under the judged floor counts as read) → deck; a snapshot not
+closed → end; every snapshot closed before a run of it was ingested → done, saying that no deck is
+written. The listing of a closed snapshot is not read. A listing of a project
 no snapshot of the folder is bound to is refused, and so is a missing listing.
 
 **Following the subject.** `monitor.py promote --answers <json> --models <list-ai-models>` on a
@@ -1407,8 +1411,9 @@ so one bucket has one presence. `period` lists each mixed answer for the operato
 ### Coverage
 
 A run with fewer than 90% of its expected answers judged is left out of the period and
-listed to the operator. A response with no answer is not judged and counts against it. A
-dimension whose judged answers in the period are under 80% of the expected ones shows its
+listed to the operator. In a snapshot it is left out only when another run of the same snapshot
+meets the floor; when none does, every run of the snapshot is pooled. A response with no answer
+is not judged and counts against it. A dimension whose judged answers in the period are under 80% of the expected ones shows its
 answers without a figure, with one line saying how many were judged. A missing figure is
 never a zero.
 
@@ -1464,7 +1469,7 @@ worst question shown (`_worst_shown`) does not apply, and `check` (`_ranked`, `r
 (weakest, strongest, best, worst, first, last, leads, trails, and the Italian ones) outside a quotation in the summary,
 the slides of what changed and the evidence slides of that project. The quick deck does the same on its rows and
 summary.
-A snapshot's deck has no second edition: its period pools every run of the snapshot, those an earlier deck read
+A snapshot's deck has no second edition: its period pools the runs of the snapshot, those an earlier deck read
 included, so a deck built again after more runs replaces the earlier one.
 
 **Who writes what.** `deck.py` draws everything that is a figure: cards, charts, tables, sources, the method table,

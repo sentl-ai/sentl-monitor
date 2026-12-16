@@ -3,6 +3,16 @@
 Each release of sentl-monitor, newest first. The version is `metadata.version` in
 `skills/sentl-monitor/SKILL.md`.
 
+## 0.16.4 (2026-12-17)
+
+- A snapshot run with under 90% of its expected answers judged, such as a run that ended `completed_with_warnings` with
+  a researcher's answers missing, is left out of the period once another run of the same snapshot meets that floor.
+  `period` names it with its judged share ("run 7001, 47% of expected answers judged (38 of 81), under the 90% floor").
+  When no run of a snapshot meets the floor, every run of it is pooled, as before. `resume` and `promote` count a run
+  the deck's period left out as read by that deck.
+- SNAPSHOT.md step 8 runs a snapshot again after a run with a researcher's answers missing only on the operator's go
+  after its estimate; step 9 says the partial run is left out once a complete one exists.
+
 ## 0.16.3 (2026-12-16)
 
 - A name inside a longer name of the study counts for the longer one. With the subject "Valle Avena Superiore" and the

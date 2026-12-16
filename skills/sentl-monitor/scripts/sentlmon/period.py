@@ -1112,7 +1112,10 @@ def build(root, date, models_file=None):
             if out_of(k, day):
                 out[k] = ([], [], {})
                 continue
-            chosen, excluded = select_runs(runs[k], floor=0.0 if snapshot else RUN_FLOOR, **window(k))
+            chosen, excluded = select_runs(runs[k], **window(k))
+            if snapshot and not chosen:
+                # A snapshot is read from its runs that meet the judged floor, and from all of them when none does.
+                chosen, excluded = select_runs(runs[k], floor=0.0, **window(k))
             kept, dropped = latest_criteria(chosen, versions[k])
             out[k] = (kept, excluded, dropped)
         return out
@@ -1121,12 +1124,12 @@ def build(root, date, models_file=None):
         return (stop - dt.timedelta(days=1)).date().isoformat()
 
     if snapshot:
-        # Every run of every snapshot in the folder is pooled: a snapshot run again by hand adds answers as rounds do.
+        # The runs of every snapshot in the folder are pooled: a snapshot run again by hand adds answers as rounds do.
         windows = {k: {} for k in keys}
         chosen = pick(windows.get)
         held = {k: len(chosen[k][0]) for k in keys if chosen[k][0]}
         if sum(held.values()) == 1 and len(keys) == 1:
-            lines = ["Snapshot: the period is the project's one run, compared with nothing."]
+            lines = ["Snapshot: the period is one run of the project, compared with nothing."]
         else:
             lines = [f"Snapshot: the period pools {sum(held.values())} runs "
                      f"({', '.join(f'{k} {n}' for k, n in held.items())}), compared with nothing."]

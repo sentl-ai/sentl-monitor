@@ -6,7 +6,7 @@ import re
 import unittest
 
 from design_study import READER, as_snapshot, clean_snapshot_study, clean_study, mutated, one_snapshot, run_of
-from fixtures import StudyCase, listing, models
+from fixtures import GEM, GPT, NEW, StudyCase, listing, models
 
 from sentlmon import check, deck, snapcompare
 from sentlmon.common import Refused, Study
@@ -500,6 +500,80 @@ class PooledPeriodTest(SeveralSnapshotsCase):
         out = self.period().stdout
         self.assertIn("Snapshot category is left out of the period and the deck: no run of it is ingested", out)
         self.assertNotIn("Snapshot brand", out)
+
+
+def three_assistants():
+    """The brand snapshot at 3 rounds, asked of 3 assistants, cut to 9 questions: 81 answers expected per run."""
+    snap = one_snapshot(rounds=3)
+    project = snap["projects"][0]
+    project["models"] = [GPT, GEM, NEW]
+    project["dimensions"][-1]["questions"] = project["dimensions"][-1]["questions"][:1]
+    return snap
+
+
+def silent(run, kept):
+    """The run as Sentl returns it when researchers fall silent: only the first `kept[model]` answers of each model,
+    and the run completed with warnings."""
+    seen = {}
+    responses = []
+    for r in run["run"]["responses"]:
+        seen[r["model_id"]] = seen.get(r["model_id"], 0) + 1
+        if seen[r["model_id"]] <= kept.get(r["model_id"], 0):
+            responses.append(r)
+    return {"run": {**run["run"], "status": "completed_with_warnings", "responses": responses}}
+
+
+class PartialRunTest(SeveralSnapshotsCase):
+    """A snapshot run whose researchers mostly fell silent, then run again."""
+
+    # 38 of the 81 answers: every answer of one assistant, 11 of another, none of the third.
+    PARTIAL = {GPT: 27, GEM: 11}
+
+    def setUp(self):
+        super().setUp()
+        self.put(three_assistants())
+        self.create("brand")
+
+    def ingest_partial(self, run_id, started, kept=PARTIAL):
+        run = silent(run_of(self.design, "brand", run_id, IDS["brand"], started), kept)
+        self.cli("ingest", "--study", self.study, "--project", "brand", "--results",
+                 self.save(f"run-{run_id}.json", run), check=0)
+
+    def period(self):
+        return self.cli("period", "--study", self.study, "--date", DATE, "--models", self.models, check=0).stdout
+
+    def test_a_complete_run_leaves_out_the_partial_run_of_the_same_snapshot_and_names_it(self):
+        self.ingest_partial(7001, "2026-11-16T09:00:00Z")
+        self.ingest("brand", 7002, "2026-11-16T11:00:00Z")
+        self.assertEqual((self.read_run("brand", 7001)["judged"], self.read_run("brand", 7001)["expected"]), (38, 81))
+        self.assertEqual((self.read_run("brand", 7002)["judged"], self.read_run("brand", 7002)["expected"]), (81, 81))
+        out = self.period()
+        self.assertIn("Left out of brand: run 7001, 47% of expected answers judged (38 of 81), under the 90% floor",
+                      out)
+        period = self.read(f"history/periods/{DATE}.json")
+        self.assertEqual(period["runs"], {"brand": [7002]})
+        self.assertEqual([e["run_id"] for e in period["excluded"]["brand"]], [7001])
+        self.assertEqual({d: e["total"]["figure"] for d, e in period["projects"]["brand"]["dimensions"].items()},
+                         {d["key"]: True for d in self.design["projects"][0]["dimensions"]})
+        self.assertNotIn("under 80%", out)
+
+    def test_a_snapshot_whose_runs_are_all_under_the_floor_pools_them_all(self):
+        self.ingest_partial(7001, "2026-11-16T09:00:00Z")
+        self.ingest_partial(7002, "2026-11-16T11:00:00Z", kept={GPT: 27, GEM: 27, NEW: 10})
+        out = self.period()
+        self.assertIn("pools 2 runs", out)
+        self.assertNotIn("Left out of brand", out)
+        period = self.read(f"history/periods/{DATE}.json")
+        self.assertEqual(period["runs"], {"brand": [7001, 7002]})
+        self.assertEqual(period["excluded"], {})
+
+    def test_the_partial_run_left_out_counts_as_read_by_the_deck(self):
+        self.ingest_partial(7001, "2026-11-16T09:00:00Z")
+        self.ingest("brand", 7002, "2026-11-16T11:00:00Z")
+        self.publish(DATE)
+        listing_ = self.runs("brand", (7002, "completed", "2026-11-16T11:00:00Z"),
+                             (7001, "completed_with_warnings", "2026-11-16T09:00:00Z"))
+        self.assertEqual(self.step(listing_), "end")
 
 
 LATER = "2026-11-17"

@@ -178,8 +178,10 @@ nothing, and tell the operator. Otherwise, only on the operator's explicit go af
 call `trigger-run-tool` once, with the snapshot's project id.
 Every start of a snapshot run sends `confirm: true`, which Sentl requires on a snapshot, and only
 after the operator's yes on that run's estimate. This holds for a run started again after a stall
-or by hand. Once its run is final, `resume` moves to the next snapshot's step 7. The operator may run a snapshot again by hand:
-every completed run of every snapshot goes in the period.
+or by hand. Once its run is final, `resume` moves to the next snapshot's step 7. The operator may run a snapshot again by hand;
+step 9 says which of its runs go in the period. A run that ends `completed_with_warnings` with a researcher's answers
+missing (`ingest` prints fewer answers judged than expected) is run again only on the operator's go, after
+`estimate-run-tool` for that snapshot (step 7).
 
 If it is refused, tell the operator the code and message as Sentl gave them, and activate
 nothing: a snapshot is not activated. A run that ends `stalled` (the queue did not pick it up) was
@@ -203,8 +205,10 @@ python3 <skill>/scripts/monitor.py period --study "$S" --date D --models "$S/inb
 ```
 
 If Sentl returns an error for a run twice, tell the operator and stop: the deck waits for it, and
-the folder resumes here. `period` pools every ingested run of every snapshot into one period, with
-no comparison and no floor on the judged share, and one deck is drawn from it. A dimension with under 80% of its answers judged is shown
+the folder resumes here. `period` pools the ingested runs of every snapshot into one period, with
+no comparison, and one deck is drawn from it. A run with under 90% of its expected answers judged is left out once
+another run of the same snapshot meets that floor, and `period` names it with its judged share; tell the operator. When
+no run of a snapshot meets the floor, every run of it is pooled. A dimension with under 80% of its answers judged is shown
 without a figure; tell the operator. A snapshot of `study.json` never created or never run is left out
 of the period and the deck, and `period` names it; tell the operator. A run ingested after the deck passed, such as a snapshot run again by
 hand, brings `resume` back to this step: build the period again with today's `D` and write its deck,

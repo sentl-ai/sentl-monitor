@@ -664,7 +664,7 @@ def _full_deck(entry):
 
 def _earlier(folder, date):
     """(date, text) of the latest full deck before `date` that passed check and still has its period. A snapshot's deck
-    has none: its period pools every run, those an earlier deck of the snapshot read included, so the new deck replaces
+    has none: its period pools the snapshot's runs, those an earlier deck read included, so the new deck replaces
     that one instead of comparing with it."""
     if folder.study.get("kind") == "snapshot":
         return None

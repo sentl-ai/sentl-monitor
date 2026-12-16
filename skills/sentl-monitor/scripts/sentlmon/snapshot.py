@@ -231,12 +231,16 @@ def _latest_deck(folder):
     return max(passed, key=lambda e: e["date"]) if passed else None
 
 
-def _unread(entry, ingested):
-    """[(key, run id)] of the runs ingested that the deck of `entry` did not read. An entry with no `runs` names none."""
+def _unread(folder, entry, ingested):
+    """[(key, run id)] of the runs ingested that the deck of `entry` did not read: neither pooled in its period nor left
+    out of it under the judged floor. An entry with no `runs` names none."""
     if "runs" not in entry:
         return []
-    read = entry["runs"] or {}
-    return [(k, i) for k, ids in ingested.items() for i in sorted(ids) if i not in read.get(k, [])]
+    read = {k: set(ids) for k, ids in (entry["runs"] or {}).items()}
+    path = folder.path("history", "periods", f"{entry['date']}.json")
+    for k, left in ((load_json(path).get("excluded") or {}) if path.is_file() else {}).items():
+        read.setdefault(k, set()).update(e["run_id"] for e in left)
+    return [(k, i) for k, ids in ingested.items() for i in sorted(ids) if i not in read.get(k, ())]
 
 
 def resume(root, runs_files=None):
@@ -284,7 +288,7 @@ def resume(root, runs_files=None):
     if pending:
         shown = ", ".join(f"run {r['id']} of {k}" for k, r in pending)
         return _step("deck", f"A completed run is not in history/runs: {shown}. Fetch its results, ingest them, "
-                             "build the period, which pools every run of every snapshot, and write the deck (step 9).")
+                             "build the period, which pools the runs of every snapshot, and write the deck (step 9).")
     if not any(ingested.values()):
         # Every snapshot is closed, since one that is not has a run or stopped at its cost or run step above.
         return _step("done", "Every snapshot was closed before a run of it was ingested: there is no run to pool, so no "
@@ -293,11 +297,11 @@ def resume(root, runs_files=None):
     if latest is None:
         return _step("deck", "Every run is ingested and no deck has passed check: build the period and write the deck "
                              "(step 9).")
-    later = _unread(latest, ingested)
+    later = _unread(folder, latest, ingested)
     if later:
         shown = ", ".join(f"run {i} of {k}" for k, i in later)
         return _step("deck", f"Ingested after the deck of {latest['date']} passed: {shown}. Build the period again, which "
-                             "pools every run of every snapshot, and write its deck (step 9); the new deck replaces the "
+                             "pools the runs of every snapshot, and write its deck (step 9); the new deck replaces the "
                              f"deck of {latest['date']}.")
     open_ends = [k for k in keys if "closed" not in binding["projects"][k]]
     if open_ends:
@@ -410,7 +414,7 @@ def _follow(root, study, answers_file, models_file):
     if latest is None:
         raise Refused("the snapshots have no deck that passed check: write their deck (SNAPSHOT.md step 9) before "
                       "following the subject")
-    later = _unread(latest, _ingested(folder, keys))
+    later = _unread(folder, latest, _ingested(folder, keys))
     if later:
         shown = ", ".join(f"run {i} of {k}" for k, i in later)
         raise Refused(f"{shown} {'were' if len(later) > 1 else 'was'} ingested after the deck of {latest['date']} "
