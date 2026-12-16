@@ -217,6 +217,13 @@ def observed(responses):
             "rounds": max(rounds) if rounds else None}
 
 
+def plan_of(version):
+    """(plan, expected): the measured questions, models and rounds `version` asks of a run, and the answers they make."""
+    plan = {"questions": [q["key"] for d in version["dimensions"] if not d["archived"] for q in d["questions"]],
+            "models": list(version["settings"]["models"]), "rounds": version["settings"]["rounds"]}
+    return plan, len(plan["questions"]) * len(plan["models"]) * plan["rounds"]
+
+
 def run_score(responses):
     """Mean of the dimension means of the judged, matched answers: Sentl's definition."""
     by_dim = defaultdict(list)
@@ -318,10 +325,7 @@ def ingest(root, key, results_file):
 
     matched = [r for r in responses if r["match"] != "unmatched"]
     if version is not None:
-        measured = [d for d in version["dimensions"] if not d["archived"]]
-        plan = {"questions": [q["key"] for d in measured for q in d["questions"]],
-                "models": list(version["settings"]["models"]), "rounds": version["settings"]["rounds"]}
-        expected = len(plan["questions"]) * len(plan["models"]) * plan["rounds"]
+        plan, expected = plan_of(version)
     else:
         # No configuration is known for the run (gap G2): what it asked is what it answered,
         # and a question asked in a wording no version holds still counts as asked.

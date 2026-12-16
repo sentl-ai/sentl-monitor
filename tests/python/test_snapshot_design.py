@@ -1,6 +1,7 @@
 """A snapshot designed as a study: `validate` runs the study's checks plus the absence of a schedule and of a report
 cadence, `review` prints it, and `payload` sends each project's rounds to Sentl as one snapshot."""
 
+import copy
 import json
 import re
 import unittest
@@ -574,6 +575,146 @@ class PartialRunTest(SeveralSnapshotsCase):
         listing_ = self.runs("brand", (7002, "completed", "2026-11-16T11:00:00Z"),
                              (7001, "completed_with_warnings", "2026-11-16T09:00:00Z"))
         self.assertEqual(self.step(listing_), "end")
+
+
+def counted(rows, project_id):
+    """A list-runs-tool response whose rows carry Sentl's expected count: rows of (run id, status, started_at,
+    expected)."""
+    data = listing([row[:3] for row in rows], project_id)
+    for entry, row in zip(data["runs"], rows):
+        entry["expected"] = row[3]
+    return data
+
+
+def first_round(run):
+    """The run as Sentl returns it when its researchers stop after round 1: the round-1 answers only."""
+    kept = [r for r in run["run"]["responses"] if r["round"] == 1]
+    return {"run": {**run["run"], "status": "completed_with_warnings", "responses": kept}}
+
+
+class SettingsChangeTest(SeveralSnapshotsCase):
+    """The brand snapshot at 3 rounds (81 answers expected per run) whose rounds the operator lowers to 1 in Sentl (27
+    expected), with a run started before `bind` records the change (found live on 2026-12-17)."""
+
+    BOUND = "2026-11-16T10:05:00Z"
+
+    def setUp(self):
+        super().setUp()
+        self.put(three_assistants())
+        self.create("brand")
+
+    def version(self, number):
+        return self.read(f"history/versions/brand-{number:03d}.json")
+
+    def change_rounds(self, rounds=1):
+        """study.json and the snapshot in Sentl at `rounds`, as update-project-settings-tool leaves them; the saved
+        get-project-tool response."""
+        study = copy.deepcopy(self.design)
+        study["projects"][0]["rounds"] = rounds
+        self.put(study)
+        return sentl_project(self.design, "brand", IDS["brand"])
+
+    def results(self, run_id, started, rounds=None):
+        return self.save(f"run-{run_id}.json", run_of(self.design, "brand", run_id, IDS["brand"], started, rounds=rounds))
+
+    def bind_settings(self, saved, run=None, rows=None, at=BOUND):
+        args = ["bind", "--study", self.study, "--project", "brand", "--saved", self.save("project-now.json", saved)]
+        if run is not None:
+            args += ["--run", self.study / "inbox" / f"run-{run}.json"]
+        if rows is not None:
+            args += ["--runs", self.save("runs-now.json", counted(rows, IDS["brand"]))]
+        return self.cli(*args, check=0, at=at)
+
+    def ingest_file(self, run_id):
+        return self.cli("ingest", "--study", self.study, "--project", "brand", "--results",
+                        self.study / "inbox" / f"run-{run_id}.json", check=0)
+
+    def counts(self, run_id):
+        stored = self.read_run("brand", run_id)
+        return stored["version"], stored["judged"], stored["expected"]
+
+    def test_a_run_of_the_new_rounds_started_before_the_bind_dates_the_version_and_is_matched_again(self):
+        saved = self.change_rounds(1)
+        self.results(7002, "2026-11-16T10:00:00Z")
+        self.ingest_file(7002)
+        self.assertEqual(self.counts(7002), (2, 27, 81))
+        out = self.bind_settings(saved, run=7002, rows=[(7002, "completed", "2026-11-16T10:00:00Z", 27)]).stdout
+        self.assertEqual(self.version(3)["changes"], [{"change": "rounds", "from": 3, "to": 1}])
+        self.assertEqual(self.version(3)["recorded_at"], "2026-11-16T10:00:00Z")
+        self.assertIn("It is dated 2026-11-16T10:00:00Z, when run 7002, the first run with 1 round, started.", out)
+        self.assertIn("run 7002. Ingest each again", out)
+        self.assertIn("matched again", self.ingest_file(7002).stdout)
+        self.assertEqual(self.counts(7002), (3, 27, 27))
+
+    def test_a_bind_found_unchanged_moves_the_settings_back_to_the_first_run_that_had_them(self):
+        saved = self.change_rounds(1)
+        self.results(7002, "2026-11-16T10:00:00Z")
+        first = self.bind_settings(saved, run=7002).stdout
+        self.assertEqual(self.version(3)["recorded_at"], self.BOUND)
+        self.ingest_file(7002)
+        self.results(7003, "2026-11-16T10:04:00Z")
+        self.ingest_file(7003)
+        self.assertEqual([self.counts(n) for n in (7002, 7003)], [(2, 27, 81)] * 2)
+        rows = [(7003, "completed", "2026-11-16T10:04:00Z", 27), (7002, "completed", "2026-11-16T10:00:00Z", 27)]
+        out = self.bind_settings(saved, rows=rows, at="2026-11-16T10:30:00Z").stdout
+        self.assertIn("unchanged since version 3. Its date moves from 2026-11-16T10:05:00Z to 2026-11-16T10:00:00Z, "
+                      "when run 7002, the first run with 1 round, started", out)
+        self.assertIn("run 7002, 7003. Ingest each again", out)
+        for run_id in (7002, 7003):
+            self.ingest_file(run_id)
+        self.assertEqual([self.counts(n) for n in (7002, 7003)], [(3, 27, 27)] * 2)
+        self.assertIn("Note (tell the operator): run 7002", first)
+
+    def test_a_run_whose_answers_reach_the_previous_rounds_leaves_the_version_at_the_bind(self):
+        self.ingest("brand", 7001, "2026-11-16T09:30:00Z")
+        out = self.bind_settings(self.change_rounds(1), run=7001).stdout
+        self.assertEqual(self.version(3)["recorded_at"], self.BOUND)
+        self.assertNotIn("Ingest each again", out)
+        self.assertNotIn("Note (tell the operator): run", out)
+        self.assertEqual(self.counts(7001), (2, 81, 81))
+
+    def test_a_partial_run_of_the_previous_rounds_is_told_apart_by_sentls_expected_count(self):
+        self.save("run-7001.json", first_round(run_of(self.design, "brand", 7001, IDS["brand"], "2026-11-16T09:30:00Z")))
+        self.ingest_file(7001)
+        self.assertEqual(self.counts(7001), (2, 27, 81))
+        rows = [(7001, "completed_with_warnings", "2026-11-16T09:30:00Z", 81)]
+        out = self.bind_settings(self.change_rounds(1), run=7001, rows=rows).stdout
+        self.assertEqual(self.version(3)["recorded_at"], self.BOUND)
+        self.assertNotIn("Ingest each again", out)
+        self.assertNotIn("Note (tell the operator): run", out)
+
+    def test_answers_of_round_1_alone_leave_the_version_at_the_bind_and_say_how_to_tell(self):
+        self.save("run-7001.json", first_round(run_of(self.design, "brand", 7001, IDS["brand"], "2026-11-16T09:30:00Z")))
+        self.ingest_file(7001)
+        out = self.bind_settings(self.change_rounds(1), run=7001).stdout
+        self.assertEqual(self.version(3)["recorded_at"], self.BOUND)
+        self.assertNotIn("Ingest each again", out)
+        self.assertIn("Note (tell the operator): run 7001, started 2026-11-16T09:30:00Z, may have run with 3 rounds or "
+                      "with 1 round: it stays matched against version 2; to tell the two apart, bind again with --runs",
+                      out)
+
+    def test_answers_past_the_previous_rounds_date_the_version_with_no_listing(self):
+        saved = self.change_rounds(4)
+        self.results(7002, "2026-11-16T10:00:00Z")
+        self.ingest_file(7002)
+        out = self.bind_settings(saved, run=7002).stdout
+        self.assertEqual(self.version(3)["recorded_at"], "2026-11-16T10:00:00Z")
+        self.assertIn("the first run with 4 rounds", out)
+        self.ingest_file(7002)
+        self.assertEqual(self.counts(7002), (3, 108, 108))
+
+    def test_a_run_of_the_previous_rounds_after_one_of_the_new_leaves_the_version_at_the_bind(self):
+        rows = [(7002, "completed", "2026-11-16T10:00:00Z", 27), (7003, "completed", "2026-11-16T10:02:00Z", 81)]
+        out = self.bind_settings(self.change_rounds(1), rows=rows).stdout
+        self.assertEqual(self.version(3)["recorded_at"], self.BOUND)
+        self.assertIn("Note (tell the operator): run 7002 ran with 1 round and run 7003, started after it, with 3 "
+                      "rounds: version 3 stays dated 2026-11-16T10:05:00Z.", out)
+
+    def test_a_listing_of_another_project_is_refused(self):
+        proc = self.cli("bind", "--study", self.study, "--project", "brand", "--saved",
+                        self.save("project-now.json", self.change_rounds(1)), "--runs",
+                        self.save("runs-now.json", counted([], IDS["category"])), check=2, at=self.BOUND)
+        self.assertIn(f"the saved run listing is of project {IDS['category']}", proc.stderr)
 
 
 LATER = "2026-11-17"

@@ -228,6 +228,8 @@ def _parser():
     b.add_argument("--project", required=True, help="local key of the project")
     b.add_argument("--saved", required=True, help="saved get-project-tool response, read now")
     b.add_argument("--run", help="saved get-run-results-tool response of the latest completed run")
+    b.add_argument("--runs", nargs="+", help="saved list-runs-tool response read now, or its pages: Sentl's expected "
+                                             "count of each run says which settings it ran with")
 
     z = command("resume", "say which step of the snapshot route a folder is at, from its files and the run listing read now")
     z.add_argument("--study", default=".")
@@ -365,7 +367,7 @@ def main(argv=None):
         elif args.command == "payload":
             print(setup.payload(args.study, args.project, args.models, args.saved, args.runs))
         elif args.command == "bind":
-            print(setup.bind(args.study, args.project, args.saved, args.run))
+            print(setup.bind(args.study, args.project, args.saved, args.run, args.runs))
         elif args.command == "resume":
             print(snapshot.resume(args.study, args.runs))
         elif args.command == "close":

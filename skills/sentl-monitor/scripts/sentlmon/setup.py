@@ -5,7 +5,7 @@ to pass to the tools, and `bind` reads a saved get-project-tool response."""
 import datetime as dt
 import json
 
-from . import demand, design, schema, snapshot
+from . import demand, design, ingest, schema, snapshot
 from .adopt import criteria_hash
 from .common import FINAL, Refused, Study, load_json, match_key, norm, now_iso, parse_time, read_gz, slug, write_json
 from .detect import SCHEDULING, _compare, _describe
@@ -344,7 +344,88 @@ def _saved_at(saved, after, now):
     at = max(stamps)
     if at > parse_time(now) or (after is not None and at <= parse_time(after)):
         return None
+    return _written(at)
+
+
+def _written(at):
     return at.astimezone(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def _described(settings, changes):
+    """The settings a change touched, as the operator reads them: `1 round`, `models a, b`."""
+    out = []
+    if any(c["change"] == "rounds" for c in changes):
+        out.append(f"{settings['rounds']} round{'' if settings['rounds'] == 1 else 's'}")
+    if any(c["change"] == "models" for c in changes):
+        out.append("models " + ", ".join(settings["models"]))
+    return " and ".join(out)
+
+
+def _evidence(folder, key, run, listing, after, before):
+    """{run id: what tells its settings} of the runs of `key` started after `after` and before `before`: its start,
+    Sentl's expected count from the listing, and the models and rounds its answers show, from history/runs and the run
+    given."""
+    found = {}
+
+    def add(run_id, started, **what):
+        if started and parse_time(after) < parse_time(started) < parse_time(before):
+            found.setdefault(run_id, {"started_at": started}).update(what)
+
+    for row in (listing or {}).get("runs", []):
+        add(row["id"], row["started_at"], expected=row.get("expected"))
+    for stored in folder.runs(key):
+        add(stored["run_id"], stored["started_at"], observed=ingest.observed(stored["responses"]))
+    if run is not None and run.get("responses") is not None:
+        add(run["id"], run.get("started_at"), observed=ingest.observed(
+            [{"model": r["model_id"], "answer": r["answer"], "round": r.get("round")} for r in run["responses"]]))
+    return found
+
+
+def _ran_with(seen, version, before):
+    """Whether a run ran with `version`'s settings ("new") or `before`'s ("previous"), when what is known of it singles
+    out one of them; None otherwise. Sentl's expected count singles one out when it is that one's count alone; the
+    answers, when they hold a model or a round the other lacks. A run of 3 rounds stopped after round 1 has answers that
+    fit 1 round as well, so only the count tells it apart."""
+    sides = {"new": version["settings"], "previous": before["settings"]}
+    fits = []
+    if seen.get("expected") is not None:
+        counts = {side: ingest.plan_of({**version, "settings": s})[1] for side, s in sides.items()}
+        fits.append({side for side, n in counts.items() if n == seen["expected"]})
+    if seen.get("observed") is not None:
+        shown = seen["observed"]
+        fits.append({side for side, s in sides.items()
+                     if set(shown["models"]) <= set(s["models"]) and (shown["rounds"] or 0) <= s["rounds"]})
+    said = {side for fit in fits if len(fit) == 1 for side in fit}
+    return said.pop() if len(said) == 1 else None
+
+
+def _settings_start(folder, key, run, listing, before, version):
+    """(time, why, notes): for `version`, which differs from `before` in models or rounds alone, the start of the first run
+    started between their dates that ran with its settings, as Sentl's save of settings leaves no time of its own. The
+    time is None when no run shows those settings, or when a run started after that one ran with `before`'s; the notes
+    name such a run and each run before it that cannot be told."""
+    changes = version["changes"]
+    if not changes or any(c["change"] not in ("models", "rounds") for c in changes):
+        return None, None, []
+    new, previous = _described(version["settings"], changes), _described(before["settings"], changes)
+    if new == previous:
+        return None, None, []
+    runs = _evidence(folder, key, run, listing, before["recorded_at"], version["recorded_at"])
+    order = sorted(runs, key=lambda i: parse_time(runs[i]["started_at"]))
+    said = {i: _ran_with(runs[i], version, before) for i in order}
+    cut = next((n for n, i in enumerate(order) if said[i] == "new"), len(order))
+    back = next((i for i in order[cut:] if said[i] == "previous"), None)
+    if back is not None:
+        return None, None, [f"run {order[cut]} ran with {new} and run {back}, started after it, with {previous}: version "
+                            f"{version['version']} stays dated {version['recorded_at']}."]
+    how = "." if listing else ("; to tell the two apart, bind again with --runs and the list-runs-tool response read now, "
+                               "whose expected count of each run says which settings it ran with.")
+    notes = [f"run {i}, started {_written(parse_time(runs[i]['started_at']))}, may have run with {previous} or with {new}: "
+             f"it stays matched against version {before['version']}{how}" for i in order[:cut] if said[i] is None]
+    if cut == len(order):
+        return None, None, notes
+    first = order[cut]
+    return _written(parse_time(runs[first]["started_at"])), f"when run {first}, the first run with {new}, started", notes
 
 
 def _to_match_again(folder, key, number, since):
@@ -357,7 +438,7 @@ def _to_match_again(folder, key, number, since):
     return sorted(found)
 
 
-def bind(root, key, saved_file, run_file=None):
+def bind(root, key, saved_file, run_file=None, runs_file=None):
     """Record the ids of a saved get-project-tool response in sentl.json and a `setup` version."""
     folder = Study(root)
     study = folder.study
@@ -366,6 +447,10 @@ def bind(root, key, saved_file, run_file=None):
     run = schema.run_results(run_file) if run_file else None
     if run is not None and run.get("project_id") not in (None, saved["id"]):
         raise Refused(f"the saved run belongs to project {run.get('project_id')}, not {saved['id']}")
+    listing = schema.run_listing(runs_file) if runs_file else None
+    if listing is not None and listing["project_id"] != saved["id"]:
+        raise Refused(f"the saved run listing is of project {listing['project_id']}, not {saved['id']}: save "
+                      "list-runs-tool's response for this project")
     binding = _binding(folder, study)
     bound = binding["projects"].get(key) or {"project_id": saved["id"], "version": 0, "dimensions": {}, "questions": {}}
     _check_saved(saved, bound, key)
@@ -404,26 +489,40 @@ def bind(root, key, saved_file, run_file=None):
         latest["seen_at"] = now
         number = latest["version"]
         head = f"Project {key} (Sentl project {saved['id']}) unchanged since version {number}."
-        # A version bound after the save, a late bind, moves back to the time Sentl saved its questions.
-        before = versions[-2]["recorded_at"] if len(versions) > 1 else None
-        at = _saved_at(saved, before, now) if latest.get("source") == "setup" and not latest.get("window") else None
-        if at is not None and parse_time(at) < parse_time(latest["recorded_at"]):
-            head += (f" Its date moves from {latest['recorded_at']} to {at}, when Sentl saved its questions: a run "
-                     "started between is matched against it.")
-            latest["recorded_at"] = at
+        # A version bound after the save, a late bind, moves back to the time Sentl saved its questions or, for a change
+        # of settings alone, to the start of the first run that ran with them.
+        previous = versions[-2] if len(versions) > 1 else None
+        if latest.get("source") == "setup" and not latest.get("window"):
+            at = _saved_at(saved, previous["recorded_at"] if previous else None, now)
+            if at is not None and parse_time(at) < parse_time(latest["recorded_at"]):
+                head += (f" Its date moves from {latest['recorded_at']} to {at}, when Sentl saved its questions: a run "
+                         "started between is matched against it.")
+                latest["recorded_at"] = at
+            if previous is not None:
+                at, why, told = _settings_start(folder, key, run, listing, previous, latest)
+                notes += told
+                if at is not None:
+                    head += (f" Its date moves from {latest['recorded_at']} to {at}, {why}: a run started between is "
+                             "matched against it.")
+                    latest["recorded_at"] = at
         write_json(folder.path("history", "versions", f"{key}-{number:03d}.json"), latest)
         since = latest["recorded_at"]
     else:
         number = (latest["version"] if latest else 0) + 1
         at = _saved_at(saved, latest["recorded_at"] if latest else None, now)
-        since = at or now
-        write_json(folder.path("history", "versions", f"{key}-{number:03d}.json"), {
-            "schema": "sentl-monitor/version@1", "project": key, "version": number, "source": "setup",
-            "recorded_at": since, "seen_at": now, "window": None, "settings": settings, "dimensions": layout,
-            "changes": changes})
-        head = f"Project {key} bound to Sentl project {saved['id']}: version {number} recorded as setup."
-        if at is not None:
-            head += f" It is dated {at}, when Sentl saved its questions."
+        version = {"schema": "sentl-monitor/version@1", "project": key, "version": number, "source": "setup",
+                   "recorded_at": at or now, "seen_at": now, "window": None, "settings": settings, "dimensions": layout,
+                   "changes": changes}
+        dated = f" It is dated {at}, when Sentl saved its questions." if at is not None else ""
+        if latest is not None and base is latest:
+            moved, why, told = _settings_start(folder, key, run, listing, latest, version)
+            notes += told
+            if moved is not None:
+                version["recorded_at"] = moved
+                dated = f" It is dated {moved}, {why}."
+        write_json(folder.path("history", "versions", f"{key}-{number:03d}.json"), version)
+        since = version["recorded_at"]
+        head = f"Project {key} bound to Sentl project {saved['id']}: version {number} recorded as setup.{dated}"
     binding["projects"][key] = {"project_id": saved["id"], "version": number,
                                 "dimensions": {d["key"]: d["id"] for d in layout},
                                 "questions": {q["key"]: q["id"] for d in layout for q in d["questions"]}}

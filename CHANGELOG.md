@@ -3,6 +3,22 @@
 Each release of sentl-monitor, newest first. The version is `metadata.version` in
 `skills/sentl-monitor/SKILL.md`.
 
+## 0.16.5 (2026-12-17)
+
+- A change of models or rounds alone bound after a run it shaped is dated at the start of the first run that ran with
+  it, so that run is matched against the settings it ran with. A snapshot's rounds lowered from 3 to 1 before a run
+  that `bind` recorded later made that complete run read as 27 judged of 81 expected; it now reads 27 of 27. `bind`
+  takes the new optional `--runs`, the list-runs-tool response read now, whose expected count of each run tells which
+  settings it ran with; the answers of the run given with `--run` and of the runs already ingested tell it when they
+  hold a model or a round only one of the two settings has. `bind` names the runs already ingested to ingest again,
+  and it does so too when it finds the version unchanged, so a folder bound before this release is corrected by a
+  second `bind` with `--runs`.
+- A run whose answers fit both settings, as a run of 3 rounds stopped after round 1 fits 1 round, is told by the
+  expected count alone; without it the version keeps the date of the `bind` and a note names the run. A run of the
+  previous settings started after the first run of the new ones also keeps the date, and a note names both runs.
+- SETUP.md step 5 and SNAPSHOT.md step 8: after `update-project-settings-tool`, bind the saved project before the next
+  run starts; when a run started first, bind with `--runs`.
+
 ## 0.16.4 (2026-12-17)
 
 - A snapshot run with under 90% of its expected answers judged, such as a run that ended `completed_with_warnings` with

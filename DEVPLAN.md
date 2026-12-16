@@ -6,7 +6,7 @@ Revised 2026-10-24 against Sentl's MCP as its tool descriptions read that day, o
 instruction: M9 (the statuses, ids, filters and error codes Sentl documents today), M10 (a live
 snapshot, promoted), R6 (release 0.2.0), R3e re-ordered with claude.ai first, M11 (`compare`, moved
 out of M8). Order: M9, M13 (added 2026-10-29), M10, R6, R3e, M11 when a second snapshot of one subject exists. M15 and R6 done 2026-10-29 (v0.2.0 released).
-Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data. M47 done 2026-12-11. M48 done 2026-12-11, released as 0.15.0. M49 done 2026-12-11. M50 done 2026-12-11. M51 done 2026-12-11. M52 done 2026-12-11; M49–M52 released as 0.16.0. M53 added and done 2026-12-12 on the operator's go, after a reader test of a snapshot deck. M54 added and done 2026-12-15 on the operator's go, after a client reader of a monthly deck could not tell from the titles of what changed whether anything had; M53–M54 are version 0.16.1. M55 added 2026-12-15 after a monthly deck went out with an action's pages printed as single letters; M55 done 2026-12-15; version 0.16.2. M56 added and done 2026-12-16 on the operator's go; version 0.16.3. M57 added 2026-12-16 after a partial snapshot run, approved by the operator, done 2026-12-17; version 0.16.4. M58 added 2026-12-17 after a run started before its settings change was bound, awaiting approval.
+Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data. M47 done 2026-12-11. M48 done 2026-12-11, released as 0.15.0. M49 done 2026-12-11. M50 done 2026-12-11. M51 done 2026-12-11. M52 done 2026-12-11; M49–M52 released as 0.16.0. M53 added and done 2026-12-12 on the operator's go, after a reader test of a snapshot deck. M54 added and done 2026-12-15 on the operator's go, after a client reader of a monthly deck could not tell from the titles of what changed whether anything had; M53–M54 are version 0.16.1. M55 added 2026-12-15 after a monthly deck went out with an action's pages printed as single letters; M55 done 2026-12-15; version 0.16.2. M56 added and done 2026-12-16 on the operator's go; version 0.16.3. M57 added 2026-12-16 after a partial snapshot run, approved by the operator, done 2026-12-17; version 0.16.4. M58 added 2026-12-17 after a run started before its settings change was bound, approved by the operator the same day, done 2026-12-17; version 0.16.5.
 Rescoped 2026-12-11: aggregation at any granularity, comparisons against any range, change markers, round reliability and an aggregate read tool were asked of Sentl the same day. The skill keeps what one report needs: M47 loses `--against` and partial buckets, and its record carries no label until M49.
 
 **Decisions of 2026-10-16:** MIT licence, public repository at
@@ -2061,7 +2061,7 @@ The judge's reasons (`judge_report`, M45) are stored and unread.
 **Deviations:**
 - `resume` and `promote` read a deck's runs from its `reports.json` entry, so a run its period left out stayed unread and sent the folder back to step 9 on every call. `_unread` now counts the runs that period left out under the floor as read; tested.
 
-## M58: A settings change bound after the run it shaped is dated at that run
+## M58: A settings change bound after the run it shaped is dated at that run ✅
 
 **Why:** an operator changes a snapshot's rounds in Sentl (3 to 1, so that smaller runs get through a provider outage) and starts a run before `bind` records the change. `bind` dates a settings-only version at the bind, because a settings change leaves the questions' `updated_at` as it was (`_saved_at`). `ingest` then matches the run against the previous version: an oat-drink study's complete 1-round run read as 27 judged of 81 expected, under the judged floor, and the period fell back to pooling it with the partial run M57 leaves out. Today only a hand edit of the version file fixes it.
 
@@ -2071,7 +2071,13 @@ The judge's reasons (`judge_report`, M45) are stored and unread.
 - SNAPSHOT.md and SETUP.md: after `update-project-settings-tool`, bind the saved project before the next run.
 
 **Tasks:**
-- [ ] Test: unit — version 2 with rounds 3; rounds changed to 1; a run started before the bind that observed round 1 only; `bind --run` dates version 3 at the run's start and names the run to ingest again; after ingesting it again its expected answers are 27. A run that observed 3 rounds keeps the version at the bind date.
-- [ ] Implement in `setup.py` (`bind`); SNAPSHOT.md, SETUP.md, ARCHITECTURE.md, CHANGELOG; full suite green; version 0.16.5.
+- [x] Test: unit — version 2 with rounds 3; rounds changed to 1; a run started before the bind that observed round 1 only; `bind --run` dates version 3 at the run's start and names the run to ingest again; after ingesting it again its expected answers are 27. A run that observed 3 rounds keeps the version at the bind date.
+- [x] Implement in `setup.py` (`bind`); SNAPSHOT.md, SETUP.md, ARCHITECTURE.md, CHANGELOG; full suite green; version 0.16.5.
 
 **Done when:** a run started between a settings change in Sentl and its bind is matched against the settings it ran with, without a file edited by hand.
+
+**Deviations:**
+- Answers of round 1 alone fit 3 rounds as well (a run stopped after round 1), so a lowered rounds count is told only by Sentl's `expected` count: `bind` takes an optional `--runs` (list-runs-tool), whose rows are candidates too, so a run not yet ingested dates the version. The answers of `--run` and of `history/runs/` decide only when they hold a model or a round one of the two settings lacks. Tested, with the partial run.
+- The move applies also when `bind` finds the version unchanged, so a folder bound before 0.16.5 is corrected by a second `bind --runs`; tested as found live.
+- A run of the previous settings started after the first run of the new ones leaves the date and is named in a note; tested.
+- `ingest.plan_of` computes a version's plan and expected count for `ingest` and `bind`.

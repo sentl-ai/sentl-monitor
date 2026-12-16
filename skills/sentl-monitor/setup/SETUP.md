@@ -139,7 +139,9 @@ from Sentl, `save-project-questions-tool` with every dimension and question and 
 `sentl.json`, and `notes`. Tell the operator each note.
 
 1. **Settings.** When `update-project-settings-tool` is there, show what it changes and ask for
-   the go; then call it with exactly its arguments. It never sets `is_active`.
+   the go; then call it with exactly its arguments. It never sets `is_active`. Bind the saved
+   project (item 5) before the next run starts, even when no question changes: a run is matched
+   against the settings recorded before it started.
    With `subject.namesakes` in `study.json`, the rubric of each question naming the subject carries,
    at anchor 1, the sentence that an answer describing a namesake also rates 1: a project set up
    before the namesakes were recorded shows those questions as changed. Say so to the operator;
@@ -170,6 +172,13 @@ from Sentl, `save-project-questions-tool` with every dimension and question and 
    latest run asked. Exit 2 saying the save did not apply, or a text is missing: save
    `get-project-tool` again (copy the host's file if there is one) and run `bind` again; after a
    second failure stop and show the operator what it lists. Tell the operator each note.
+
+   When a run started after the settings call and before this `bind`, call `list-runs-tool`, save
+   the response to `$S/inbox/runs-<key>.json` and add `--runs "$S/inbox/runs-<key>.json"`. A change
+   of models or rounds alone is then dated at the start of the first run that ran with it, told by
+   Sentl's expected count of each run, and `bind` names the runs to ingest again: ingest each again
+   (step 3, item 3). When nothing tells which settings a run ran with, the version keeps the date
+   of the `bind` and a note names the run.
 
 ## 6. Estimate
 

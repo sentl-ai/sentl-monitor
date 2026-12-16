@@ -183,6 +183,23 @@ step 9 says which of its runs go in the period. A run that ends `completed_with_
 missing (`ingest` prints fewer answers judged than expected) is run again only on the operator's go, after
 `estimate-run-tool` for that snapshot (step 7).
 
+A change of rounds or models goes to Sentl through `update-project-settings-tool`, from `payload`
+(step 6), on the operator's go. Then call `get-project-tool`, save it to `$S/inbox/project.json` and
+bind it before the next run starts, since a run is matched against the settings recorded before it
+started. When a run started first, call `list-runs-tool`, save it to
+`$S/inbox/runs-<project id>.json` and bind with the listing; add `--run` with that run's results
+once it has completed:
+
+```bash
+python3 <skill>/scripts/monitor.py bind --study "$S" --project K --saved "$S/inbox/project.json" \
+  --runs "$S/inbox/runs-<project id>.json" --run "$S/inbox/run-<id>.json"
+```
+
+`bind` dates the new settings at the start of the first run that ran with them, told by Sentl's
+expected count of each run, and names the runs already ingested to ingest again (step 9). When
+nothing tells which settings a run ran with, the version keeps the date of the `bind` and a note
+names the run: tell the operator.
+
 If it is refused, tell the operator the code and message as Sentl gave them, and activate
 nothing: a snapshot is not activated. A run that ends `stalled` (the queue did not pick it up) was
 not charged: with the operator's go, call `trigger-run-tool` once more. A run that ends `failed`

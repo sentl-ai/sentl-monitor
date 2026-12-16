@@ -352,7 +352,16 @@ falls after the previous version's `recorded_at` and no later than the `bind`; o
 of the `bind`. A `bind` that finds the project unchanged moves the latest `setup` version's
 `recorded_at` back to that save time when it is earlier, so a version bound after its runs is
 dated before them; the runs already ingested under the version before are named, and `ingest`
-matches each again. `seen_at` is the last time a saved
+matches each again. A change of models or rounds alone leaves the questions' `updated_at` as it
+was, so a `setup` version that differs from the one before only there is dated, when `bind` records
+it or finds it unchanged, at the start of the first run started between the two versions' dates
+that ran with its settings. Sentl's `expected` count of the run in the listing given with `--runs`
+says so when it is one setting's count and not the other's (questions × models × rounds); the
+answers of the run given with `--run`, or of a run in `history/runs/`, say so when they hold a
+model or a round only one of the two has. A run whose answers fit both, as a run of 3 rounds
+stopped after round 1 fits 1 round, is told by the count alone; without it the date stays at the
+`bind` and a note names the run. A run of the previous settings started after the first run of the
+new ones also leaves the date as it is, and a note names both. `seen_at` is the last time a saved
 `get-project-tool` response matched the version. A detected version carries `window`: the
 previous version's `seen_at` and the time the difference was found; the edit was made
 between the two. `change` is `created`, `reworded`, `new_intent` (with `replaces`, the key it
@@ -822,7 +831,9 @@ retired entries.
    `rounds`). It refuses a saved project that does not hold `study.json`: a dimension or
    question missing, a text, rubric or judge instructions that are not the study's (the save
    did not apply). A project with no dimension and none bound is just created and is bound
-   without that check.
+   without that check. A change of models or rounds alone is dated at the start of the first run
+   that ran with it when a run started before the `bind` (§Version snapshot), and the runs to
+   ingest again are named.
 6. `estimate-run-tool`: credits per model, available credits, whether the
    run can start. Shown to the operator.
 7. Only on the operator's explicit go: `trigger-run-tool` for a first run, and
