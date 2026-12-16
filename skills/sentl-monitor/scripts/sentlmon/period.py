@@ -6,8 +6,8 @@ import re
 from collections import Counter, defaultdict
 
 from .common import (FIGURE_FLOOR, RUN_FLOOR, Refused, Study, domain_of, fmt_decimal, fmt_percent, first_mention,
-                     folded, is_owned, load_json, match_key, mean, parse_time, prose, public_name, require_language,
-                     studied, write_json, write_text)
+                     folded, is_owned, load_json, match_key, mean, mentions, parse_time, prose, public_name,
+                     require_language, studied, write_json, write_text)
 from . import schema
 from .adopt import criteria_hash
 from .replace import applied, changed_since, left_out, pair_question, record, unanswered, without
@@ -283,8 +283,13 @@ class Reader:
         self.distinct = [a for a in self.aliases if a not in shared]
         # The subject's former names (subject.former), each one of its aliases.
         self.former = [a for a in subject.get("former") or [] if a in self.aliases]
-        self.foils = [f.get("aliases") or [] for f in study.get("foils") or []]
-        self.foil_names = [(f.get("label") or f.get("id"), f.get("aliases") or []) for f in study.get("foils") or []]
+        foils = study.get("foils") or []
+        self.foils = [f.get("aliases") or [] for f in foils]
+        self.foil_names = [(f.get("label") or f.get("id"), f.get("aliases") or []) for f in foils]
+        # The names of the other parties of each one: a name inside a longer one of theirs counts for theirs (M56).
+        self.subject_others = [a for aliases in self.foils for a in aliases]
+        self.foil_others = [[*self.aliases, *(a for j, other in enumerate(self.foils) if j != i for a in other)]
+                            for i in range(len(self.foils))]
         self.foil_domains = [(f.get("label") or f.get("id"), f["domains"]) for f in study.get("foils") or []
                              if isinstance(f.get("domains"), list) and f["domains"]]
 
@@ -305,13 +310,14 @@ class Reader:
     def foils_named(self, answer):
         """The labels of the foils an answer names."""
         text = self._text(answer)
-        return [label for label, aliases in self.foil_names if first_mention(text, aliases) is not None]
+        return [label for (label, aliases), others in zip(self.foil_names, self.foil_others)
+                if first_mention(text, aliases, others) is not None]
 
     def _aliases_in(self, text):
         """The aliases standing in a folded text, one per occurrence, the longest read first and none inside another."""
         spans, found = [], []
         for alias in sorted(self.aliases, key=lambda a: -len(folded(a))):
-            for m in re.finditer(rf"(?<!\w){re.escape(folded(alias))}(?!\w)", text) if folded(alias) else ():
+            for m in mentions(text, alias, self.subject_others):
                 if not any(m.start() < end and start < m.end() for start, end in spans):
                     spans.append((m.start(), m.end()))
                     found.append(alias)
@@ -385,12 +391,12 @@ class Reader:
         if answer is None:
             return None
         text = self._text(answer)
-        at = first_mention(text, self.aliases)
+        at = first_mention(text, self.aliases, self.subject_others)
         if at is None:
             return None
         before = 0
-        for aliases in self.foils:
-            other = first_mention(text, aliases)
+        for aliases, others in zip(self.foils, self.foil_others):
+            other = first_mention(text, aliases, others)
             if other is not None and other < at:
                 before += 1
         return 1 + before

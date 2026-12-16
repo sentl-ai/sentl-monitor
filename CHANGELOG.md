@@ -3,6 +3,16 @@
 Each release of sentl-monitor, newest first. The version is `metadata.version` in
 `skills/sentl-monitor/SKILL.md`.
 
+## 0.16.3 (2026-12-16)
+
+- A name inside a longer name of the study counts for the longer one. With the subject "Valle Avena Superiore" and the
+  foils "Avena" and "Avena Classica", an answer naming only the subject counts for no foil, one naming "Avena Classica"
+  counts for that foil alone, and the subject's position counts only the foils named outside longer names. Presence,
+  position, the foils named and the former names read the rule. A study with no name inside another counts as before.
+- A foil may carry `"category": true` when its names are the category's own word. `validate` accepts them in a question
+  with `branded: false`, and still refuses there the subject's aliases and those of any other foil. The answers count
+  a category foil as any foil.
+
 ## 0.16.2 (2026-12-15)
 
 - `check` refuses an action page whose `shows` is not a list of non-empty strings. A sentence there printed on the action's

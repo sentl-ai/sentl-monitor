@@ -277,7 +277,9 @@ share a label with a source to watch (exit 2).
   found the fact stated on its source page, and `conflicts` lists `{date, text, source}`, what a page stated against
   it. `monitor.py fact` writes these two and nothing else, and neither is part of the criteria: the judge's
   instructions, `revise` and the figures ignore them. A foil may carry `domains`, the sites it owns; a cited page
-  on one of them, or on a subdomain, is the foil's.
+  on one of them, or on a subdomain, is the foil's. A foil may carry `"category": true`: its names are the category's
+  own words, which a question with `branded: false` may hold (`design.brand_aliases`); it is counted in the answers as
+  any foil.
 - `subject.places` (optional) lists where the subject is: its towns, regions, sites. `subject.namesakes`
   (optional) lists other organisations sharing the subject's name, each a `label` (unique) and at least one
   marker: `places`, `domains` (the sites it owns), `products` (what it makes or sells, as answers write it) and
@@ -421,6 +423,10 @@ it sends the study's own schedule.
   by string match (case- and accent-folded, on word boundaries), never by asking a model. An
   alias the operator corrects applies to the whole history. `position` is the subject's order
   among the subject and the foils named in the answer.
+- An occurrence of a name counts only where it does not lie inside an occurrence of a longer name of another party of
+  the study (an alias of the subject or of another foil) that contains it (`common.mentions`): "Avena" inside "Valle
+  Avena Superiore" counts for the subject alone, and inside "Avena Classica" for that foil alone. Presence, position,
+  the foils named and the former names read the rule; two aliases of one party need none.
 - A name counts in the answer's text as its reader reads it (`common.prose`): a Markdown link
   keeps its label and loses its address, a link whose label is itself a domain or an address
   goes whole, and so do bare addresses (`http://`, `https://`, `www.`) and the definitions of

@@ -185,6 +185,13 @@ def _check_question(q, dim, audience, subject_aliases, problems, personas=None):
             problems.append(f"{qid} is marked as naming no brand but contains the alias {alias}")
 
 
+def brand_aliases(study):
+    """The names a question with `branded: false` may not hold: the subject's aliases and those of every foil but a
+    category foil (`"category": true`), whose names are the category's own words."""
+    foils = [f for f in study.get("foils") or [] if f.get("category") is not True]
+    return [*((study.get("subject") or {}).get("aliases") or []), *(a for f in foils for a in f.get("aliases") or [])]
+
+
 def is_snapshot(study):
     return study.get("kind") == "snapshot"
 
@@ -281,9 +288,7 @@ def problems_of(study, model_ids, recorded):
         problems.append(f"narrative.audience needs a choice ({', '.join(AUDIENCES)}) and a reason")
     subject = study.get("subject") or {}
     problems += [f"{field}: {what}" for field, what in namesake_problems(subject)]
-    aliases = list(subject.get("aliases") or [])
-    for foil in study.get("foils") or []:
-        aliases += foil.get("aliases") or []
+    aliases = brand_aliases(study)
     if "personas" in study:
         problems += demand.persona_problems(study["personas"])
     if is_snapshot(study) and "report_every" in study:

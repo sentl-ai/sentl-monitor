@@ -6,7 +6,7 @@ Revised 2026-10-24 against Sentl's MCP as its tool descriptions read that day, o
 instruction: M9 (the statuses, ids, filters and error codes Sentl documents today), M10 (a live
 snapshot, promoted), R6 (release 0.2.0), R3e re-ordered with claude.ai first, M11 (`compare`, moved
 out of M8). Order: M9, M13 (added 2026-10-29), M10, R6, R3e, M11 when a second snapshot of one subject exists. M15 and R6 done 2026-10-29 (v0.2.0 released).
-Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data. M47 done 2026-12-11. M48 done 2026-12-11, released as 0.15.0. M49 done 2026-12-11. M50 done 2026-12-11. M51 done 2026-12-11. M52 done 2026-12-11; M49–M52 released as 0.16.0. M53 added and done 2026-12-12 on the operator's go, after a reader test of a snapshot deck. M54 added and done 2026-12-15 on the operator's go, after a client reader of a monthly deck could not tell from the titles of what changed whether anything had; M53–M54 are version 0.16.1. M55 added 2026-12-15 after a monthly deck went out with an action's pages printed as single letters; M55 done 2026-12-15; version 0.16.2.
+Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data. M47 done 2026-12-11. M48 done 2026-12-11, released as 0.15.0. M49 done 2026-12-11. M50 done 2026-12-11. M51 done 2026-12-11. M52 done 2026-12-11; M49–M52 released as 0.16.0. M53 added and done 2026-12-12 on the operator's go, after a reader test of a snapshot deck. M54 added and done 2026-12-15 on the operator's go, after a client reader of a monthly deck could not tell from the titles of what changed whether anything had; M53–M54 are version 0.16.1. M55 added 2026-12-15 after a monthly deck went out with an action's pages printed as single letters; M55 done 2026-12-15; version 0.16.2. M56 added and done 2026-12-16 on the operator's go; version 0.16.3.
 Rescoped 2026-12-11: aggregation at any granularity, comparisons against any range, change markers, round reliability and an aggregate read tool were asked of Sentl the same day. The skill keeps what one report needs: M47 loses `--against` and partial buckets, and its record carries no label until M49.
 
 **Decisions of 2026-10-16:** MIT licence, public repository at
@@ -2025,3 +2025,21 @@ The judge's reasons (`judge_report`, M45) are stored and unread.
 - [x] Implement; DECK.md (actions, The second edition), CHANGELOG; version 0.16.2; full suite green.
 
 **Done when:** a deck whose action page gives `shows` as a sentence fails `check` with the list form in the message, and a provisional comparison titled "Avenello: 51% favourable in October, 49% in November; the two months cannot be compared yet" passes.
+
+## M56: A name inside a longer listed name counts for the longer one, and a foil can be the category's own word ✅
+
+**Why:** a study of an appellation needs to count the answers that recommend the category's generic word instead of the subject's name, such as "a good Avena" where the subject is "Valle Avena Superiore" and a foil is "Avena Classica":
+- Listed as a foil, the generic word "Avena" is found inside "Valle Avena Superiore" and inside "Avena Classica". An answer that names only the subject then counts as naming the foil, and the generic word's count measures nothing.
+- `design` refuses an unbranded question holding a foil's name, so a question asking for "the best Avena" cannot be written once "Avena" is a foil, although the question names no brand.
+
+**Approach:**
+- Presence, position and the foils named count an occurrence of a name only where it does not lie inside an occurrence of a longer name of the study (any alias of the subject or of a foil) that contains it. "Avena" in "Valle Avena Superiore" counts for the subject alone. The same holds between two aliases of different foils ("Avena" in "Avena Classica"). Two aliases of the same party need no rule.
+- A foil may carry `"category": true`: its names are the category's own words. `design` accepts them in a question with `branded: false`, and the foil is counted in the answers as any other.
+- DESIGN.md says when to use it: a subject whose name contains the category's word, when the reader needs the answers that give the word without the subject's name.
+
+**Tasks:**
+- [x] Test: unit — with subject "Valle Avena Superiore" and foils "Avena" (category) and "Avena Classica", an answer naming only the subject counts for the subject and for no foil; one naming "Avena Classica" counts for that foil alone; one saying "un buon Avena" counts for the category foil; the subject's position counts only foils named before it outside longer names.
+- [x] Test: unit — `design` accepts an unbranded question that names a category foil, and still refuses one naming another foil or the subject.
+- [x] Implement in the matching shared by presence, position and the foils named; DESIGN.md (foils), ARCHITECTURE.md, CHANGELOG; version 0.16.3; full suite green.
+
+**Done when:** a study whose foil is the generic word of the subject's own name counts that foil only in answers that give the word outside every longer name, and its unbranded questions may say the word.

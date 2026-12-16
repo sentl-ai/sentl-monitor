@@ -327,17 +327,30 @@ def prose(text):
     return _BARE_ADDRESS.sub("", _LINK.sub(label, _LINK_DEFINITION.sub("", text)))
 
 
-def first_mention(folded_answer, aliases):
-    """Character offset of the first alias found on word boundaries, or None."""
-    best = None
-    for alias in aliases:
-        a = folded(alias)
-        if not a:
-            continue
-        m = re.search(r"(?<!\w)" + re.escape(a) + r"(?!\w)", folded_answer)
-        if m and (best is None or m.start() < best):
-            best = m.start()
-    return best
+@functools.lru_cache(maxsize=None)
+def _word(folded_name):
+    return re.compile(r"(?<!\w)" + re.escape(folded_name) + r"(?!\w)")
+
+
+def mentions(folded_text, alias, others=()):
+    """The occurrences of `alias` on word boundaries in a folded text, as match objects. With `others`, the names of the
+    study's other parties, an occurrence lying inside an occurrence of a longer one of them is left out: "Avena" inside
+    "Avena Classica" counts for the name "Avena Classica" alone (DEVPLAN M56)."""
+    a = folded(alias)
+    if not a:
+        return []
+    found = list(_word(a).finditer(folded_text))
+    longer = [o for o in map(folded, others) if len(o) > len(a) and _word(a).search(o)]
+    if not found or not longer:
+        return found
+    spans = [(m.start(), m.end()) for o in longer for m in _word(o).finditer(folded_text)]
+    return [m for m in found if not any(s <= m.start() and m.end() <= e for s, e in spans)]
+
+
+def first_mention(folded_answer, aliases, others=()):
+    """Character offset of the first alias found on word boundaries, or None; with `others`, as `mentions` reads it."""
+    starts = [m.start() for alias in aliases for m in mentions(folded_answer, alias, others)[:1]]
+    return min(starts, default=None)
 
 
 REDIRECT_HOSTS = ("vertexaisearch.cloud.google.com",)

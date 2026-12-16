@@ -91,7 +91,14 @@ it; never copy it unchanged. A question may record the Google suggestion it star
 under a theme or a persona.
 
 - `branded` is true when the text names the subject, false when it names no brand. A question
-  with `branded: false` contains no alias of the subject and no alias of a foil.
+  with `branded: false` contains no alias of the subject and no alias of a foil, except a
+  category foil.
+- A category foil carries `"category": true`: its names are the category's own word. Use it when
+  the subject's name contains that word and the reader needs the answers that give the word
+  without the subject's name. With the subject "Valle Avena Superiore" and the foils "Avena"
+  (category) and "Avena Classica", an answer recommending "a good Avena" counts for the foil
+  "Avena", and "Avena" inside either longer name counts for that name alone. A question with
+  `branded: false` may ask for "the best Avena"; the answers count the category foil as any foil.
 - `framing` is `positive`, `negative` or `neutral`. Where a dimension's `search_lean` is
   `negative`, add a question of positive framing; where it is `positive`, add a negative one.
   Give the two the same `pair` id. A pair holds exactly two questions of one dimension.

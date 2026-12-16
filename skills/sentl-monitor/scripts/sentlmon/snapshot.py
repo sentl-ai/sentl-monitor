@@ -125,9 +125,7 @@ def problems_of(study, model_ids, recorded, ids=None):
     rationale = {match_key(c.get("choice")) for c in narrative.get("design_rationale") or [] if isinstance(c, dict)}
     subject = study.get("subject") or {}
     problems += [f"{field}: {what}" for field, what in namesake_problems(subject)]
-    aliases = list(subject.get("aliases") or [])
-    for foil in study.get("foils") or []:
-        aliases += foil.get("aliases") or []
+    aliases = design.brand_aliases(study)
     projects = study.get("projects") or []
     problems += design.namesake_anchor_problems(study) + labels.margin_problems(study)
     if len(projects) != 1:
