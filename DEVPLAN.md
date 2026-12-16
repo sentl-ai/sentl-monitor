@@ -6,7 +6,7 @@ Revised 2026-10-24 against Sentl's MCP as its tool descriptions read that day, o
 instruction: M9 (the statuses, ids, filters and error codes Sentl documents today), M10 (a live
 snapshot, promoted), R6 (release 0.2.0), R3e re-ordered with claude.ai first, M11 (`compare`, moved
 out of M8). Order: M9, M13 (added 2026-10-29), M10, R6, R3e, M11 when a second snapshot of one subject exists. M15 and R6 done 2026-10-29 (v0.2.0 released).
-Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data. M47 done 2026-12-11. M48 done 2026-12-11, released as 0.15.0. M49 done 2026-12-11. M50 done 2026-12-11. M51 done 2026-12-11. M52 done 2026-12-11; M49–M52 released as 0.16.0. M53 added and done 2026-12-12 on the operator's go, after a reader test of a snapshot deck. M54 added and done 2026-12-15 on the operator's go, after a client reader of a monthly deck could not tell from the titles of what changed whether anything had; M53–M54 are version 0.16.1. M55 added 2026-12-15 after a monthly deck went out with an action's pages printed as single letters; M55 done 2026-12-15; version 0.16.2. M56 added and done 2026-12-16 on the operator's go; version 0.16.3.
+Revised 2026-12-10 after a week-by-week read of six monitored studies and three external reviews of the plan that read produced: M45–M52, in that order. M44's tasks fold into M48 and M50, and the open M43 items are triaged again in M52. M45 done 2026-12-10. M46 done 2026-12-11; its held-out run is the operator's, on private data. M47 done 2026-12-11. M48 done 2026-12-11, released as 0.15.0. M49 done 2026-12-11. M50 done 2026-12-11. M51 done 2026-12-11. M52 done 2026-12-11; M49–M52 released as 0.16.0. M53 added and done 2026-12-12 on the operator's go, after a reader test of a snapshot deck. M54 added and done 2026-12-15 on the operator's go, after a client reader of a monthly deck could not tell from the titles of what changed whether anything had; M53–M54 are version 0.16.1. M55 added 2026-12-15 after a monthly deck went out with an action's pages printed as single letters; M55 done 2026-12-15; version 0.16.2. M56 added and done 2026-12-16 on the operator's go; version 0.16.3. M57 added 2026-12-16 after a partial snapshot run, awaiting approval.
 Rescoped 2026-12-11: aggregation at any granularity, comparisons against any range, change markers, round reliability and an aggregate read tool were asked of Sentl the same day. The skill keeps what one report needs: M47 loses `--against` and partial buckets, and its record carries no label until M49.
 
 **Decisions of 2026-10-16:** MIT licence, public repository at
@@ -2043,3 +2043,17 @@ The judge's reasons (`judge_report`, M45) are stored and unread.
 - [x] Implement in the matching shared by presence, position and the foils named; DESIGN.md (foils), ARCHITECTURE.md, CHANGELOG; version 0.16.3; full suite green.
 
 **Done when:** a study whose foil is the generic word of the subject's own name counts that foil only in answers that give the word outside every longer name, and its unbranded questions may say the word.
+
+## M57: A partial snapshot run gives way to a complete run of the same snapshot
+
+**Why:** a snapshot run can end `completed_with_warnings` with a researcher's answers missing (an oat-drink study: 38 of 81 answers, two assistants of three mostly silent). The operator runs the snapshot again, and `period` pools every run of a snapshot with no floor, so the partial run drags each dimension's judged share under 80% (40 of 54) and the deck shows the dimensions without a figure, though the new run is complete. The only way out today is to move the partial run's file out of `history/runs/` by hand.
+
+**Approach:**
+- For a snapshot, `period` applies the run floor (90% of expected answers judged) whenever at least one run of that snapshot meets it: the runs under it are left out and named, with their judged share, in what the operator is told. When no run of the snapshot meets the floor, every run is pooled, as today.
+- SNAPSHOT.md step 8: a run ended with partial researcher data is run again on the operator's go after its estimate, and step 9 says the partial run is left out once a complete one exists.
+
+**Tasks:**
+- [ ] Test: unit — a snapshot with a run at 38 of 81 judged and a later run at 81 of 81 pools only the later one, and the period's lines name the run left out; a snapshot whose only runs are under the floor pools them all.
+- [ ] Implement in `period` (snapshot branch of the run selection); SNAPSHOT.md steps 8 and 9, ARCHITECTURE.md, CHANGELOG; full suite green.
+
+**Done when:** a snapshot run again after a partial run gets a period and a deck from the complete run alone, without a file moved by hand.
